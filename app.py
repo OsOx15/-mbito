@@ -518,6 +518,12 @@ def pagina_contenidos() -> None:
     herramientas_contenidos.mostrar()
 
 
+def pagina_planilla() -> None:
+    from planilla import pagina as planilla
+
+    planilla.mostrar()
+
+
 def pagina_comercial() -> None:
     st.markdown(
         '<div class="amb-bar amb-sola">Comercial · Propuestas<span>En preparación</span></div>',
@@ -530,6 +536,7 @@ def pagina_comercial() -> None:
 PAGINAS = [
     st.Page(pagina_guionado, title="Analista online", url_path="guionado", default=True),
     st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
+    st.Page(pagina_planilla, title="Planilla", url_path="planilla"),
     st.Page(pagina_comercial, title="Comercial (Propuestas)", url_path="comercial"),
 ]
 actual = st.navigation(PAGINAS, position="hidden")
