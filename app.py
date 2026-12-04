@@ -474,11 +474,43 @@ if not acceso():
     st.stop()
 
 iniciar_estado()
-barra_lateral()
-encabezado()
-tab_analisis, tab_reglas = st.tabs(["Análisis", "Ver / Editar Reglas Editoriales"])
-with tab_reglas:
-    panel_reglas()
 
-with tab_analisis:
-    panel_analisis()
+
+def pagina_guionado() -> None:
+    """Módulo original de mejores momentos, sin cambios."""
+    barra_lateral()
+    encabezado()
+    tab_analisis, tab_reglas = st.tabs(["Análisis", "Ver / Editar Reglas Editoriales"])
+    with tab_reglas:
+        panel_reglas()
+
+    with tab_analisis:
+        panel_analisis()
+
+
+def pagina_contenidos() -> None:
+    from contenidos import pagina as herramientas_contenidos
+
+    st.markdown(f'<div class="amb-top"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
+                unsafe_allow_html=True)
+    herramientas_contenidos.mostrar()
+
+
+def pagina_comercial() -> None:
+    st.markdown(
+        f'<div class="amb-top"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
+        '<div class="amb-bar">Comercial · Propuestas<span>En preparación</span></div>',
+        unsafe_allow_html=True,
+    )
+    st.info("El generador de propuestas en PDF 16:9 se arma cuando tengamos una presentación comercial "
+            "de referencia de Ámbito.")
+
+
+st.navigation(
+    [
+        st.Page(pagina_guionado, title="Guionado / Mejores Momentos", url_path="guionado", default=True),
+        st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
+        st.Page(pagina_comercial, title="Comercial (Propuestas)", url_path="comercial"),
+    ],
+    position="top",
+).run()
