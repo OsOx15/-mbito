@@ -107,9 +107,7 @@ tr.late td{background:var(--lt)!important}
 .note{color:var(--mu)!important}
 #msg{color:var(--tx)!important;font-weight:600!important}
 
-/* botón claro/oscuro (el de la página original), con el estilo de la app */
-.tema{border:1px solid var(--fb)!important;background:var(--sf)!important;color:var(--tx)!important;font:600 13.5px var(--ui)!important;
- min-height:40px!important;box-shadow:0 2px 10px rgba(15,23,42,.12)!important}
-.tema:hover{border-color:var(--ed)!important}
+/* el botón claro/oscuro es el de la app (uno solo para todas las pestañas) */
+.tema{display:none!important}
 :root:root[data-modo=dark] .mesband .mes{background:#1a2a6b!important}
 :root:root[data-modo=dark] .s4,:root:root[data-modo=dark] .sw button[aria-pressed=true].s4{background:#2f5bea!important}

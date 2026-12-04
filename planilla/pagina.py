@@ -14,11 +14,16 @@ import streamlit.components.v1 as components
 WEB = Path(__file__).resolve().parent / "web"
 
 
+TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
+        "function f(){try{r.dataset.modo=localStorage.getItem(K)==='dark'?'dark':'light'}catch(e){}}"
+        "f();addEventListener('storage',function(e){if(e.key===K)f()})})()</script>")  # sigue el botón claro/oscuro de la app
+
+
 @st.cache_resource(show_spinner=False)
 def _html(version: float) -> str:  # version = fecha de los archivos: si cambian, se relee
     texto = (WEB / "planilla.html").read_text(encoding="utf-8")
     estilo = (WEB / "estilo_planilla.css").read_text(encoding="utf-8")
-    return texto.replace("</head>", f"<style>\n{estilo}\n</style></head>", 1)
+    return texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
 
 
 def mostrar() -> None:

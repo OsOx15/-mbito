@@ -19,6 +19,7 @@ from pathlib import Path
 
 import anthropic
 import streamlit as st
+import streamlit.components.v1 as components
 from dotenv import load_dotenv
 from PIL import Image
 
@@ -125,6 +126,9 @@ h1, h2, h3 { color:var(--azul) !important; }
 [data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover { border-color:#94a3b8; }
 [data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within, [data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
 [data-testid="stTextArea"] div[data-baseweb="textarea"]:focus-within { border-color:var(--editorial); box-shadow:0 0 0 3px rgba(0,136,205,.15); }
+[data-testid="stSelectbox"] [role="group"] { background:#fff; border:1px solid #cbd5e1; border-radius:8px; transition:border-color .15s, box-shadow .15s; }
+[data-testid="stSelectbox"] [role="group"]:hover { border-color:#94a3b8; }
+[data-testid="stSelectbox"] [role="group"]:focus-within { border-color:var(--editorial); box-shadow:0 0 0 3px rgba(0,136,205,.15); }
 [data-testid="stSelectbox"] label p { font-size:.72rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#475569; }
 .stButton button:disabled, .stButton button:disabled:hover { background:#e2e8f0 !important; border-color:#e2e8f0 !important;
     color:#94a3b8 !important; }
@@ -137,6 +141,70 @@ a { color:var(--editorial); }
 .amb-login-titulo { font-family:'Merriweather',Georgia,serif; color:var(--azul); font-size:1.35rem; margin:26px 0 4px; }
 .amb-login-texto { color:#64748b; font-size:.92rem; margin-bottom:14px; }
 [data-testid="stForm"] { background:#fff; border:1px solid #e3e9f2; border-radius:12px; padding:22px 24px; }
+
+/* botón claro/oscuro (uno solo para toda la app, abajo a la izquierda) */
+.amb-tema { position:fixed; left:16px; bottom:16px; z-index:999990; display:inline-flex; align-items:center; gap:8px;
+    min-height:40px; padding:0 16px 0 12px; border-radius:22px; border:1px solid #cbd5e1; background:#fff; color:#0F172A;
+    font:600 13.5px 'Inter','Roboto',system-ui,sans-serif; box-shadow:0 2px 10px rgba(15,23,42,.12); cursor:pointer; }
+.amb-tema:hover { border-color:var(--editorial); }
+.amb-tema svg { width:19px; height:19px; flex:none; }
+
+/* ---------- modo oscuro ---------- */
+html[data-modo="dark"] { color-scheme:dark; }
+html[data-modo="dark"] .stApp { background:#0b0e1a; color:#eef0f6; }
+html[data-modo="dark"] .stApp p, html[data-modo="dark"] .stApp li, html[data-modo="dark"] .stApp label,
+html[data-modo="dark"] [data-testid="stMarkdownContainer"] { color:#dfe3ee; }
+html[data-modo="dark"] h1, html[data-modo="dark"] h2, html[data-modo="dark"] h3 { color:#8aa6ff !important; }
+html[data-modo="dark"] header[data-testid="stHeader"] svg { color:#a3a8bd; }
+html[data-modo="dark"] [data-testid="stSidebar"] { background:#111627; border-right:1px solid #2a3148; }
+html[data-modo="dark"] .amb-tema { background:#151a2b; color:#eef0f6; border-color:#3a4462; box-shadow:0 2px 12px rgba(0,0,0,.4); }
+html[data-modo="dark"] .st-key-amb_menu { border-color:#2a3148; }
+html[data-modo="dark"] .st-key-amb_menu [data-testid="stPageLink"] p { color:#a3a8bd; }
+html[data-modo="dark"] .st-key-amb_menu [data-testid="stPageLink"] a:hover { background:#1c2236; }
+html[data-modo="dark"] .amb-menu-activo { background:#151a2b; color:#8aa6ff; box-shadow:0 0 0 1px #2a3148; }
+html[data-modo="dark"] .amb-bar { background:#1a2a6b; }
+html[data-modo="dark"] .amb-top, html[data-modo="dark"] [data-testid="stForm"] { background:#151a2b; border-color:#2a3148; }
+html[data-modo="dark"] .amb-login-titulo, html[data-modo="dark"] .amb-seccion, html[data-modo="dark"] .amb-num,
+html[data-modo="dark"] .amb-quote b { color:#8aa6ff; }
+html[data-modo="dark"] .amb-cat { color:#5cc0ee; }
+html[data-modo="dark"] .amb-resumen, html[data-modo="dark"] .amb-card { background:#151a2b; border-color:#2a3148; color:#cbd2e4; }
+html[data-modo="dark"] .amb-card h4 { color:#eef0f6; }
+html[data-modo="dark"] .amb-why { color:#cbd2e4; }
+html[data-modo="dark"] .amb-quote { background:#16304a; color:#dbeefa; }
+html[data-modo="dark"] .amb-tc { background:#13283d; color:#8fd3f5; border-color:#1f4f6e; }
+html[data-modo="dark"] .stButton button[kind="secondary"], html[data-modo="dark"] .stDownloadButton button[kind="secondary"] {
+    background:#151a2b; color:#8aa6ff; border-color:#3a4462; }
+html[data-modo="dark"] .stButton button[kind="secondary"]:hover, html[data-modo="dark"] .stDownloadButton button[kind="secondary"]:hover {
+    background:#1c2236; border-color:#56618a; }
+html[data-modo="dark"] .stButton button[kind="primary"], html[data-modo="dark"] [data-testid="stFormSubmitButton"] button {
+    background:#2f5bea; border-color:#2f5bea; }
+html[data-modo="dark"] .stButton button:disabled { background:#1c2236 !important; border-color:#1c2236 !important; color:#56618a !important; }
+html[data-modo="dark"] [data-testid="stSelectbox"] div[data-baseweb="select"] > div, html[data-modo="dark"] [data-testid="stTextInput"] div[data-baseweb="input"],
+html[data-modo="dark"] [data-testid="stTextArea"] div[data-baseweb="textarea"] { background:#151a2b; border-color:#3a4462; color:#eef0f6; }
+html[data-modo="dark"] [data-baseweb="select"] *, html[data-modo="dark"] [data-baseweb="input"] input,
+html[data-modo="dark"] [data-baseweb="textarea"] textarea { color:#eef0f6; background:transparent; }
+html[data-modo="dark"] [data-testid="stSelectbox"] label p { color:#a3a8bd; }
+html[data-modo="dark"] [data-testid="stSelectbox"] [role="group"] { background:#151a2b; border-color:#3a4462; }
+html[data-modo="dark"] [data-testid="stSelectbox"] [role="group"] input, html[data-modo="dark"] [data-testid="stSelectbox"] svg { color:#eef0f6; }
+html[data-modo="dark"] [role="listbox"] { background:#151a2b; border-color:#2a3148; }
+html[data-modo="dark"] [role="option"] { color:#eef0f6; }
+html[data-modo="dark"] [role="option"]:hover, html[data-modo="dark"] [role="option"][data-focused] { background:#1c2236; }
+html[data-modo="dark"] [data-baseweb="popover"] ul, html[data-modo="dark"] [data-baseweb="popover"] li { background:#151a2b; color:#eef0f6; }
+html[data-modo="dark"] [data-baseweb="popover"] li:hover { background:#1c2236; }
+html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] { background:#151a2b; border-color:#1f4f6e; }
+html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] * { color:#cbd2e4; }
+html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] button { background:#1c2236; border-color:#3a4462; }
+html[data-modo="dark"] [data-baseweb="tab-list"] { border-color:#2a3148; }
+html[data-modo="dark"] [data-baseweb="tab"] p { color:#a3a8bd; }
+html[data-modo="dark"] [data-baseweb="tab"][aria-selected="true"] p { color:#8aa6ff; }
+html[data-modo="dark"] [data-testid="stAlert"], html[data-modo="dark"] [data-testid="stAlertContainer"] { background:#13283d !important; color:#dbeefa; }
+html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
+html[data-modo="dark"] [data-testid="stAlertContentError"] { color:#ff8a8a; }
+html[data-modo="dark"] [data-baseweb="base-input"], html[data-modo="dark"] [data-baseweb="base-input"] input { background:#151a2b !important; color:#eef0f6 !important; }
+html[data-modo="dark"] [data-testid="stExpander"] details, html[data-modo="dark"] [data-testid="stVerticalBlockBorderWrapper"] { border-color:#2a3148; }
+html[data-modo="dark"] .amb-vacio, html[data-modo="dark"] .amb-meta, html[data-modo="dark"] .amb-cat small,
+html[data-modo="dark"] .amb-login-texto { color:#a3a8bd; }
+html[data-modo="dark"] a { color:#5cc0ee; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -144,11 +212,37 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- acceso
 
+# Botón claro/oscuro: uno solo para toda la app. Se guarda en el navegador ('ambito-tema', la misma
+# clave que usa la Planilla) y se aplica al marco de la app y a las herramientas de adentro.
+TEMA_JS = """<script>
+(function(){
+// el código se instala en la página principal (no en este cuadro, que la app descarta al cambiar de pantalla)
+const D=window.parent.document;if(D.getElementById('amb-tema-js')){window.parent.ambTemaAplicar&&window.parent.ambTemaAplicar();return}
+const s=D.createElement('script');s.id='amb-tema-js';s.textContent=`(function(){
+const K='ambito-tema';
+const SUN='<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>';
+const MOON='<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>';
+const modo=()=>{try{return localStorage.getItem(K)==='dark'?'dark':'light'}catch(e){return 'light'}};
+let b=document.getElementById('amb-tema');
+if(!b){b=document.createElement('button');b.id='amb-tema';b.type='button';b.className='amb-tema';document.body.appendChild(b);}
+function aplicar(){const m=modo(),o=m==='dark';document.documentElement.dataset.modo=m;
+ document.querySelectorAll('iframe').forEach(f=>{try{const d=f.contentDocument;if(d&&d.documentElement)d.documentElement.dataset.modo=m}catch(e){}});
+ b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">'+(o?SUN:MOON)+'</svg><span>'+(o?'Claro':'Oscuro')+'</span>';
+ b.setAttribute('aria-label',o?'Cambiar a modo claro':'Cambiar a modo oscuro');}
+b.addEventListener('click',()=>{try{localStorage.setItem(K,modo()==='dark'?'light':'dark')}catch(e){}aplicar()});
+window.ambTemaAplicar=aplicar;aplicar();
+})();`;
+D.head.appendChild(s);
+})();
+</script>"""
+
+
 def acceso() -> bool:
     """Pide la contraseña única (APP_PASSWORD). Sin ella no se muestra la herramienta ni se usan las APIs."""
     if st.session_state.get("autenticado"):
         return True
     clave = os.getenv("APP_PASSWORD", "")
+    components.html(TEMA_JS, height=0)
     _, centro, _ = st.columns([1, 1.15, 1])
     with centro:
         st.markdown(
@@ -542,6 +636,8 @@ PAGINAS = [
 actual = st.navigation(PAGINAS, position="hidden")
 
 
+
+
 def cabecera() -> None:
     """Una sola marca arriba y, debajo, el menú centrado entre dos líneas finas."""
     st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
@@ -553,6 +649,7 @@ def cabecera() -> None:
                     st.markdown(f'<div class="amb-menu-activo">{html.escape(pagina.title)}</div>', unsafe_allow_html=True)
                 else:
                     st.page_link(pagina, label=pagina.title)
+    components.html(TEMA_JS, height=0)
 
 
 cabecera()

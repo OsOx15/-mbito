@@ -30,12 +30,17 @@ def _data_uri(ruta: Path) -> str:
     return f"data:{tipo};base64,{base64.b64encode(ruta.read_bytes()).decode()}"
 
 
+TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
+        "function f(){try{r.dataset.modo=localStorage.getItem(K)==='dark'?'dark':'light'}catch(e){}}"
+        "f();addEventListener('storage',function(e){if(e.key===K)f()})})()</script>")  # sigue el botón claro/oscuro de la app
+
+
 @st.cache_resource(show_spinner=False)
 def _html(nombre: str, version: float) -> str:  # version = fecha del archivo: si cambia, se relee
     """Lee la herramienta y mete adentro las fuentes ({{F:...}}) y los gráficos ({{G:...}})."""
     texto = (WEB / nombre).read_text(encoding="utf-8")
     estilo = (WEB / "estilo_app.css").read_text(encoding="utf-8")
-    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style></head>", 1)
+    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
     carpetas = {"F": ASSETS / "fuentes", "G": ASSETS / "graficos"}
     return re.sub(r"\{\{([FG]):([^}]+)\}\}", lambda m: _data_uri(carpetas[m.group(1)] / m.group(2)), texto)
 

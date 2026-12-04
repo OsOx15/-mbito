@@ -75,3 +75,28 @@ input[type=range],input[type=checkbox]{accent-color:var(--a)}
 .sum{border-radius:8px!important;font:600 14px var(--ui)!important}
 .note{color:var(--mu)!important}
 #cv{border-radius:4px}
+
+/* ---------- modo oscuro (lo activa el botón claro/oscuro de la app) ---------- */
+:root[data-modo=dark]{color-scheme:dark;--tx:#eef0f6;--mu:#a3a8bd;--br:#2a3148;--fb:#3a4462;--sb:#1c2236;--a:#2f5bea;--a2:#4a70f0;
+ --tinta:#eef0f6;--gris:#a3a8bd;--borde:#2a3148;--fondo:#0b0e1a}
+:root[data-modo=dark] body{background:#0b0e1a!important;color:#eef0f6!important}
+:root[data-modo=dark] .pan,:root[data-modo=dark] .mid{background:#151a2b!important;border-color:#2a3148!important}
+:root[data-modo=dark] .step>label,:root[data-modo=dark] .lab{color:#a3a8bd!important}
+:root[data-modo=dark] .seg button,:root[data-modo=dark] .tabs button{color:#cbd2e4!important}
+:root[data-modo=dark] .seg button:hover:not(:disabled):not(.on),:root[data-modo=dark] .tabs button:hover:not(.on){background:#252d45!important;color:#eef0f6!important}
+:root[data-modo=dark] .seg button.on,:root[data-modo=dark] .tabs button.on{background:#151a2b!important;color:#8aa6ff!important;box-shadow:0 0 0 1px #3a4462!important}
+:root[data-modo=dark] input[type=text],:root[data-modo=dark] input[type=date],:root[data-modo=dark] textarea,:root[data-modo=dark] select{background-color:#111627!important;color:#eef0f6!important;border-color:#3a4462!important}
+:root[data-modo=dark] .btn.g,:root[data-modo=dark] .btn.y{background:#151a2b!important;color:#8aa6ff!important;box-shadow:inset 0 0 0 1px #3a4462!important}
+:root[data-modo=dark] .btn.g:hover,:root[data-modo=dark] .btn.y:hover{background:#1c2236!important}
+:root[data-modo=dark] .file label,:root[data-modo=dark] .add{background:#111627!important;color:#8aa6ff!important;border-color:#3a4462!important}
+:root[data-modo=dark] .file label:hover,:root[data-modo=dark] .add:hover{background:#16213a!important;border-color:var(--ed)!important}
+:root[data-modo=dark] .pg{background:#111627!important;border-color:#2a3148!important}
+:root[data-modo=dark] .pg .ic,:root[data-modo=dark] .pg .x{background:#151a2b!important;border-color:#3a4462!important;color:#cbd2e4!important}
+:root[data-modo=dark] .pg .x,:root[data-modo=dark] .pg .ic.x{color:#ff8a8a!important}
+:root[data-modo=dark] .sum.ok{background:#14261d!important;color:#6fd39a!important}
+:root[data-modo=dark] .sum.w{background:#2e2610!important;color:#f3d58a!important}
+:root[data-modo=dark] .sum.e{background:#3a0f22!important;color:#ff8a8a!important}
+:root[data-modo=dark] .chk li.e{color:#ff8a8a!important}
+:root[data-modo=dark] .ref{border-color:#2a3148!important}
+:root[data-modo=dark] .ref b,:root[data-modo=dark] .pg .top b{color:#eef0f6!important}
+:root[data-modo=dark] .msg{color:#6fd39a!important}
