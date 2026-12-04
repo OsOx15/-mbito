@@ -93,14 +93,35 @@ h1, h2, h3 { color:var(--azul) !important; }
 .amb-why b { color:var(--editorial); }
 .amb-aviso { color:#C0392B; font-size:.84rem; font-weight:600; margin-top:8px; }
 
-.stButton button[kind="primary"], .stDownloadButton button[kind="primary"] {
-    background:var(--azul); border-color:var(--azul); color:#fff; font-weight:600; }
-.stButton button[kind="primary"]:hover, .stDownloadButton button[kind="primary"]:hover {
+/* botones: primario azul lleno, secundario blanco con borde gris (sobrio) */
+.stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button {
+    border-radius:8px; min-height:40px; font-weight:600; transition:background .15s, border-color .15s, box-shadow .15s; }
+.stButton button[kind="primary"], .stDownloadButton button[kind="primary"], [data-testid="stFormSubmitButton"] button {
+    background:var(--azul); border:1px solid var(--azul); color:#fff; box-shadow:0 1px 2px rgba(2,42,170,.25); }
+.stButton button[kind="primary"]:hover, .stDownloadButton button[kind="primary"]:hover, [data-testid="stFormSubmitButton"] button:hover {
     background:#0322c4; border-color:#0322c4; color:#fff; }
 .stButton button[kind="secondary"], .stDownloadButton button[kind="secondary"] {
-    background:#fff; color:var(--editorial); border-color:var(--editorial); }
+    background:#fff; color:var(--azul); border:1px solid #cbd5e1; box-shadow:0 1px 2px rgba(15,23,42,.05); }
 .stButton button[kind="secondary"]:hover, .stDownloadButton button[kind="secondary"]:hover {
-    background:var(--editorial); color:#fff; }
+    background:#f1f5f9; color:var(--azul); border-color:#94a3b8; }
+.stButton button:focus-visible, .stDownloadButton button:focus-visible { outline:2px solid var(--editorial); outline-offset:2px; }
+
+/* menú superior: pestañas sobrias, la activa en blanco con borde */
+[data-testid="stTopNavLink"] { border-radius:8px; padding:5px 14px; transition:background .15s; }
+[data-testid="stTopNavLink"] p { color:#475569; font-weight:500; font-size:.92rem; }
+[data-testid="stTopNavLink"]:hover { background:#eef2f6; }
+[data-testid="stTopNavLink"][aria-current="page"] {
+    background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.08), 0 0 0 1px #e2e8f0; }
+[data-testid="stTopNavLink"][aria-current="page"] p { color:var(--azul); font-weight:600; }
+
+/* desplegables y campos */
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div, [data-testid="stTextInput"] div[data-baseweb="input"],
+[data-testid="stTextArea"] div[data-baseweb="textarea"] {
+    background:#fff; border:1px solid #cbd5e1; border-radius:8px; transition:border-color .15s, box-shadow .15s; }
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover { border-color:#94a3b8; }
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within, [data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
+[data-testid="stTextArea"] div[data-baseweb="textarea"]:focus-within { border-color:var(--editorial); box-shadow:0 0 0 3px rgba(0,136,205,.15); }
+[data-testid="stSelectbox"] label p { font-size:.72rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#475569; }
 .stButton button:disabled, .stButton button:disabled:hover { background:#e2e8f0 !important; border-color:#e2e8f0 !important;
     color:#94a3b8 !important; }
 [data-testid="stFileUploaderDropzone"] { background:#fff; border:2px dashed var(--acento2); }

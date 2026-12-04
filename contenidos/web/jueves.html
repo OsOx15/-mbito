@@ -192,9 +192,10 @@ function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#
 let R={}; // datos de la última pieza dibujada (para el control)
 function cajasCita(p,xCaja,yFondo,tam,paso,ancho,margen,base,A){
  const toks=tokens(p.cita,true);const L=partir(toks,()=>F.lato(tam),ancho);const yTop=yFondo-L.length*paso,xt=xCaja+margen;let xFin=xCaja;
- L.forEach((l,i)=>{const la=A&&A.line?A.line(i):1;if(la<=0)return;const top=yTop+i*paso;const w=(l.w+2*margen)*ease(Math.min(1,la*1.4));xFin=xCaja+l.w+2*margen;
-  ctx.fillStyle=TX;ctx.fillRect(xCaja,Math.round(top),Math.round(w),Math.ceil(paso));});
- escribir(L,()=>F.lato(tam),xt,yTop+paso*base,paso,BLA,A&&A.line?{line:i=>A.line(i)-.25,kw:A.kw}:A,CEL);
+ // misma entrada que las plantillas generales: cada renglón (caja + texto juntos) sube 24 px y aparece, escalonado
+ L.forEach((l,i)=>{xFin=xCaja+l.w+2*margen;const la=A&&A.line?Math.min(1,A.line(i)):1;if(la<=0)return;const dy=(1-la)*24;
+  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(xCaja,Math.round(yTop+i*paso+dy),Math.round(l.w+2*margen),Math.ceil(paso));ctx.restore();});
+ escribir(L,()=>F.lato(tam),xt,yTop+paso*base,paso,BLA,A,CEL);
  return {yTop,yFin:yTop+L.length*paso,xFin,lineas:L.length};}
 function firma(x,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=TX;ctx.textBaseline='alphabetic';
  ctx.font=F.loraIt(tn,true);ctx.fillText(f.nombre,x,y);
@@ -235,7 +236,7 @@ function contexto(p,A){A=A||{};fondo(GRI,1080,1350);ctx.fillStyle=CEL;ctx.fillRe
  const e=p.escala||1;const tk=()=>tokens(p.texto,true);
  const medir=(t,il)=>96*t/36.1+il*(partir(tk(),b=>F.lato(t,b),875).length-1);
  const [t,il,ok]=ajustar(36.1*e,52.5*e,medir,1217-750-50);const L=partir(tk(),b=>F.lato(t,b),875);
- ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(L,b=>F.lato(t,b),108,750+96*t/36.1,il,TX);ctx.restore();pie(false);
+ escribir(L,b=>F.lato(t,b),108,750+96*t/36.1,il,TX,A);pie(false);
  return {entra:ok,foto:p.foto};}
 
 function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,1350);
