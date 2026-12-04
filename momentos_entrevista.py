@@ -1,0 +1,622 @@
+"""
+Detector de mejores momentos de una entrevista (lógica compartida por la app web y la línea de comandos).
+
+1. Transcribe el audio con Deepgram (nova-3, español, diarización, tiempos por intervención).
+2. Manda la transcripción completa a Claude (Sonnet 5.5) con el criterio de `reglas_editoriales.md`.
+3. Permite refinar los cortes por chat y guardar reglas nuevas en `reglas_editoriales.md`.
+4. Exporta el resultado ordenado por categoría en Markdown, Word (.docx) y HTML (para Google Docs).
+
+App web:          venv\\Scripts\\streamlit run app.py
+Línea de comandos: venv\\Scripts\\python momentos_entrevista.py [audio] [--retranscribir]
+
+Las claves van en un archivo `.env` (copiar `.env.example`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+import anthropic
+import requests
+from docx import Document
+from docx.shared import Cm, Pt, RGBColor
+from dotenv import load_dotenv
+
+CARPETA = Path(__file__).resolve().parent
+SALIDAS = CARPETA / "resultados"
+REGLAS = CARPETA / "reglas_editoriales.md"
+LOGO = CARPETA / "ambito_com_curvas.png"
+AUDIO_POR_DEFECTO = "prueba.mp3"
+
+MODELO_CLAUDE = "claude-sonnet-5-5"
+DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
+DEEPGRAM_PARAMS = {
+    "model": "nova-3",
+    "language": "es",
+    "diarize": "true",
+    "punctuate": "true",
+    "smart_format": "true",
+    "utterances": "true",
+}
+
+CATEGORIAS = [
+    "Ganchos virales",
+    "Anécdotas fuertes",
+    "Reflexiones profundas",
+    "Títulos/Polémicas",
+]
+LIMITE_GANCHO_POR_DEFECTO = 45
+
+# Paleta Ámbito
+AZUL_INSTITUCIONAL = "022AAA"
+AZUL_EDITORIAL = "0088CD"
+ROJO_AVISO = "C0392B"
+
+TIPOS_AUDIO = {
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".flac": "audio/flac",
+}
+
+
+# ---------------------------------------------------------------- utilidades
+
+def tc(segundos: float) -> str:
+    """Segundos -> HH:MM:SS.cc"""
+    segundos = max(0.0, float(segundos))
+    h = int(segundos // 3600)
+    m = int(segundos % 3600 // 60)
+    s = segundos % 60
+    return f"{h:02d}:{m:02d}:{s:05.2f}"
+
+
+def palabras(texto: str) -> list[str]:
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9 ]+", " ", texto).split()
+
+
+def frase_en_texto(frase: str, texto_palabras: list[str]) -> bool:
+    """¿La frase aparece literal (sin contar mayúsculas, tildes ni puntuación)?"""
+    objetivo = palabras(frase)
+    if not objetivo:
+        return False
+    n = len(objetivo)
+    return any(texto_palabras[i:i + n] == objetivo for i in range(len(texto_palabras) - n + 1))
+
+
+def buscar_audio(nombre: str) -> Path:
+    """Busca el audio en la carpeta, tolerando mayúsculas y extensión duplicada
+    (ej. `prueba.mp3.MP3`)."""
+    exacto = CARPETA / nombre
+    if exacto.is_file():
+        return exacto
+    base = nombre.lower()
+    candidatos = [
+        p for p in CARPETA.iterdir()
+        if p.is_file() and (p.name.lower() == base or p.name.lower().startswith(base + "."))
+    ]
+    if not candidatos:
+        sys.exit(f"No encontré '{nombre}' dentro de {CARPETA}")
+    return sorted(candidatos)[0]
+
+
+# ---------------------------------------------------------------- reglas editoriales
+
+# Con DATABASE_URL (PostgreSQL de Neon / Supabase) las reglas viven en la tabla `reglas_editoriales`:
+# cada guardado agrega una versión nueva y se lee la última, así queda el historial completo.
+# Sin DATABASE_URL se usa el archivo reglas_editoriales.md (pruebas locales).
+
+_TABLA = """
+CREATE TABLE IF NOT EXISTS reglas_editoriales (
+    id        SERIAL PRIMARY KEY,
+    contenido TEXT NOT NULL,
+    origen    TEXT NOT NULL DEFAULT '',
+    creado    TIMESTAMPTZ NOT NULL DEFAULT now()
+)"""
+_cache_reglas: dict = {"texto": None, "hasta": 0.0}
+_tabla_lista = False
+
+
+def usa_base_de_datos() -> bool:
+    return bool(os.getenv("DATABASE_URL", "").strip())
+
+
+def _conectar():
+    import psycopg2  # solo hace falta si hay base de datos
+
+    url = os.environ["DATABASE_URL"].strip()
+    if url.startswith("postgres://"):  # algunos proveedores usan el prefijo viejo
+        url = "postgresql://" + url[len("postgres://"):]
+    return psycopg2.connect(url, connect_timeout=10)
+
+
+def _preparar_tabla(cur) -> None:
+    """Crea la tabla si no existe y la inicializa con reglas_editoriales.md la primera vez."""
+    global _tabla_lista
+    if _tabla_lista:
+        return
+    cur.execute(_TABLA)
+    cur.execute("SELECT EXISTS (SELECT 1 FROM reglas_editoriales)")
+    if not cur.fetchone()[0] and REGLAS.exists():
+        cur.execute("INSERT INTO reglas_editoriales (contenido, origen) VALUES (%s, %s)",
+                    (REGLAS.read_text(encoding="utf-8"), "inicial (reglas_editoriales.md)"))
+    _tabla_lista = True
+
+
+def _leer_archivo() -> str:
+    return REGLAS.read_text(encoding="utf-8") if REGLAS.exists() else ""
+
+
+def leer_reglas() -> str:
+    """Última versión de las reglas (base de datos, o el archivo como respaldo)."""
+    if not usa_base_de_datos():
+        return _leer_archivo()
+    ahora = time.monotonic()
+    if _cache_reglas["texto"] is not None and ahora < _cache_reglas["hasta"]:
+        return _cache_reglas["texto"]
+    try:
+        with _conectar() as con, con.cursor() as cur:
+            _preparar_tabla(cur)
+            cur.execute("SELECT contenido FROM reglas_editoriales ORDER BY id DESC LIMIT 1")
+            fila = cur.fetchone()
+        texto = fila[0] if fila else _leer_archivo()
+    except Exception as error:  # sin conexión: no se frena el análisis
+        print(f"Aviso: no pude leer las reglas de la base de datos ({error}); uso reglas_editoriales.md")
+        return _leer_archivo()
+    _cache_reglas.update(texto=texto, hasta=ahora + 30)
+    return texto
+
+
+def guardar_reglas(texto: str, origen: str = "chat") -> str:
+    """Guarda una versión nueva de las reglas y devuelve dónde quedó guardada.
+
+    Con base de datos se agrega una fila (las anteriores quedan como historial) y un error se
+    informa en vez de caer al archivo, para no perder la regla sin avisar. Sin base de datos se
+    reemplaza reglas_editoriales.md y se guarda una copia de la versión anterior.
+    """
+    texto = texto.strip() + "\n"
+    if usa_base_de_datos():
+        with _conectar() as con, con.cursor() as cur:
+            _preparar_tabla(cur)
+            cur.execute("INSERT INTO reglas_editoriales (contenido, origen) VALUES (%s, %s)", (texto, origen))
+        _cache_reglas.update(texto=texto, hasta=time.monotonic() + 30)
+        return "la base de datos"
+    if REGLAS.exists():
+        carpeta = SALIDAS / "reglas_anteriores"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REGLAS, carpeta / f"reglas_{datetime.now():%Y%m%d_%H%M%S}.md")
+    REGLAS.write_text(texto, encoding="utf-8")
+    return "reglas_editoriales.md"
+
+
+def limite_gancho(reglas: str | None = None) -> int:
+    """Duración máxima de los ganchos según las reglas ("Duración máxima: N segundos")."""
+    reglas = leer_reglas() if reglas is None else reglas
+    m = re.search(r"Duraci[oó]n m[aá]xima[^0-9\n]{0,20}(\d+)\s*s", reglas, re.I)
+    return int(m.group(1)) if m else LIMITE_GANCHO_POR_DEFECTO
+
+
+# ---------------------------------------------------------------- Deepgram
+
+def transcribir(audio: Path, api_key: str) -> dict:
+    tipo = TIPOS_AUDIO.get(audio.suffix.lower(), "audio/mpeg")
+    print(f"Transcribiendo {audio.name} con Deepgram nova-3...")
+    with audio.open("rb") as f:
+        r = requests.post(
+            DEEPGRAM_URL,
+            params=DEEPGRAM_PARAMS,
+            headers={"Authorization": f"Token {api_key}", "Content-Type": tipo},
+            data=f,
+            timeout=(30, 1800),
+        )
+    if r.status_code != 200:
+        raise RuntimeError(f"Deepgram respondió {r.status_code}: {r.text[:500]}")
+    return r.json()
+
+
+def intervenciones(respuesta: dict) -> list[dict]:
+    """Cada utterance de Deepgram con su hablante y sus tiempos (sin unirlas, para que
+    Claude tenga timecodes finos dentro de cada respuesta larga)."""
+    utts = respuesta.get("results", {}).get("utterances") or []
+    if not utts:
+        raise RuntimeError("Deepgram no devolvió intervenciones (¿el audio tiene voz?).")
+    return [
+        {"hablante": int(u.get("speaker", 0)), "inicio": u["start"], "fin": u["end"],
+         "texto": u["transcript"].strip()}
+        for u in utts if (u.get("transcript") or "").strip()
+    ]
+
+
+def transcripcion_como_texto(bloques: list[dict]) -> str:
+    return "\n".join(
+        f"[{tc(b['inicio'])} - {tc(b['fin'])}] Hablante {b['hablante'] + 1}: {b['texto']}"
+        for b in bloques
+    )
+
+
+# ---------------------------------------------------------------- Claude
+
+SISTEMA_BASE = """Sos editor/a periodístico/a de un medio argentino que produce reels y clips verticales \
+a partir de entrevistas largas. Tu trabajo es leer la transcripción completa y elegir los mejores \
+momentos para recortar, siguiendo las reglas editoriales del medio que figuran más abajo.
+
+Reglas técnicas (siempre valen):
+- Categorías: usá exactamente estos nombres: {categorias}.
+- Respetá la duración máxima que las reglas editoriales fijen para cada categoría (fin - inicio).
+- Los tiempos salen SOLO de los timecodes de la transcripción (formato HH:MM:SS.cc). Expresalos en \
+segundos decimales. El inicio coincide con el arranque de la frase elegida y el fin con el final de \
+la frase de cierre; si no podés ser más preciso, usá los límites de la intervención correspondiente.
+- "frase_inicio" y "frase_fin" se copian TEXTUALES de la transcripción, palabra por palabra, sin \
+corregir ni resumir (entre 4 y 15 palabras cada una).
+- "hablante" es la etiqueta de la transcripción ("Hablante 1", "Hablante 2"…); si la entrevista \
+dice quién es, agregalo entre paréntesis.
+
+<reglas_editoriales>
+{reglas}
+</reglas_editoriales>"""
+
+SISTEMA_REFINAR = """
+
+Ahora trabajás en modo refinamiento junto a la editora. Recibís la transcripción, los cortes actuales \
+(numerados) y un pedido. Devolvé:
+- "cortes": la lista COMPLETA actualizada, no solo los cambiados. Los cortes que el pedido no toca \
+quedan idénticos (mismos textos y tiempos). "Corte N" se refiere al número de la lista actual. Si \
+acortás o alargás un corte, ajustá frase_inicio y frase_fin a las nuevas puntas, textuales.
+- "resumen": el mismo de antes, salvo que el pedido lo cambie.
+- "respuesta": una a tres oraciones para la editora con lo que hiciste, o por qué no se pudo.
+- "reglas_actualizadas": SOLO si el pedido pide guardar algo de forma permanente ("recordá para \
+siempre", "de ahora en más", "guardá como regla", "siempre", "nunca"…): el texto COMPLETO nuevo de \
+reglas_editoriales.md. Conservá todo lo que ya tenía; si la regla nueva cambia un valor existente, \
+actualizá ese valor en su lugar (por ejemplo la línea "Duración máxima: N segundos" de la categoría), \
+y anotala además como viñeta en "## Reglas aprendidas" con la fecha {hoy}. Si el pedido no pide \
+guardar nada, devolvé "" (cadena vacía).
+- Si guardás una regla que afecta a los cortes actuales, aplicala también a los cortes."""
+
+ITEM_CORTE = {
+    "type": "object",
+    "properties": {
+        "categoria": {"type": "string", "enum": CATEGORIAS},
+        "titulo": {"type": "string"},
+        "inicio_seg": {"type": "number"},
+        "fin_seg": {"type": "number"},
+        "hablante": {"type": "string"},
+        "frase_inicio": {"type": "string"},
+        "frase_fin": {"type": "string"},
+        "por_que": {"type": "string"},
+    },
+    "required": [
+        "categoria", "titulo", "inicio_seg", "fin_seg",
+        "hablante", "frase_inicio", "frase_fin", "por_que",
+    ],
+    "additionalProperties": False,
+}
+
+ESQUEMA = {
+    "type": "object",
+    "properties": {
+        "resumen": {
+            "type": "string",
+            "description": "Dos o tres oraciones sobre de qué trata la entrevista y quiénes hablan.",
+        },
+        "cortes": {"type": "array", "items": ITEM_CORTE},
+    },
+    "required": ["resumen", "cortes"],
+    "additionalProperties": False,
+}
+
+ESQUEMA_REFINAR = {
+    "type": "object",
+    "properties": {
+        "respuesta": {"type": "string"},
+        "resumen": {"type": "string"},
+        "cortes": {"type": "array", "items": ITEM_CORTE},
+        "reglas_actualizadas": {"type": "string"},
+    },
+    "required": ["respuesta", "resumen", "cortes", "reglas_actualizadas"],
+    "additionalProperties": False,
+}
+
+
+def sistema() -> str:
+    return SISTEMA_BASE.format(
+        categorias=", ".join(f'"{c}"' for c in CATEGORIAS),
+        reglas=leer_reglas().strip() or "(sin reglas adicionales)",
+    )
+
+
+def _pedir_json(client: anthropic.Anthropic, system: str, contenido: str, esquema: dict) -> dict:
+    with client.beta.messages.stream(
+        model=MODELO_CLAUDE,
+        max_tokens=64000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        thinking={"type": "adaptive"},
+        output_config={"effort": "high", "format": {"type": "json_schema", "schema": esquema}},
+        system=system,
+        messages=[{"role": "user", "content": contenido}],
+    ) as stream:
+        respuesta = stream.get_final_message()
+
+    if respuesta.stop_reason == "refusal":
+        raise RuntimeError("Claude rechazó el pedido (stop_reason=refusal).")
+    if respuesta.stop_reason == "max_tokens":
+        raise RuntimeError("La respuesta de Claude se cortó por largo (max_tokens).")
+    texto = next((b.text for b in respuesta.content if b.type == "text"), None)
+    if not texto:
+        raise RuntimeError("Claude no devolvió texto.")
+    uso = respuesta.usage
+    print(f"  tokens: {uso.input_tokens} de entrada, {uso.output_tokens} de salida")
+    return json.loads(texto)
+
+
+def analizar(transcripcion: str, client: anthropic.Anthropic) -> dict:
+    print(f"Analizando la entrevista con {MODELO_CLAUDE}...")
+    return _pedir_json(
+        client,
+        sistema(),
+        "Transcripción completa de la entrevista (con timecodes y hablantes):\n\n"
+        f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
+        "Detectá los mejores momentos según las categorías.",
+        ESQUEMA,
+    )
+
+
+def _cortes_para_prompt(resultado: dict) -> list[dict]:
+    return [
+        {"numero": c.get("numero", i)} | {k: c[k] for k in ITEM_CORTE["properties"]}
+        for i, c in enumerate(resultado["cortes"], 1)
+    ]
+
+
+def refinar(instruccion: str, transcripcion: str, resultado: dict,
+            historial: list[dict], client: anthropic.Anthropic) -> dict:
+    """Aplica un pedido de la editora. Devuelve {respuesta, resumen, cortes, reglas_actualizadas}."""
+    print(f"Refinando: {instruccion}")
+    charla = "\n".join(
+        f"{'Editora' if m['rol'] == 'user' else 'Vos'}: {m['texto']}" for m in historial[-12:]
+    ) or "(sin mensajes previos)"
+    contenido = (
+        f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
+        f"<resumen_actual>\n{resultado['resumen']}\n</resumen_actual>\n\n"
+        "<cortes_actuales>\n"
+        f"{json.dumps(_cortes_para_prompt(resultado), ensure_ascii=False, indent=1)}\n"
+        "</cortes_actuales>\n\n"
+        f"<conversacion_previa>\n{charla}\n</conversacion_previa>\n\n"
+        f"<pedido>\n{instruccion}\n</pedido>"
+    )
+    system = sistema() + SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}")
+    return _pedir_json(client, system, contenido, ESQUEMA_REFINAR)
+
+
+def revisar(cortes: list[dict], bloques: list[dict]) -> None:
+    """Ordena por categoría, numera y agrega avisos: frases no encontradas textualmente,
+    ganchos largos, tiempos fuera de rango."""
+    cortes.sort(key=lambda c: CATEGORIAS.index(c["categoria"]))
+    texto_palabras = palabras(" ".join(b["texto"] for b in bloques))
+    duracion = bloques[-1]["fin"] if bloques else 0
+    limite = limite_gancho()
+    for i, c in enumerate(cortes, 1):
+        c["numero"] = i
+        avisos = []
+        if not frase_en_texto(c["frase_inicio"], texto_palabras):
+            avisos.append("la frase de inicio no aparece textual en la transcripción")
+        if not frase_en_texto(c["frase_fin"], texto_palabras):
+            avisos.append("la frase de cierre no aparece textual en la transcripción")
+        largo = c["fin_seg"] - c["inicio_seg"]
+        if largo <= 0 or c["fin_seg"] > duracion + 1:
+            avisos.append("timecodes fuera de rango")
+        if c["categoria"] == "Ganchos virales" and largo > limite:
+            avisos.append(f"dura {largo:.0f} s (más de {limite} s)")
+        c["avisos"] = avisos
+
+
+# ---------------------------------------------------------------- salida
+
+def por_categoria(cortes: list[dict]) -> dict[str, list[dict]]:
+    return {cat: [c for c in cortes if c["categoria"] == cat] for cat in CATEGORIAS}
+
+
+def _num(c: dict, i: int) -> int:
+    return c.get("numero", i)
+
+
+def escribir_md(destino: Path, nombre_audio: str, resultado: dict) -> None:
+    destino.write_text(generar_md(nombre_audio, resultado), encoding="utf-8")
+
+
+def generar_md(nombre_audio: str, resultado: dict) -> str:
+    lineas = [
+        f"# Mejores momentos: {Path(nombre_audio).name.split('.')[0]}",
+        "",
+        f"_Audio: `{nombre_audio}` · {datetime.now():%d/%m/%Y %H:%M}_",
+        "",
+        resultado["resumen"],
+        "",
+    ]
+    for cat, cortes in por_categoria(resultado["cortes"]).items():
+        lineas += [f"## {cat} ({len(cortes)})", ""]
+        if not cortes:
+            lineas += ["_Sin cortes en esta categoría._", ""]
+        for i, c in enumerate(cortes, 1):
+            dur = c["fin_seg"] - c["inicio_seg"]
+            lineas += [
+                f"### {_num(c, i)}. {c['titulo']}",
+                "",
+                f"- **Timecode:** `{tc(c['inicio_seg'])}` → `{tc(c['fin_seg'])}` ({dur:.0f} s)",
+                f"- **Habla:** {c['hablante']}",
+                f"- **Arranca con:** «{c['frase_inicio']}»",
+                f"- **Termina con:** «{c['frase_fin']}»",
+                f"- **Por qué sirve:** {c['por_que']}",
+            ]
+            for a in c.get("avisos", []):
+                lineas.append(f"- ⚠ **Revisar:** {a}")
+            lineas.append("")
+    return "\n".join(lineas)
+
+
+def escribir_docx(destino: Path | io.BytesIO, nombre_audio: str, resultado: dict) -> None:
+    """Word con el logo de Ámbito en el encabezado y la paleta institucional."""
+    azul = RGBColor.from_string(AZUL_INSTITUCIONAL)
+    azul_ed = RGBColor.from_string(AZUL_EDITORIAL)
+
+    doc = Document()
+    estilo = doc.styles["Normal"]
+    estilo.font.name = "Calibri"
+    estilo.font.size = Pt(11)
+
+    if LOGO.exists():
+        encabezado = doc.sections[0].header.paragraphs[0]
+        encabezado.add_run().add_picture(str(LOGO), width=Cm(3.6))
+
+    def titulo(texto: str, nivel: int, color: RGBColor, serif: bool = False):
+        h = doc.add_heading(level=nivel)
+        r = h.add_run(texto)
+        r.font.color.rgb = color
+        if serif:
+            r.font.name = "Georgia"
+        return h
+
+    titulo(f"Mejores momentos: {Path(nombre_audio).name.split('.')[0]}", 0, azul, serif=True)
+    meta = doc.add_paragraph().add_run(f"Audio: {nombre_audio} · {datetime.now():%d/%m/%Y %H:%M}")
+    meta.italic = True
+    doc.add_paragraph(resultado["resumen"])
+
+    def campo(etiqueta: str, valor: str, color: RGBColor | None = None) -> None:
+        p = doc.add_paragraph(style="List Bullet")
+        r = p.add_run(f"{etiqueta}: ")
+        r.bold = True
+        if color:
+            r.font.color.rgb = color
+        p.add_run(valor)
+
+    for cat, cortes in por_categoria(resultado["cortes"]).items():
+        titulo(f"{cat} ({len(cortes)})", 1, azul_ed)
+        if not cortes:
+            doc.add_paragraph().add_run("Sin cortes en esta categoría.").italic = True
+        for i, c in enumerate(cortes, 1):
+            dur = c["fin_seg"] - c["inicio_seg"]
+            titulo(f"{_num(c, i)}. {c['titulo']}", 2, azul, serif=True)
+            campo("Timecode", f"{tc(c['inicio_seg'])} → {tc(c['fin_seg'])} ({dur:.0f} s)", azul_ed)
+            campo("Habla", c["hablante"])
+            campo("Arranca con", f"«{c['frase_inicio']}»")
+            campo("Termina con", f"«{c['frase_fin']}»")
+            campo("Por qué sirve", c["por_que"])
+            for a in c.get("avisos", []):
+                campo("Revisar", a, RGBColor.from_string(ROJO_AVISO))
+    doc.save(destino)
+
+
+def docx_en_bytes(nombre_audio: str, resultado: dict) -> bytes:
+    buffer = io.BytesIO()
+    escribir_docx(buffer, nombre_audio, resultado)
+    return buffer.getvalue()
+
+
+def generar_html(nombre_audio: str, resultado: dict) -> str:
+    """HTML simple (títulos + viñetas) que Google Docs pega con formato."""
+    e = html.escape
+    partes = [
+        f'<h1 style="color:#{AZUL_INSTITUCIONAL};font-family:Georgia,serif">'
+        f"Mejores momentos: {e(Path(nombre_audio).name.split('.')[0])}</h1>",
+        f"<p><i>Audio: {e(nombre_audio)} · {datetime.now():%d/%m/%Y %H:%M}</i></p>",
+        f"<p>{e(resultado['resumen'])}</p>",
+    ]
+    for cat, cortes in por_categoria(resultado["cortes"]).items():
+        partes.append(f'<h2 style="color:#{AZUL_EDITORIAL}">{e(cat)} ({len(cortes)})</h2>')
+        if not cortes:
+            partes.append("<p><i>Sin cortes en esta categoría.</i></p>")
+        for i, c in enumerate(cortes, 1):
+            dur = c["fin_seg"] - c["inicio_seg"]
+            partes.append(
+                f'<h3 style="color:#{AZUL_INSTITUCIONAL};font-family:Georgia,serif">'
+                f"{_num(c, i)}. {e(c['titulo'])}</h3><ul>"
+                f"<li><b>Timecode:</b> {tc(c['inicio_seg'])} → {tc(c['fin_seg'])} ({dur:.0f} s)</li>"
+                f"<li><b>Habla:</b> {e(c['hablante'])}</li>"
+                f"<li><b>Arranca con:</b> «{e(c['frase_inicio'])}»</li>"
+                f"<li><b>Termina con:</b> «{e(c['frase_fin'])}»</li>"
+                f"<li><b>Por qué sirve:</b> {e(c['por_que'])}</li>"
+                + "".join(f'<li><b style="color:#{ROJO_AVISO}">Revisar:</b> {e(a)}</li>'
+                          for a in c.get("avisos", []))
+                + "</ul>"
+            )
+    return "\n".join(partes)
+
+
+# ---------------------------------------------------------------- main (línea de comandos)
+
+def main() -> None:
+    for flujo in (sys.stdout, sys.stderr):  # la consola de Windows no siempre es UTF-8
+        flujo.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description="Detecta los mejores momentos de una entrevista.")
+    parser.add_argument("audio", nargs="?", default=AUDIO_POR_DEFECTO,
+                        help=f"archivo de audio dentro de esta carpeta (por defecto {AUDIO_POR_DEFECTO})")
+    parser.add_argument("--retranscribir", action="store_true",
+                        help="vuelve a llamar a Deepgram aunque exista la transcripción guardada")
+    args = parser.parse_args()
+
+    load_dotenv(CARPETA / ".env")
+    dg_key = os.getenv("DEEPGRAM_API_KEY")
+    if not dg_key:
+        sys.exit("Falta DEEPGRAM_API_KEY en el archivo .env")
+
+    audio = buscar_audio(args.audio)
+    SALIDAS.mkdir(exist_ok=True)
+    base = SALIDAS / audio.name.split(".")[0]
+
+    try:
+        # 1) Transcripción (se guarda para no volver a pagarla en cada corrida)
+        json_dg = base.with_name(base.name + "_deepgram.json")
+        if json_dg.exists() and not args.retranscribir:
+            print(f"Uso la transcripción guardada: {json_dg.name}")
+            respuesta_dg = json.loads(json_dg.read_text(encoding="utf-8"))
+        else:
+            respuesta_dg = transcribir(audio, dg_key)
+            json_dg.write_text(json.dumps(respuesta_dg, ensure_ascii=False, indent=1), encoding="utf-8")
+
+        bloques = intervenciones(respuesta_dg)
+        texto = transcripcion_como_texto(bloques)
+        base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
+        hablantes = len({b["hablante"] for b in bloques})
+        print(f"  {len(bloques)} intervenciones, {hablantes} hablante(s), {tc(bloques[-1]['fin'])} de audio")
+
+        # 2) Análisis editorial
+        client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno / .env
+        resultado = analizar(texto, client)
+    except RuntimeError as error:
+        sys.exit(str(error))
+
+    revisar(resultado["cortes"], bloques)
+    base.with_name(base.name + "_momentos.json").write_text(
+        json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 3) Documentos
+    md = base.with_name(base.name + "_momentos.md")
+    docx = base.with_name(base.name + "_momentos.docx")
+    escribir_md(md, audio.name, resultado)
+    escribir_docx(docx, audio.name, resultado)
+
+    total = len(resultado["cortes"])
+    con_avisos = sum(1 for c in resultado["cortes"] if c["avisos"])
+    print(f"\nListo: {total} cortes ({con_avisos} para revisar).")
+    print(f"  {md}")
+    print(f"  {docx}")
+
+
+if __name__ == "__main__":
+    main()

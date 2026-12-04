@@ -1,0 +1,37 @@
+# Claves (nunca se suben)
+.env
+.env.*
+!.env.example
+
+# Entorno virtual
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Audios y videos
+*.mp3
+*.MP3
+*.wav
+*.WAV
+*.m4a
+*.M4A
+*.aac
+*.ogg
+*.flac
+*.opus
+*.mp4
+*.MP4
+
+# Archivos generados por la app: audios temporales y transcripciones de entrevistas
+subidas/
+resultados/
+
+# Sí se suben (se listan para que ninguna regla de arriba los excluya)
+!reglas_editoriales.md
+!ambito_com_curvas.png
+!A ambito com.png
+!.streamlit/
+!.streamlit/config.toml

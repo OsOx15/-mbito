@@ -1,0 +1,24 @@
+# Blueprint de Render: New > Blueprint > elegir el repositorio de GitHub.
+# Las claves no van en el repositorio: Render las pide al crear el servicio (sync: false).
+services:
+  - type: web
+    name: ambito-mejores-momentos
+    runtime: python
+    plan: starter            # con "free" el servicio se duerme y 512 MB pueden quedar justos para audios de 200 MB
+    region: oregon
+    # Si el repositorio de GitHub contiene más carpetas, indicar acá la de la app (ej.: "ÁMBITO AP").
+    # rootDir: .
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
