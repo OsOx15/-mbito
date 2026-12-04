@@ -39,12 +39,20 @@ REGLAS = CARPETA / "reglas_editoriales.md"
 LOGO = CARPETA / "ambito_com_curvas.png"
 AUDIO_POR_DEFECTO = "prueba.mp3"
 
-MODELO_CLAUDE = "claude-haiku-4-5-20251001"
-MODELO_CLAUDE_ALIAS = "claude-haiku-4-5"   # si la cuenta no reconoce el ID con fecha
-# Haiku 4.5 razona con presupuesto fijo (no acepta thinking adaptativo ni "effort").
-PRESUPUESTO_RAZONAMIENTO = 8000
-# USD por millón de tokens de Haiku 4.5 (escritura de caché 5 min = 1,25x; lectura = 0,1x).
-PRECIOS_USD_MTOK = {"entrada": 1.00, "escritura_cache": 1.25, "lectura_cache": 0.10, "salida": 5.00}
+MODELO_CLAUDE = "claude-haiku-5-5"
+# Respaldo si la cuenta no tiene el modelo principal (not_found_error), en este orden.
+MODELOS_RESPALDO = ["claude-haiku-4-5-20251001", "claude-haiku-4-5"]
+# Haiku 5.5 solo acepta razonamiento adaptativo: se regula con "effort" (low = piensa poco).
+ESFUERZO_RAZONAMIENTO = "medium"
+# Haiku 4.5 (respaldo) solo acepta presupuesto fijo de tokens de razonamiento.
+PRESUPUESTO_RAZONAMIENTO = 2500
+# USD por millón de tokens (escritura de caché 5 min = 1,25x; lectura = 0,1x de la entrada).
+# Haiku 5.5 cobra la tarifa alta si el prompt pasa los 100.000 tokens.
+PRECIOS_USD_MTOK = {
+    "claude-haiku-5-5": {"entrada": 0.10, "salida": 0.50},
+    "claude-haiku-5-5>100k": {"entrada": 0.50, "salida": 2.50},
+    "claude-haiku-4-5": {"entrada": 1.00, "salida": 5.00},
+}
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 DEEPGRAM_PARAMS = {
     "model": "nova-3",
@@ -325,6 +333,9 @@ incluidos). No copies texto de la transcripción: el texto y los tiempos exactos
 partir de esas líneas.
 - Respetá la duración máxima que las reglas editoriales fijen para cada categoría: medila con los \
 MM:SS de la línea de inicio y de la línea siguiente a la de fin.
+- Un corte NUNCA arranca con la pregunta o intervención del periodista/conductor: "linea_inicio" es la línea donde empieza a hablar el entrevistado. Tampoco termina con una pregunta del periodista.
+- Las líneas a veces parten una oración: elegí una "linea_inicio" que empiece una oración y una \
+"linea_fin" que la cierre, para que el corte no arranque ni termine a mitad de frase.
 - "titulo": titular corto. "por_que": una oración. Si la entrevista dice quién es cada hablante, \
 contalo en el resumen.
 
@@ -404,14 +415,27 @@ def sistema_bloques(extra: str = "") -> list[dict]:
     return bloques
 
 
-def costo_usd(uso) -> float:
-    p = PRECIOS_USD_MTOK
+def costo_usd(uso, modelo: str) -> float:
+    escritura = uso.cache_creation_input_tokens or 0
+    lectura = uso.cache_read_input_tokens or 0
+    clave = "claude-haiku-5-5" if modelo.startswith("claude-haiku-5-5") else "claude-haiku-4-5"
+    if clave == "claude-haiku-5-5" and uso.input_tokens + escritura + lectura > 100_000:
+        clave += ">100k"
+    p = PRECIOS_USD_MTOK[clave]
     return (
         uso.input_tokens * p["entrada"]
-        + (uso.cache_creation_input_tokens or 0) * p["escritura_cache"]
-        + (uso.cache_read_input_tokens or 0) * p["lectura_cache"]
+        + escritura * p["entrada"] * 1.25
+        + lectura * p["entrada"] * 0.10
         + uso.output_tokens * p["salida"]
     ) / 1_000_000
+
+
+def _razonamiento(modelo: str, esquema: dict) -> dict:
+    formato = {"format": {"type": "json_schema", "schema": esquema}}
+    if modelo.startswith("claude-haiku-4-5"):
+        return {"thinking": {"type": "enabled", "budget_tokens": PRESUPUESTO_RAZONAMIENTO},
+                "output_config": formato}
+    return {"thinking": {"type": "adaptive"}, "output_config": {"effort": ESFUERZO_RAZONAMIENTO, **formato}}
 
 
 def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
@@ -419,8 +443,7 @@ def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
     with client.messages.stream(
         model=modelo,
         max_tokens=64000,
-        thinking={"type": "enabled", "budget_tokens": PRESUPUESTO_RAZONAMIENTO},
-        output_config={"format": {"type": "json_schema", "schema": esquema}},
+        **_razonamiento(modelo, esquema),
         system=system,
         messages=[{"role": "user", "content": contenido}],
     ) as stream:
@@ -430,14 +453,16 @@ def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
 def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
                 esquema: dict) -> dict:
     global MODELO_CLAUDE
-    try:
-        respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
-    except anthropic.NotFoundError:
-        if MODELO_CLAUDE == MODELO_CLAUDE_ALIAS:
-            raise
-        print(f"  {MODELO_CLAUDE} no disponible en la cuenta; uso {MODELO_CLAUDE_ALIAS}")
-        MODELO_CLAUDE = MODELO_CLAUDE_ALIAS
-        respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
+    while True:
+        try:
+            respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
+            break
+        except anthropic.NotFoundError:
+            if not MODELOS_RESPALDO:
+                raise
+            siguiente = MODELOS_RESPALDO.pop(0)
+            print(f"  {MODELO_CLAUDE} no disponible en la cuenta; uso {siguiente}")
+            MODELO_CLAUDE = siguiente
 
     uso = respuesta.usage
     print(
@@ -446,7 +471,7 @@ def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str 
         f"cache_read_input_tokens={uso.cache_read_input_tokens or 0} "
         f"cache_creation_input_tokens={uso.cache_creation_input_tokens or 0} "
         f"output_tokens={uso.output_tokens} "
-        f"costo_estimado_usd={costo_usd(uso):.4f}",
+        f"costo_estimado_usd={costo_usd(uso, respuesta.model):.4f}",
         flush=True,
     )
 
