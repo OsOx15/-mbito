@@ -2,7 +2,7 @@
 Detector de mejores momentos de una entrevista (lógica compartida por la app web y la línea de comandos).
 
 1. Transcribe el audio con Deepgram (nova-3, español, diarización, tiempos por intervención).
-2. Manda la transcripción completa a Claude (Sonnet 5.5) con el criterio de `reglas_editoriales.md`.
+2. Manda la transcripción completa a Claude (Haiku 4.5, con caché del manual) con el criterio de `reglas_editoriales.md`.
 3. Permite refinar los cortes por chat y guardar reglas nuevas en `reglas_editoriales.md`.
 4. Exporta el resultado ordenado por categoría en Markdown, Word (.docx) y HTML (para Google Docs).
 
@@ -39,7 +39,12 @@ REGLAS = CARPETA / "reglas_editoriales.md"
 LOGO = CARPETA / "ambito_com_curvas.png"
 AUDIO_POR_DEFECTO = "prueba.mp3"
 
-MODELO_CLAUDE = "claude-sonnet-5-5"
+MODELO_CLAUDE = "claude-haiku-4-5-20251001"
+MODELO_CLAUDE_ALIAS = "claude-haiku-4-5"   # si la cuenta no reconoce el ID con fecha
+# Haiku 4.5 razona con presupuesto fijo (no acepta thinking adaptativo ni "effort").
+PRESUPUESTO_RAZONAMIENTO = 8000
+# USD por millón de tokens de Haiku 4.5 (escritura de caché 5 min = 1,25x; lectura = 0,1x).
+PRECIOS_USD_MTOK = {"entrada": 1.00, "escritura_cache": 1.25, "lectura_cache": 0.10, "salida": 5.00}
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 DEEPGRAM_PARAMS = {
     "model": "nova-3",
@@ -340,18 +345,60 @@ def sistema() -> str:
     )
 
 
-def _pedir_json(client: anthropic.Anthropic, system: str, contenido: str, esquema: dict) -> dict:
-    with client.beta.messages.stream(
-        model=MODELO_CLAUDE,
+def sistema_bloques(extra: str = "") -> list[dict]:
+    """Instrucciones + manual editorial como bloque fijo con caché. Lo variable (modo
+    refinamiento, con la fecha del día) va en un bloque aparte, después del punto de caché."""
+    bloques = [{"type": "text", "text": sistema(), "cache_control": {"type": "ephemeral"}}]
+    if extra:
+        bloques.append({"type": "text", "text": extra})
+    return bloques
+
+
+def costo_usd(uso) -> float:
+    p = PRECIOS_USD_MTOK
+    return (
+        uso.input_tokens * p["entrada"]
+        + (uso.cache_creation_input_tokens or 0) * p["escritura_cache"]
+        + (uso.cache_read_input_tokens or 0) * p["lectura_cache"]
+        + uso.output_tokens * p["salida"]
+    ) / 1_000_000
+
+
+def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
+            contenido: str | list[dict], esquema: dict):
+    with client.messages.stream(
+        model=modelo,
         max_tokens=64000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        thinking={"type": "adaptive"},
-        output_config={"effort": "high", "format": {"type": "json_schema", "schema": esquema}},
+        thinking={"type": "enabled", "budget_tokens": PRESUPUESTO_RAZONAMIENTO},
+        output_config={"format": {"type": "json_schema", "schema": esquema}},
         system=system,
         messages=[{"role": "user", "content": contenido}],
     ) as stream:
-        respuesta = stream.get_final_message()
+        return stream.get_final_message()
+
+
+def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
+                esquema: dict) -> dict:
+    global MODELO_CLAUDE
+    try:
+        respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
+    except anthropic.NotFoundError:
+        if MODELO_CLAUDE == MODELO_CLAUDE_ALIAS:
+            raise
+        print(f"  {MODELO_CLAUDE} no disponible en la cuenta; uso {MODELO_CLAUDE_ALIAS}")
+        MODELO_CLAUDE = MODELO_CLAUDE_ALIAS
+        respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
+
+    uso = respuesta.usage
+    print(
+        f"  [consumo Claude] modelo={respuesta.model} "
+        f"input_tokens={uso.input_tokens} "
+        f"cache_read_input_tokens={uso.cache_read_input_tokens or 0} "
+        f"cache_creation_input_tokens={uso.cache_creation_input_tokens or 0} "
+        f"output_tokens={uso.output_tokens} "
+        f"costo_estimado_usd={costo_usd(uso):.4f}",
+        flush=True,
+    )
 
     if respuesta.stop_reason == "refusal":
         raise RuntimeError("Claude rechazó el pedido (stop_reason=refusal).")
@@ -360,8 +407,6 @@ def _pedir_json(client: anthropic.Anthropic, system: str, contenido: str, esquem
     texto = next((b.text for b in respuesta.content if b.type == "text"), None)
     if not texto:
         raise RuntimeError("Claude no devolvió texto.")
-    uso = respuesta.usage
-    print(f"  tokens: {uso.input_tokens} de entrada, {uso.output_tokens} de salida")
     return json.loads(texto)
 
 
@@ -369,7 +414,7 @@ def analizar(transcripcion: str, client: anthropic.Anthropic) -> dict:
     print(f"Analizando la entrevista con {MODELO_CLAUDE}...")
     return _pedir_json(
         client,
-        sistema(),
+        sistema_bloques(),
         "Transcripción completa de la entrevista (con timecodes y hablantes):\n\n"
         f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
         "Detectá los mejores momentos según las categorías.",
@@ -391,8 +436,14 @@ def refinar(instruccion: str, transcripcion: str, resultado: dict,
     charla = "\n".join(
         f"{'Editora' if m['rol'] == 'user' else 'Vos'}: {m['texto']}" for m in historial[-12:]
     ) or "(sin mensajes previos)"
-    contenido = (
-        f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
+    # La transcripción se repite idéntica en cada pedido del chat: va en su propio bloque con
+    # caché, así los refinamientos seguidos la leen a 0,1x en lugar de pagarla entera.
+    transcripcion_bloque = {
+        "type": "text",
+        "text": f"<transcripcion>\n{transcripcion}\n</transcripcion>",
+        "cache_control": {"type": "ephemeral"},
+    }
+    resto = (
         f"<resumen_actual>\n{resultado['resumen']}\n</resumen_actual>\n\n"
         "<cortes_actuales>\n"
         f"{json.dumps(_cortes_para_prompt(resultado), ensure_ascii=False, indent=1)}\n"
@@ -400,7 +451,8 @@ def refinar(instruccion: str, transcripcion: str, resultado: dict,
         f"<conversacion_previa>\n{charla}\n</conversacion_previa>\n\n"
         f"<pedido>\n{instruccion}\n</pedido>"
     )
-    system = sistema() + SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}")
+    system = sistema_bloques(SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}"))
+    contenido = [transcripcion_bloque, {"type": "text", "text": resto}]
     return _pedir_json(client, system, contenido, ESQUEMA_REFINAR)
 
 
