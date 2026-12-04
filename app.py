@@ -240,7 +240,7 @@ def analizar_audio(archivo) -> bool:
         base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
 
         barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Claude ({len(bloques)} intervenciones)…")
-        resultado = me.analizar(texto, cliente())
+        resultado = me.analizar(bloques, cliente())
         me.revisar(resultado["cortes"], bloques)
 
         s = st.session_state
@@ -370,7 +370,7 @@ def panel_chat() -> None:
     with caja.chat_message("assistant", avatar=icono()):
         with st.spinner("Aplicando el cambio…"):
             try:
-                r = me.refinar(pedido, s.transcripcion, s.resultado, s.chat[:-1], cliente())
+                r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1], cliente())
             except Exception as error:
                 s.chat.append({"rol": "assistant", "texto": f"No pude aplicar el cambio: {error}"})
                 st.rerun()

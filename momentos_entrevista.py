@@ -255,6 +255,61 @@ def transcripcion_como_texto(bloques: list[dict]) -> str:
     )
 
 
+def _mmss(segundos: float) -> str:
+    s = int(max(0.0, segundos))
+    return f"{s // 60:02d}:{s % 60:02d}"
+
+
+def transcripcion_compacta(bloques: list[dict]) -> str:
+    """Versión liviana para Claude: `N [MM:SS] H1: texto`, una intervención por línea.
+    N es el número de línea con el que Claude marca los cortes; los tiempos exactos y el texto
+    completo se reconstruyen después en Python desde `bloques`."""
+    return "\n".join(
+        f"{i} [{_mmss(b['inicio'])}] H{b['hablante'] + 1}: {' '.join(b['texto'].split())}"
+        for i, b in enumerate(bloques)
+    )
+
+
+def _primeras(texto: str, n: int = 12) -> str:
+    p = texto.split()
+    return " ".join(p[:n]) + (" …" if len(p) > n else "")
+
+
+def _ultimas(texto: str, n: int = 12) -> str:
+    p = texto.split()
+    return ("… " if len(p) > n else "") + " ".join(p[-n:])
+
+
+def completar_cortes(cortes: list[dict], bloques: list[dict]) -> list[dict]:
+    """Agrega a cada corte de Claude (que solo trae líneas, título y por qué) los tiempos exactos,
+    el hablante, el texto completo y las frases de inicio y cierre, sacados de la transcripción."""
+    ultimo = len(bloques) - 1
+    for c in cortes:
+        a = min(max(int(c["linea_inicio"]), 0), ultimo)
+        b = min(max(int(c["linea_fin"]), 0), ultimo)
+        if b < a:
+            a, b = b, a
+        c["linea_inicio"], c["linea_fin"] = a, b
+        tramo = bloques[a:b + 1]
+        texto = " ".join(" ".join(x["texto"].split()) for x in tramo)
+        voces = [x["hablante"] for x in tramo]
+        c["inicio_seg"] = round(tramo[0]["inicio"], 2)
+        c["fin_seg"] = round(tramo[-1]["fin"], 2)
+        c["hablante"] = f"Hablante {max(set(voces), key=voces.count) + 1}"
+        c["texto"] = texto
+        c["frase_inicio"] = _primeras(texto)
+        c["frase_fin"] = _ultimas(texto)
+    return cortes
+
+
+def _linea_en(segundo: float, bloques: list[dict]) -> int:
+    """Línea de la transcripción que contiene ese segundo (para cortes guardados con el formato viejo)."""
+    for i, b in enumerate(bloques):
+        if segundo < b["fin"]:
+            return i
+    return len(bloques) - 1
+
+
 # ---------------------------------------------------------------- Claude
 
 SISTEMA_BASE = """Sos editor/a periodístico/a de un medio argentino que produce reels y clips verticales \
@@ -263,14 +318,15 @@ momentos para recortar, siguiendo las reglas editoriales del medio que figuran m
 
 Reglas técnicas (siempre valen):
 - Categorías: usá exactamente estos nombres: {categorias}.
-- Respetá la duración máxima que las reglas editoriales fijen para cada categoría (fin - inicio).
-- Los tiempos salen SOLO de los timecodes de la transcripción (formato HH:MM:SS.cc). Expresalos en \
-segundos decimales. El inicio coincide con el arranque de la frase elegida y el fin con el final de \
-la frase de cierre; si no podés ser más preciso, usá los límites de la intervención correspondiente.
-- "frase_inicio" y "frase_fin" se copian TEXTUALES de la transcripción, palabra por palabra, sin \
-corregir ni resumir (entre 4 y 15 palabras cada una).
-- "hablante" es la etiqueta de la transcripción ("Hablante 1", "Hablante 2"…); si la entrevista \
-dice quién es, agregalo entre paréntesis.
+- La transcripción viene una intervención por línea: `N [MM:SS] H1: texto` (N = número de línea, \
+MM:SS = minuto en que arranca, H1/H2… = hablante).
+- Cada corte se marca SOLO con "linea_inicio" y "linea_fin" (números N de la transcripción, ambos \
+incluidos). No copies texto de la transcripción: el texto y los tiempos exactos se arman solos a \
+partir de esas líneas.
+- Respetá la duración máxima que las reglas editoriales fijen para cada categoría: medila con los \
+MM:SS de la línea de inicio y de la línea siguiente a la de fin.
+- "titulo": titular corto. "por_que": una oración. Si la entrevista dice quién es cada hablante, \
+contalo en el resumen.
 
 <reglas_editoriales>
 {reglas}
@@ -281,8 +337,8 @@ SISTEMA_REFINAR = """
 Ahora trabajás en modo refinamiento junto a la editora. Recibís la transcripción, los cortes actuales \
 (numerados) y un pedido. Devolvé:
 - "cortes": la lista COMPLETA actualizada, no solo los cambiados. Los cortes que el pedido no toca \
-quedan idénticos (mismos textos y tiempos). "Corte N" se refiere al número de la lista actual. Si \
-acortás o alargás un corte, ajustá frase_inicio y frase_fin a las nuevas puntas, textuales.
+quedan idénticos (mismas líneas y textos). "Corte N" se refiere al número de la lista actual. Si \
+acortás o alargás un corte, cambiá linea_inicio y linea_fin.
 - "resumen": el mismo de antes, salvo que el pedido lo cambie.
 - "respuesta": una a tres oraciones para la editora con lo que hiciste, o por qué no se pudo.
 - "reglas_actualizadas": SOLO si el pedido pide guardar algo de forma permanente ("recordá para \
@@ -298,17 +354,11 @@ ITEM_CORTE = {
     "properties": {
         "categoria": {"type": "string", "enum": CATEGORIAS},
         "titulo": {"type": "string"},
-        "inicio_seg": {"type": "number"},
-        "fin_seg": {"type": "number"},
-        "hablante": {"type": "string"},
-        "frase_inicio": {"type": "string"},
-        "frase_fin": {"type": "string"},
+        "linea_inicio": {"type": "integer"},
+        "linea_fin": {"type": "integer"},
         "por_que": {"type": "string"},
     },
-    "required": [
-        "categoria", "titulo", "inicio_seg", "fin_seg",
-        "hablante", "frase_inicio", "frase_fin", "por_que",
-    ],
+    "required": ["categoria", "titulo", "linea_inicio", "linea_fin", "por_que"],
     "additionalProperties": False,
 }
 
@@ -410,29 +460,37 @@ def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str 
     return json.loads(texto)
 
 
-def analizar(transcripcion: str, client: anthropic.Anthropic) -> dict:
+def analizar(bloques: list[dict], client: anthropic.Anthropic) -> dict:
+    """Manda la transcripción compacta; Claude devuelve solo líneas + título + por qué y el resto
+    (tiempos, hablante, texto, frases) se completa acá."""
     print(f"Analizando la entrevista con {MODELO_CLAUDE}...")
-    return _pedir_json(
+    resultado = _pedir_json(
         client,
         sistema_bloques(),
-        "Transcripción completa de la entrevista (con timecodes y hablantes):\n\n"
-        f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
+        "Transcripción completa de la entrevista:\n\n"
+        f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
         "Detectá los mejores momentos según las categorías.",
         ESQUEMA,
     )
+    completar_cortes(resultado["cortes"], bloques)
+    return resultado
 
 
-def _cortes_para_prompt(resultado: dict) -> list[dict]:
-    return [
-        {"numero": c.get("numero", i)} | {k: c[k] for k in ITEM_CORTE["properties"]}
-        for i, c in enumerate(resultado["cortes"], 1)
-    ]
+def _cortes_para_prompt(resultado: dict, bloques: list[dict]) -> list[dict]:
+    salida = []
+    for i, c in enumerate(resultado["cortes"], 1):
+        if "linea_inicio" not in c:  # análisis guardado antes del formato por líneas
+            c["linea_inicio"] = _linea_en(c["inicio_seg"], bloques)
+            c["linea_fin"] = _linea_en(max(c["fin_seg"] - 0.01, 0), bloques)
+        salida.append({"numero": c.get("numero", i)} | {k: c[k] for k in ITEM_CORTE["properties"]})
+    return salida
 
 
-def refinar(instruccion: str, transcripcion: str, resultado: dict,
+def refinar(instruccion: str, bloques: list[dict], resultado: dict,
             historial: list[dict], client: anthropic.Anthropic) -> dict:
     """Aplica un pedido de la editora. Devuelve {respuesta, resumen, cortes, reglas_actualizadas}."""
     print(f"Refinando: {instruccion}")
+    transcripcion = transcripcion_compacta(bloques)
     charla = "\n".join(
         f"{'Editora' if m['rol'] == 'user' else 'Vos'}: {m['texto']}" for m in historial[-12:]
     ) or "(sin mensajes previos)"
@@ -446,14 +504,16 @@ def refinar(instruccion: str, transcripcion: str, resultado: dict,
     resto = (
         f"<resumen_actual>\n{resultado['resumen']}\n</resumen_actual>\n\n"
         "<cortes_actuales>\n"
-        f"{json.dumps(_cortes_para_prompt(resultado), ensure_ascii=False, indent=1)}\n"
+        f"{json.dumps(_cortes_para_prompt(resultado, bloques), ensure_ascii=False, separators=(',', ':'))}\n"
         "</cortes_actuales>\n\n"
         f"<conversacion_previa>\n{charla}\n</conversacion_previa>\n\n"
         f"<pedido>\n{instruccion}\n</pedido>"
     )
     system = sistema_bloques(SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}"))
     contenido = [transcripcion_bloque, {"type": "text", "text": resto}]
-    return _pedir_json(client, system, contenido, ESQUEMA_REFINAR)
+    r = _pedir_json(client, system, contenido, ESQUEMA_REFINAR)
+    completar_cortes(r["cortes"], bloques)
+    return r
 
 
 def revisar(cortes: list[dict], bloques: list[dict]) -> None:
@@ -649,7 +709,7 @@ def main() -> None:
 
         # 2) Análisis editorial
         client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno / .env
-        resultado = analizar(texto, client)
+        resultado = analizar(bloques, client)
     except RuntimeError as error:
         sys.exit(str(error))
 
