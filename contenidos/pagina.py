@@ -43,11 +43,16 @@ def _html(nombre: str, version: float) -> str:  # version = fecha del archivo: s
 def mostrar() -> None:
     eleccion = st.selectbox("¿Qué pieza armamos?", list(HERRAMIENTAS), index=0, key="contenidos_herramienta")
     if HERRAMIENTAS[eleccion] == "redes.html":
-        st.info("**Piloto.** General redes está en prueba: las piezas todavía pueden cambiar. "
-                "Revisá cada una antes de publicar.", icon=":material/science:")
+        st.markdown('<div style="margin:-6px 0 6px;font-size:.85rem;color:#475569">'
+                    '<span style="background:#fff4d6;color:#8a5a00;border:1px solid #f3d58a;border-radius:6px;'
+                    'padding:1px 8px;font-weight:600;font-size:.75rem;letter-spacing:.04em;margin-right:8px">PILOTO</span>'
+                    'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
+                    unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
-    # la herramienta toma la altura de la ventana (cada columna scrollea adentro, sin doble scroll)
-    st.markdown('<style>[data-testid="stIFrame"]{height:calc(100vh - 215px)!important;min-height:560px;}</style>',
+    # la herramienta toma el resto de la ventana (cada columna scrollea adentro, sin doble scroll);
+    # se descuenta la cabecera, el desplegable y, en General redes, el aviso de piloto
+    resta = 335 if archivo == "redes.html" else 305
+    st.markdown(f'<style>[data-testid="stIFrame"]{{height:calc(100vh - {resta}px)!important;min-height:380px;}}</style>',
                 unsafe_allow_html=True)
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
     components.html(_html(archivo, version), height=ALTO, scrolling=False)

@@ -67,6 +67,18 @@ header[data-testid="stHeader"] { background:transparent; }
 .amb-top img { height:42px; }
 .amb-bar { background:var(--azul); color:#fff; border-radius:0 0 14px 14px; padding:11px 28px; margin-bottom:22px;
            display:flex; justify-content:space-between; align-items:center; font-weight:600; letter-spacing:.01em; }
+.amb-bar.amb-sola { border-radius:14px; }
+.amb-logo { display:flex; justify-content:center; padding:6px 0 14px; }
+.amb-logo img { height:44px; }
+/* menú centrado entre dos líneas sutiles */
+.st-key-amb_menu { border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:8px 0; margin-bottom:22px; }
+.st-key-amb_menu [data-testid="stHorizontalBlock"] { justify-content:center; gap:6px; flex-wrap:wrap; }
+.st-key-amb_menu [data-testid="stColumn"] { flex:0 0 auto !important; width:auto !important; min-width:0 !important; }
+.st-key-amb_menu [data-testid="stPageLink"] a { border-radius:8px; padding:6px 16px; margin:0; }
+.st-key-amb_menu [data-testid="stPageLink"] a:hover { background:#eef2f6; }
+.st-key-amb_menu [data-testid="stPageLink"] p { color:#475569; font-weight:500; font-size:.92rem; }
+.amb-menu-activo { padding:6px 16px; border-radius:8px; background:#fff; color:var(--azul); font-weight:600; font-size:.92rem;
+    line-height:1.6; box-shadow:0 1px 2px rgba(15,23,42,.08), 0 0 0 1px #e2e8f0; white-space:nowrap; }
 .amb-bar span { color:#dbeafe; font-weight:500; font-size:.9rem; }
 
 h1, h2, h3 { color:var(--azul) !important; }
@@ -105,14 +117,6 @@ h1, h2, h3 { color:var(--azul) !important; }
 .stButton button[kind="secondary"]:hover, .stDownloadButton button[kind="secondary"]:hover {
     background:#f1f5f9; color:var(--azul); border-color:#94a3b8; }
 .stButton button:focus-visible, .stDownloadButton button:focus-visible { outline:2px solid var(--editorial); outline-offset:2px; }
-
-/* menú superior: pestañas sobrias, la activa en blanco con borde */
-[data-testid="stTopNavLink"] { border-radius:8px; padding:5px 14px; transition:background .15s; }
-[data-testid="stTopNavLink"] p { color:#475569; font-weight:500; font-size:.92rem; }
-[data-testid="stTopNavLink"]:hover { background:#eef2f6; }
-[data-testid="stTopNavLink"][aria-current="page"] {
-    background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.08), 0 0 0 1px #e2e8f0; }
-[data-testid="stTopNavLink"][aria-current="page"] p { color:var(--azul); font-weight:600; }
 
 /* desplegables y campos */
 [data-testid="stSelectbox"] div[data-baseweb="select"] > div, [data-testid="stTextInput"] div[data-baseweb="input"],
@@ -284,8 +288,7 @@ def analizar_audio(archivo) -> bool:
 def encabezado() -> None:
     nombre = html.escape(st.session_state.nombre) if st.session_state.nombre else "Subí una entrevista para empezar"
     st.markdown(
-        f'<div class="amb-top"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
-        f'<div class="amb-bar">Mejores momentos de entrevistas<span>{nombre}</span></div>',
+        f'<div class="amb-bar amb-sola">Mejores momentos de entrevistas<span>{nombre}</span></div>',
         unsafe_allow_html=True,
     )
 
@@ -512,26 +515,38 @@ def pagina_guionado() -> None:
 def pagina_contenidos() -> None:
     from contenidos import pagina as herramientas_contenidos
 
-    st.markdown(f'<div class="amb-top"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
-                unsafe_allow_html=True)
     herramientas_contenidos.mostrar()
 
 
 def pagina_comercial() -> None:
     st.markdown(
-        f'<div class="amb-top"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
-        '<div class="amb-bar">Comercial · Propuestas<span>En preparación</span></div>',
+        '<div class="amb-bar amb-sola">Comercial · Propuestas<span>En preparación</span></div>',
         unsafe_allow_html=True,
     )
     st.info("El generador de propuestas en PDF 16:9 se arma cuando tengamos una presentación comercial "
             "de referencia de Ámbito.")
 
 
-st.navigation(
-    [
-        st.Page(pagina_guionado, title="Guionado / Mejores Momentos", url_path="guionado", default=True),
-        st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
-        st.Page(pagina_comercial, title="Comercial (Propuestas)", url_path="comercial"),
-    ],
-    position="top",
-).run()
+PAGINAS = [
+    st.Page(pagina_guionado, title="Analista online", url_path="guionado", default=True),
+    st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
+    st.Page(pagina_comercial, title="Comercial (Propuestas)", url_path="comercial"),
+]
+actual = st.navigation(PAGINAS, position="hidden")
+
+
+def cabecera() -> None:
+    """Una sola marca arriba y, debajo, el menú centrado entre dos líneas finas."""
+    st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
+                unsafe_allow_html=True)
+    with st.container(key="amb_menu"):
+        for col, pagina in zip(st.columns(len(PAGINAS)), PAGINAS):
+            with col:
+                if pagina.url_path == actual.url_path:
+                    st.markdown(f'<div class="amb-menu-activo">{html.escape(pagina.title)}</div>', unsafe_allow_html=True)
+                else:
+                    st.page_link(pagina, label=pagina.title)
+
+
+cabecera()
+actual.run()
