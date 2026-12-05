@@ -2,15 +2,18 @@
    Solo la interfaz: las piezas que se dibujan no cambian. Lo inyecta contenidos/pagina.py. */
 :root{--a:#022aaa;--a2:#0322c4;--ed:#0088cd;--tx:#0F172A;--mu:#64748b;--br:#e2e8f0;--fb:#cbd5e1;--sb:#f1f5f9;
  --ui:'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif}
-html,body{height:100%}
+html,body{height:auto!important;min-height:0!important}
 body{background:#F8FAFC!important;color:var(--tx)}
-/* la herramienta ocupa la altura del cuadro y cada columna tiene su propio scroll */
-.wrap{height:100vh!important;min-height:0!important;gap:14px!important}
-.pan,.mid{height:100%;overflow:auto;border:1px solid var(--br)!important;border-radius:12px!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+/* la herramienta se despliega a lo largo de la página (sin scroll interno); la vista previa
+   acompaña al bajar y se dibuja al tamaño de la ventana (--alto-vista lo pone contenidos/pagina.py) */
+.wrap{height:auto!important;min-height:0!important;gap:14px!important;align-items:start}
+.pan,.mid{height:auto!important;overflow:visible!important;border:1px solid var(--br)!important;border-radius:12px!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.mid{will-change:transform}
+#cv{max-height:calc(var(--alto-vista,100vh) - 150px)!important}
 /* pantallas medianas (notebook): las tres columnas siguen lado a lado, más angostas */
-@media(max-width:1200px){.wrap{grid-template-columns:330px 1fr 240px!important;height:100vh!important}.pan.r{grid-column:auto!important}}
-/* pantallas chicas: el panel derecho pasa debajo de la vista previa, sin romper la altura */
-@media(max-width:960px){.wrap{grid-template-columns:310px 1fr!important;grid-template-rows:1fr minmax(0,38%)!important}
+@media(max-width:1200px){.wrap{grid-template-columns:330px 1fr 240px!important}.pan.r{grid-column:auto!important}}
+/* pantallas chicas: el panel derecho pasa debajo de la vista previa */
+@media(max-width:960px){.wrap{grid-template-columns:310px 1fr!important}
  .wrap>.pan:first-child{grid-row:1/3}.pan.r{grid-column:2!important}}
 .pan::-webkit-scrollbar,.mid::-webkit-scrollbar{width:8px}
 .pan::-webkit-scrollbar-thumb,.mid::-webkit-scrollbar-thumb{background:#d5dde6;border-radius:8px}

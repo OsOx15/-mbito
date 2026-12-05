@@ -18,17 +18,21 @@ TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
         "function f(){try{r.dataset.modo=localStorage.getItem(K)==='dark'?'dark':'light'}catch(e){}}"
         "f();addEventListener('storage',function(e){if(e.key===K)f()})})()</script>")  # sigue el botón claro/oscuro de la app
 
+# el cuadro toma el alto de la planilla: se despliega a lo largo de la página, sin scroll propio
+ALTO = ("<script>(function(){var f=window.frameElement;if(!f)return;"
+        "function a(){var h=Math.ceil(document.body.getBoundingClientRect().height)+24;"
+        "f.style.setProperty('height',h+'px','important')}"
+        "new ResizeObserver(a).observe(document.body);addEventListener('load',a);a()})()</script>")
+
 
 @st.cache_resource(show_spinner=False)
 def _html(version: float) -> str:  # version = fecha de los archivos: si cambian, se relee
     texto = (WEB / "planilla.html").read_text(encoding="utf-8")
     estilo = (WEB / "estilo_planilla.css").read_text(encoding="utf-8")
-    return texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
+    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
+    return texto.replace("</body>", f"{ALTO}</body>", 1)
 
 
 def mostrar() -> None:
-    # la planilla toma el resto de la ventana y scrollea adentro
-    st.markdown('<style>[data-testid="stIFrame"]{height:calc(100vh - 245px)!important;min-height:420px;}</style>',
-                unsafe_allow_html=True)
     version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css"))
-    components.html(_html(version), height=900, scrolling=True)
+    components.html(_html(version), height=900, scrolling=False)

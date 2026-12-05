@@ -84,7 +84,8 @@ header[data-testid="stHeader"] { background:transparent; }
 .amb-logo img { height:44px; }
 /* menú centrado entre dos líneas sutiles */
 .st-key-amb_menu { border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:8px 0; margin-bottom:4px; }
-.stApp .amb-inciso { text-align:center; color:#64748b; font-size:.9rem; margin:0 0 18px !important; }
+.stApp .amb-inciso { text-align:center; color:#334155; font-size:1.02rem; font-weight:500; letter-spacing:.005em; margin:2px 0 20px !important; }
+.stApp .amb-inciso::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:#0088cd; margin-right:9px; vertical-align:2px; }
 .st-key-amb_menu [data-testid="stHorizontalBlock"] { justify-content:center; gap:6px; flex-wrap:wrap; }
 .st-key-amb_menu [data-testid="stColumn"] { flex:0 0 auto !important; width:auto !important; min-width:0 !important; }
 .st-key-amb_menu [data-testid="stPageLink"] a { border-radius:8px; padding:6px 16px; margin:0; }
@@ -214,10 +215,10 @@ html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
 html[data-modo="dark"] [data-testid="stAlertContentError"] { color:#ff8a8a; }
 html[data-modo="dark"] [data-baseweb="base-input"], html[data-modo="dark"] [data-baseweb="base-input"] input { background:#151a2b !important; color:#eef0f6 !important; }
 html[data-modo="dark"] [data-testid="stExpander"] details, html[data-modo="dark"] [data-testid="stVerticalBlockBorderWrapper"] { border-color:#2a3148; }
-html[data-modo="dark"] .stApp .amb-inciso,
 html[data-modo="dark"] .amb-vacio, html[data-modo="dark"] .amb-meta, html[data-modo="dark"] .amb-cat small,
 html[data-modo="dark"] .amb-login-texto { color:#a3a8bd; }
 html[data-modo="dark"] a { color:#5cc0ee; }
+html[data-modo="dark"] .stApp .amb-inciso { color:#d3d7e4; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -264,7 +265,7 @@ def acceso() -> bool:
         st.markdown(
             f'<div class="amb-top" style="justify-content:center;margin-top:8vh">'
             f'<img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
-            f'<div class="amb-bar" style="justify-content:center">Mejores momentos de entrevistas</div>',
+            f'<div class="amb-bar" style="justify-content:center">El valor de la información</div>',
             unsafe_allow_html=True,
         )
         if not clave:
