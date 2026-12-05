@@ -56,7 +56,7 @@ def mostrar() -> None:
     archivo = HERRAMIENTAS[eleccion]
     # la herramienta toma el resto de la ventana (cada columna scrollea adentro, sin doble scroll);
     # se descuenta la cabecera, el desplegable y, en General redes, el aviso de piloto
-    resta = 335 if archivo == "redes.html" else 305
+    resta = 365 if archivo == "redes.html" else 335
     st.markdown(f'<style>[data-testid="stIFrame"]{{height:calc(100vh - {resta}px)!important;min-height:380px;}}</style>',
                 unsafe_allow_html=True)
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)

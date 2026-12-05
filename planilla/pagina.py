@@ -28,7 +28,7 @@ def _html(version: float) -> str:  # version = fecha de los archivos: si cambian
 
 def mostrar() -> None:
     # la planilla toma el resto de la ventana y scrollea adentro
-    st.markdown('<style>[data-testid="stIFrame"]{height:calc(100vh - 215px)!important;min-height:420px;}</style>',
+    st.markdown('<style>[data-testid="stIFrame"]{height:calc(100vh - 245px)!important;min-height:420px;}</style>',
                 unsafe_allow_html=True)
     version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css"))
     components.html(_html(version), height=900, scrolling=True)

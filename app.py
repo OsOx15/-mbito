@@ -72,7 +72,8 @@ header[data-testid="stHeader"] { background:transparent; }
 .amb-logo { display:flex; justify-content:center; padding:6px 0 14px; }
 .amb-logo img { height:44px; }
 /* menú centrado entre dos líneas sutiles */
-.st-key-amb_menu { border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:8px 0; margin-bottom:22px; }
+.st-key-amb_menu { border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:8px 0; margin-bottom:4px; }
+.stApp .amb-inciso { text-align:center; color:#64748b; font-size:.9rem; margin:0 0 18px !important; }
 .st-key-amb_menu [data-testid="stHorizontalBlock"] { justify-content:center; gap:6px; flex-wrap:wrap; }
 .st-key-amb_menu [data-testid="stColumn"] { flex:0 0 auto !important; width:auto !important; min-width:0 !important; }
 .st-key-amb_menu [data-testid="stPageLink"] a { border-radius:8px; padding:6px 16px; margin:0; }
@@ -202,6 +203,7 @@ html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
 html[data-modo="dark"] [data-testid="stAlertContentError"] { color:#ff8a8a; }
 html[data-modo="dark"] [data-baseweb="base-input"], html[data-modo="dark"] [data-baseweb="base-input"] input { background:#151a2b !important; color:#eef0f6 !important; }
 html[data-modo="dark"] [data-testid="stExpander"] details, html[data-modo="dark"] [data-testid="stVerticalBlockBorderWrapper"] { border-color:#2a3148; }
+html[data-modo="dark"] .stApp .amb-inciso,
 html[data-modo="dark"] .amb-vacio, html[data-modo="dark"] .amb-meta, html[data-modo="dark"] .amb-cat small,
 html[data-modo="dark"] .amb-login-texto { color:#a3a8bd; }
 html[data-modo="dark"] a { color:#5cc0ee; }
@@ -635,6 +637,14 @@ PAGINAS = [
 ]
 actual = st.navigation(PAGINAS, position="hidden")
 
+# la línea que explica cada sección, centrada debajo del menú
+INCISOS = {
+    "guionado": "Subí tus entrevistas en MP3 y encontrá sus mejores momentos para redes.",
+    "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
+    "planilla": "Organizá el mes: piezas en curso, listas y publicadas.",
+    "comercial": "Propuestas comerciales con la identidad de Ámbito. En preparación.",
+}
+
 
 
 
@@ -649,6 +659,9 @@ def cabecera() -> None:
                     st.markdown(f'<div class="amb-menu-activo">{html.escape(pagina.title)}</div>', unsafe_allow_html=True)
                 else:
                     st.page_link(pagina, label=pagina.title)
+    inciso = INCISOS.get(actual.url_path or "guionado")  # la página de inicio no tiene ruta propia
+    if inciso:
+        st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
     components.html(TEMA_JS, height=0)
 
 
