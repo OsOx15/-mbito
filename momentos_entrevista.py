@@ -26,12 +26,15 @@ import time
 import unicodedata
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import anthropic
-import requests
-from docx import Document
-from docx.shared import Cm, Pt, RGBColor
 from dotenv import load_dotenv
+
+if TYPE_CHECKING:  # solo para los tipos; en ejecución se importa bajo demanda
+    import anthropic
+
+# anthropic, requests y python-docx se importan adentro de las funciones que los usan:
+# así la app arranca rápido y solo los carga cuando de verdad hacen falta.
 
 CARPETA = Path(__file__).resolve().parent
 SALIDAS = CARPETA / "resultados"
@@ -156,7 +159,7 @@ def _conectar():
     url = os.environ["DATABASE_URL"].strip()
     if url.startswith("postgres://"):  # algunos proveedores usan el prefijo viejo
         url = "postgresql://" + url[len("postgres://"):]
-    return psycopg2.connect(url, connect_timeout=10)
+    return psycopg2.connect(url, connect_timeout=5)  # si Neon está despertando, no frena más de 5 s
 
 
 def _preparar_tabla(cur) -> None:
@@ -228,6 +231,8 @@ def limite_gancho(reglas: str | None = None) -> int:
 # ---------------------------------------------------------------- Deepgram
 
 def transcribir(audio: Path, api_key: str) -> dict:
+    import requests
+
     tipo = TIPOS_AUDIO.get(audio.suffix.lower(), "audio/mpeg")
     print(f"Transcribiendo {audio.name} con Deepgram nova-3...")
     with audio.open("rb") as f:
@@ -452,6 +457,8 @@ def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
 
 def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
                 esquema: dict) -> dict:
+    import anthropic
+
     global MODELO_CLAUDE
     while True:
         try:
@@ -609,6 +616,9 @@ def generar_md(nombre_audio: str, resultado: dict) -> str:
 
 def escribir_docx(destino: Path | io.BytesIO, nombre_audio: str, resultado: dict) -> None:
     """Word con el logo de Ámbito en el encabezado y la paleta institucional."""
+    from docx import Document
+    from docx.shared import Cm, Pt, RGBColor
+
     azul = RGBColor.from_string(AZUL_INSTITUCIONAL)
     azul_ed = RGBColor.from_string(AZUL_EDITORIAL)
 
@@ -733,6 +743,8 @@ def main() -> None:
         print(f"  {len(bloques)} intervenciones, {hablantes} hablante(s), {tc(bloques[-1]['fin'])} de audio")
 
         # 2) Análisis editorial
+        import anthropic
+
         client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno / .env
         resultado = analizar(bloques, client)
     except RuntimeError as error:

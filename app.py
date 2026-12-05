@@ -10,18 +10,15 @@ import base64
 import hashlib
 import hmac
 import html
-import io
 import json
 import os
 import re
 import time
 from pathlib import Path
 
-import anthropic
 import streamlit as st
 import streamlit.components.v1 as components
 from dotenv import load_dotenv
-from PIL import Image
 
 import momentos_entrevista as me
 
@@ -32,23 +29,37 @@ FAVICON = me.CARPETA / "A ambito com.png"
 
 # ---------------------------------------------------------------- recursos de marca
 
-@st.cache_resource
-def icono() -> Image.Image:
-    """El ícono es vertical: lo centro en un cuadrado transparente para el favicon."""
+ESTATICOS = me.CARPETA / "estaticos"  # favicon y logo ya preparados: no hace falta Pillow para arrancar
+
+
+def _preparar_marca() -> None:
+    """Genera los archivos de marca si faltan (solo la primera vez; ahí sí usa Pillow)."""
+    from PIL import Image
+
+    ESTATICOS.mkdir(exist_ok=True)
     img = Image.open(FAVICON).convert("RGBA")
     lado = max(img.size)
     lienzo = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
     lienzo.paste(img, ((lado - img.width) // 2, (lado - img.height) // 2))
-    return lienzo.resize((128, 128), Image.LANCZOS)
+    lienzo.resize((128, 128), Image.LANCZOS).save(ESTATICOS / "favicon.png")
+    lienzo.resize((192, 192), Image.LANCZOS).save(ESTATICOS / "icono_192.png")
+    logo = Image.open(me.LOGO).convert("RGBA")
+    logo.resize((560, round(logo.height * 560 / logo.width)), Image.LANCZOS).save(ESTATICOS / "logo.png")
+
+
+@st.cache_resource
+def icono() -> str:
+    """El ícono es vertical: va centrado en un cuadrado transparente (estaticos/favicon.png)."""
+    if not (ESTATICOS / "favicon.png").exists():
+        _preparar_marca()
+    return str(ESTATICOS / "favicon.png")
 
 
 @st.cache_resource
 def logo_b64() -> str:
-    img = Image.open(me.LOGO).convert("RGBA")
-    img = img.resize((560, round(img.height * 560 / img.width)), Image.LANCZOS)
-    buffer = io.BytesIO()
-    img.save(buffer, format="PNG")
-    return base64.b64encode(buffer.getvalue()).decode()
+    if not (ESTATICOS / "logo.png").exists():
+        _preparar_marca()
+    return base64.b64encode((ESTATICOS / "logo.png").read_bytes()).decode()
 
 
 st.set_page_config(page_title="Ámbito · Mejores momentos", page_icon=icono(), layout="wide")
@@ -233,6 +244,9 @@ function aplicar(){const m=modo(),o=m==='dark';document.documentElement.dataset.
  b.setAttribute('aria-label',o?'Cambiar a modo claro':'Cambiar a modo oscuro');}
 b.addEventListener('click',()=>{try{localStorage.setItem(K,modo()==='dark'?'light':'dark')}catch(e){}aplicar()});
 window.ambTemaAplicar=aplicar;aplicar();
+// pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
+if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}
 })();`;
 D.head.appendChild(s);
 })();
@@ -279,9 +293,11 @@ def iniciar_estado() -> None:
         st.session_state.setdefault(clave, valor)
 
 
-def cliente() -> anthropic.Anthropic:
+def cliente():
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise RuntimeError("Falta configurar ANTHROPIC_API_KEY (variable de entorno o archivo .env)")
+    import anthropic  # se carga recién al analizar, no al abrir la app
+
     return anthropic.Anthropic()
 
 

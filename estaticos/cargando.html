@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ámbito</title>
+<link rel="icon" href="/ambito/favicon.png">
+<script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
+<style>
+:root{--fondo:#F8FAFC;--tx:#0F172A;--mu:#64748b;--br:#e2e8f0;--az:#022aaa}
+:root[data-modo=dark]{--fondo:#0b0e1a;--tx:#eef0f6;--mu:#a3a8bd;--br:#2a3148;--az:#8aa6ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--fondo);color:var(--tx);font:15px/1.5 'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif;
+ display:flex;align-items:center;justify-content:center}
+main{display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;padding:24px}
+img{height:48px;width:auto}
+.linea{width:220px;height:3px;border-radius:3px;background:var(--br);overflow:hidden}
+.linea i{display:block;height:100%;width:40%;border-radius:3px;background:var(--az);animation:va 1.4s ease-in-out infinite}
+@keyframes va{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){.linea i{animation:none;width:100%;opacity:.5}}
+p{margin:0;color:var(--mu);font-size:14px}
+b{display:block;color:var(--tx);font-weight:600;font-size:15px;margin-bottom:2px}
+</style></head>
+<body><main>
+<img src="/ambito/logo.png" alt="ámbito">
+<div class="linea" aria-hidden="true"><i></i></div>
+<p role="status"><b>Abriendo la herramienta</b><span id="t">El servidor se está despertando. Se abre sola en unos segundos.</span></p>
+</main>
+<script>
+// reintenta cada 2 segundos; cuando el servidor contesta, abre la app
+let n=0;
+async function probar(){
+  try{
+    const r=await fetch('/health',{cache:'no-store'});
+    const d=r.ok?await r.json():null;
+    if(d&&d.status==='ok'){const u=new URL(location.href);u.searchParams.set('despierto','1');location.replace(u);return}
+  }catch(e){}
+  n++;if(n===15)document.getElementById('t').textContent='Está tardando un poco más de lo normal. Sigue intentando.';
+  setTimeout(probar,2000);
+}
+setTimeout(probar,2000);
+</script>
+</body></html>
