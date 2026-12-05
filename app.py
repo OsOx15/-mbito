@@ -279,8 +279,12 @@ def acceso() -> bool:
         st.session_state.autenticado = True
         return True
     clave = os.getenv("APP_PASSWORD", "")
-    components.html(TEMA_JS, height=0)
-    _, centro, _ = st.columns([1, 1.15, 1])
+    # todo el acceso va en un solo lugar: al entrar se vacía antes de volver a correr la app,
+    # así la tarjeta no queda visible mientras se dibuja el panel (Streamlit deja lo anterior en pantalla)
+    marco = st.empty()
+    with marco.container():
+        components.html(TEMA_JS, height=0)
+        _, centro, _ = st.columns([1, 1.15, 1])
     with centro:
         st.markdown(
             f'<div class="amb-top" style="justify-content:center;margin-top:8vh">'
@@ -302,6 +306,7 @@ def acceso() -> bool:
             if hmac.compare_digest(ingresada.encode("utf-8"), clave.encode("utf-8")):
                 st.session_state.autenticado = True
                 st.session_state.sesion_nueva = sesion.crear()  # la cabecera la guarda como cookie
+                marco.empty()
                 st.rerun()
             st.error("Contraseña incorrecta.")
     return False
