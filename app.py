@@ -21,48 +21,15 @@ import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
 import momentos_entrevista as me
+import sesion
 
 load_dotenv(me.CARPETA / ".env")
-SUBIDAS = me.CARPETA / "subidas"  # audios temporales: se borran al terminar cada análisis
-FAVICON = me.CARPETA / "A ambito com.png"
 
-
-# ---------------------------------------------------------------- recursos de marca
-
-ESTATICOS = me.CARPETA / "estaticos"  # favicon y logo ya preparados: no hace falta Pillow para arrancar
-
-
-def _preparar_marca() -> None:
-    """Genera los archivos de marca si faltan (solo la primera vez; ahí sí usa Pillow)."""
-    from PIL import Image
-
-    ESTATICOS.mkdir(exist_ok=True)
-    img = Image.open(FAVICON).convert("RGBA")
-    lado = max(img.size)
-    lienzo = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
-    lienzo.paste(img, ((lado - img.width) // 2, (lado - img.height) // 2))
-    lienzo.resize((128, 128), Image.LANCZOS).save(ESTATICOS / "favicon.png")
-    lienzo.resize((192, 192), Image.LANCZOS).save(ESTATICOS / "icono_192.png")
-    logo = Image.open(me.LOGO).convert("RGBA")
-    logo.resize((560, round(logo.height * 560 / logo.width)), Image.LANCZOS).save(ESTATICOS / "logo.png")
-
-
-@st.cache_resource
-def icono() -> str:
-    """El ícono es vertical: va centrado en un cuadrado transparente (estaticos/favicon.png)."""
-    if not (ESTATICOS / "favicon.png").exists():
-        _preparar_marca()
-    return str(ESTATICOS / "favicon.png")
-
-
-@st.cache_resource
-def logo_b64() -> str:
-    if not (ESTATICOS / "logo.png").exists():
-        _preparar_marca()
-    return base64.b64encode((ESTATICOS / "logo.png").read_bytes()).decode()
-
-
-st.set_page_config(page_title="Ámbito · Mejores momentos", page_icon=icono(), layout="wide")
+# ---------------------------------------------------------------- lo primero: configuración y estilo
+# Van antes que todo para que la app no se vea desacomodada ni un instante al abrir o al entrar.
+_ICONO = me.CARPETA / "estaticos" / "favicon.png"
+st.set_page_config(page_title="Ámbito · Mejores momentos", layout="wide",
+                   page_icon=str(_ICONO) if _ICONO.exists() else None)
 
 CSS = """
 <style>
@@ -70,8 +37,12 @@ CSS = """
 :root { --azul:#022aaa; --editorial:#0088cd; --acento:#55b3d8; --acento2:#7fcde5; --celeste:#bfe6ef; --fondo:#F8FAFC; }
 html, body, .stApp, .stMarkdown, button, input, textarea { font-family:'Inter','Roboto',system-ui,sans-serif; }
 .stApp { background:var(--fondo); }
-header[data-testid="stHeader"] { background:transparent; }
-.stAppDeployButton, [data-testid="stStatusWidget"] { display:none; }
+/* sin el marco de Streamlit desde el primer cuadro: ni menú, ni barra superior, ni pie, ni la franja de colores */
+#MainMenu, footer, [data-testid="stDecoration"], .stAppDeployButton, [data-testid="stStatusWidget"] { display:none !important; }
+header[data-testid="stHeader"] { visibility:hidden; height:0; min-height:0; background:transparent; }
+/* la flecha para volver a abrir la barra lateral sigue a mano */
+header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] { visibility:visible; position:fixed; top:14px; left:16px; z-index:1000; }
 .block-container { padding-top:1.2rem; max-width:1440px; }
 
 .amb-top { background:#fff; border:1px solid #e3e9f2; border-bottom:none; border-radius:14px 14px 0 0;
@@ -160,6 +131,12 @@ a { color:var(--editorial); }
     min-height:40px; padding:0 16px 0 12px; border-radius:22px; border:1px solid #cbd5e1; background:#fff; color:#0F172A;
     font:600 13.5px 'Inter','Roboto',system-ui,sans-serif; box-shadow:0 2px 10px rgba(15,23,42,.12); cursor:pointer; }
 .amb-tema:hover { border-color:var(--editorial); }
+/* cerrar sesión: discreto, arriba a la derecha */
+.amb-salir { position:fixed; top:14px; right:18px; z-index:999990; background:none; border:0; padding:6px 8px; border-radius:8px;
+             font:500 13px 'Inter',system-ui,sans-serif; color:#64748b; cursor:pointer; }
+.amb-salir:hover { color:var(--azul); background:#eef2f7; }
+html[data-modo="dark"] .amb-salir { color:#a3a8bd; }
+html[data-modo="dark"] .amb-salir:hover { color:#eef0f6; background:#1c2236; }
 .amb-tema svg { width:19px; height:19px; flex:none; }
 
 /* ---------- modo oscuro ---------- */
@@ -223,6 +200,46 @@ html[data-modo="dark"] .stApp .amb-inciso { color:#d3d7e4; }
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
+SUBIDAS = me.CARPETA / "subidas"  # audios temporales: se borran al terminar cada análisis
+FAVICON = me.CARPETA / "A ambito com.png"
+
+
+# ---------------------------------------------------------------- recursos de marca
+
+ESTATICOS = me.CARPETA / "estaticos"  # favicon y logo ya preparados: no hace falta Pillow para arrancar
+
+
+def _preparar_marca() -> None:
+    """Genera los archivos de marca si faltan (solo la primera vez; ahí sí usa Pillow)."""
+    from PIL import Image
+
+    ESTATICOS.mkdir(exist_ok=True)
+    img = Image.open(FAVICON).convert("RGBA")
+    lado = max(img.size)
+    lienzo = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    lienzo.paste(img, ((lado - img.width) // 2, (lado - img.height) // 2))
+    lienzo.resize((128, 128), Image.LANCZOS).save(ESTATICOS / "favicon.png")
+    lienzo.resize((192, 192), Image.LANCZOS).save(ESTATICOS / "icono_192.png")
+    logo = Image.open(me.LOGO).convert("RGBA")
+    logo.resize((560, round(logo.height * 560 / logo.width)), Image.LANCZOS).save(ESTATICOS / "logo.png")
+
+
+@st.cache_resource
+def icono() -> str:
+    """El ícono es vertical: va centrado en un cuadrado transparente (estaticos/favicon.png)."""
+    if not (ESTATICOS / "favicon.png").exists():
+        _preparar_marca()
+    return str(ESTATICOS / "favicon.png")
+
+
+@st.cache_resource
+def logo_b64() -> str:
+    if not (ESTATICOS / "logo.png").exists():
+        _preparar_marca()
+    return base64.b64encode((ESTATICOS / "logo.png").read_bytes()).decode()
+
+
+
 
 # ---------------------------------------------------------------- acceso
 
@@ -258,6 +275,9 @@ def acceso() -> bool:
     """Pide la contraseña única (APP_PASSWORD). Sin ella no se muestra la herramienta ni se usan las APIs."""
     if st.session_state.get("autenticado"):
         return True
+    if sesion.valida(st.context.cookies.get(sesion.COOKIE)):  # entró en las últimas 24 h desde este navegador
+        st.session_state.autenticado = True
+        return True
     clave = os.getenv("APP_PASSWORD", "")
     components.html(TEMA_JS, height=0)
     _, centro, _ = st.columns([1, 1.15, 1])
@@ -281,6 +301,7 @@ def acceso() -> bool:
         if entrar:
             if hmac.compare_digest(ingresada.encode("utf-8"), clave.encode("utf-8")):
                 st.session_state.autenticado = True
+                st.session_state.sesion_nueva = sesion.crear()  # la cabecera la guarda como cookie
                 st.rerun()
             st.error("Contraseña incorrecta.")
     return False
@@ -303,6 +324,7 @@ def cliente():
 
 
 def guardar(base: Path) -> None:
+    analisis_anteriores.clear()  # el análisis nuevo aparece enseguida en la barra lateral
     """Persiste el análisis actual (JSON con el chat, Markdown y Word)."""
     s = st.session_state
     datos = {"audio": s.nombre, "chat": s.chat, **s.resultado}
@@ -325,6 +347,19 @@ def cargar(base: Path) -> None:
     s.base = base
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def reglas_actuales() -> str:
+    """El manual (Neon): 30 s en memoria para que el panel no espere a la base en cada vuelta."""
+    return me.leer_reglas()
+
+
+def guardar_reglas(texto: str, origen: str) -> str:
+    lugar = me.guardar_reglas(texto, origen=origen)
+    reglas_actuales.clear()
+    return lugar
+
+
+@st.cache_data(ttl=30, show_spinner=False)
 def analisis_anteriores() -> dict[str, Path]:
     opciones = {}
     for j in sorted(me.SALIDAS.glob("*_momentos.json"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -514,7 +549,7 @@ def panel_chat() -> None:
     respuesta = r["respuesta"].strip()
     if r["reglas_actualizadas"].strip():
         try:
-            lugar = me.guardar_reglas(r["reglas_actualizadas"], origen=f"chat: {pedido[:200]}")
+            lugar = guardar_reglas(r["reglas_actualizadas"], origen=f"chat: {pedido[:200]}")
             respuesta += f"\n\n**Regla guardada en {lugar}.** Se va a aplicar en todos los análisis."
         except Exception as error:
             respuesta += f"\n\n**No pude guardar la regla:** {error}. Probá de nuevo o editala a mano."
@@ -540,10 +575,6 @@ def barra_lateral() -> None:
                     unsafe_allow_html=True)
         st.caption(f"Guardadas en {origen_reglas()}. Se leen en cada análisis; se editan en la pestaña "
                    "«Ver / Editar Reglas Editoriales» o desde el chat.")
-        st.markdown("")
-        if st.button("Cerrar sesión", use_container_width=True):
-            st.session_state.clear()
-            st.rerun()
 
 
 def origen_reglas() -> str:
@@ -551,7 +582,7 @@ def origen_reglas() -> str:
 
 
 def panel_reglas() -> None:
-    actuales = me.leer_reglas()
+    actuales = reglas_actuales()
     st.caption(f"El manual se guarda en {origen_reglas()} y se lee completo en cada análisis. "
                "Los cambios guardados acá se aplican desde el próximo análisis o pedido al chat.")
     col_editor, col_vista = st.columns(2, gap="large")
@@ -568,7 +599,7 @@ def panel_reglas() -> None:
             st.rerun()
         if guardar_cambios:
             try:
-                lugar = me.guardar_reglas(texto, origen="edición manual")
+                lugar = guardar_reglas(texto, origen="edición manual")
                 st.session_state.aviso_reglas = f"Reglas guardadas en {lugar}."
                 st.rerun()
             except Exception as error:
@@ -680,6 +711,26 @@ def cabecera() -> None:
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
     components.html(TEMA_JS, height=0)
+    components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
+
+
+# Sesión: guarda la cookie de 24 h recién firmada (una vez, después de la contraseña) y pone el botón
+# discreto "Cerrar sesión", que borra la cookie y vuelve al acceso.
+SESION_JS = """<script>
+(function(){
+// corre en la página principal: este cuadro lo descarta la app al cambiar de pantalla
+const P=window.parent,D=P.document,nueva=__NUEVA__;
+const s=D.createElement('script');s.textContent=`(function(){
+const nueva=${JSON.stringify(nueva)};
+if(nueva)fetch('/api/sesion',{method:'POST',headers:{'X-Sesion':nueva},credentials:'same-origin'}).catch(()=>{});
+if(document.getElementById('amb-salir'))return;
+const b=document.createElement('button');b.id='amb-salir';b.type='button';b.className='amb-salir';b.textContent='Cerrar sesión';
+b.addEventListener('click',async()=>{b.disabled=true;try{await fetch('/api/salir',{method:'POST',credentials:'same-origin'})}catch(e){}location.replace('/');});
+document.body.appendChild(b);
+})();`;
+D.head.appendChild(s);s.remove();
+})();
+</script>"""
 
 
 cabecera()

@@ -6,6 +6,10 @@ Servidor de la app (lo que corre Render): la app de Streamlit (app.py) más unas
 - GET /sw.js         Service Worker: guarda la pantalla de carga de Ámbito y la muestra si el
                      servidor está despertando, en vez de la pantalla genérica de Render.
 - GET /ambito/...    pantalla de carga, logo e íconos, con caché larga en el navegador.
+- POST /api/sesion   guarda la sesión de 24 h (cookie firmada `ambito_auth`, ver sesion.py).
+- POST /api/salir    cierra la sesión (borra la cookie).
+- El HTML inicial de la app sale con lang="es" y la pantalla de carga de Ámbito (estaticos/portada.html)
+  desde el primer instante, en vez de los rectángulos grises de Streamlit.
 - GET/PUT /api/planilla  la planilla compartida del equipo (base de datos). Pide la clave que la
                      app pone en la planilla solo después de entrar con la contraseña.
 
@@ -16,6 +20,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 from pathlib import Path
 
 import streamlit as st
@@ -89,6 +94,78 @@ async def planilla(request):
         return JSONResponse({"error": "no se pudo guardar"}, status_code=503, headers=sin_cache)
 
 
+# ---------------------------------------------------------------- sesión de 24 horas
+
+def _segura(request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+
+
+async def guardar_sesion(request):
+    import sesion
+
+    valor = request.headers.get("x-sesion", "")
+    if not sesion.valida(valor):  # solo una sesión recién firmada por la app (después de la contraseña)
+        return JSONResponse({"error": "sin permiso"}, status_code=403, headers={"Cache-Control": "no-store"})
+    r = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    r.set_cookie(sesion.COOKIE, valor, max_age=sesion.DURACION, path="/", samesite="lax",
+                 httponly=True, secure=_segura(request))
+    return r
+
+
+async def cerrar_sesion(request):
+    import sesion
+
+    r = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    r.delete_cookie(sesion.COOKIE, path="/", samesite="lax", httponly=True, secure=_segura(request))
+    return r
+
+
+# ---------------------------------------------------------------- HTML inicial con la pantalla de Ámbito
+
+RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js")
+
+
+class PortadaAmbito:
+    """En el HTML inicial de la app: lang="es" (Chrome no ofrece traducir) y la pantalla de carga de
+    Ámbito pegada a <body>, visible desde el primer instante hasta que Streamlit termina de armar la app."""
+
+    def __init__(self, app):
+        self.app = app
+        self.portada = (ESTATICOS / "portada.html").read_bytes()
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "GET" or scope["path"].startswith(RESERVADAS)
+                or b"text/html" not in dict(scope["headers"]).get(b"accept", b"")):
+            return await self.app(scope, receive, send)
+        # se pide entera y sin comprimir para poder editarla (es una página chica)
+        fuera = (b"accept-encoding", b"if-none-match", b"if-modified-since")
+        scope = dict(scope, headers=[(k, v) for k, v in scope["headers"] if k not in fuera])
+        inicio, partes = None, []
+
+        async def juntar(mensaje):
+            nonlocal inicio
+            if mensaje["type"] == "http.response.start":
+                inicio = mensaje
+                return
+            partes.append(mensaje.get("body", b""))
+            if mensaje.get("more_body"):
+                return
+            cuerpo = b"".join(partes)
+            encabezados = [(k, v) for k, v in inicio.get("headers", [])]
+            tipo = dict(encabezados).get(b"content-type", b"")
+            codificada = dict(encabezados).get(b"content-encoding")
+            if b"text/html" in tipo and not codificada and b"<body" in cuerpo:
+                cuerpo = re.sub(rb"<html(?![^>]*\blang=)", b'<html lang="es"', cuerpo, count=1)
+                cuerpo = re.sub(rb'(<html[^>]*\blang=)"[^"]*"', rb'\1"es"', cuerpo, count=1)
+                cuerpo = re.sub(rb"(<body[^>]*>)", lambda m: m.group(1) + self.portada, cuerpo, count=1)
+                encabezados = [(k, v) for k, v in encabezados if k != b"content-length"]
+                encabezados.append((b"content-length", str(len(cuerpo)).encode()))
+            await send(dict(inicio, headers=encabezados))
+            await send({"type": "http.response.body", "body": cuerpo, "more_body": False})
+
+        return await self.app(scope, receive, juntar)
+
+
 class MarcaAmbito:
     """Agrega X-Ambito: 1 a cada respuesta. El Service Worker la usa para distinguir
     una respuesta de la app de la pantalla de espera que muestra Render mientras despierta."""
@@ -116,6 +193,8 @@ app = st.App(
         Route("/sw.js", service_worker, methods=["GET"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
+        Route("/api/sesion", guardar_sesion, methods=["POST"]),
+        Route("/api/salir", cerrar_sesion, methods=["POST"]),
     ],
-    middleware=[Middleware(MarcaAmbito)],
+    middleware=[Middleware(MarcaAmbito), Middleware(PortadaAmbito)],
 )

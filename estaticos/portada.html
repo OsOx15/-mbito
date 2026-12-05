@@ -1,0 +1,38 @@
+<!-- Pantalla de carga de Ámbito: servidor.py la pone en el HTML inicial de la app, así se ve desde el
+     primer instante y tapa los rectángulos grises de Streamlit. Mismo diseño que cargando.html. -->
+<script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
+<style>
+#amb-carga{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;
+ background:#F8FAFC;transition:opacity .2s ease;font:15px/1.5 'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif}
+html[data-modo=dark] #amb-carga{background:#0b0e1a}
+#amb-carga main{display:flex;flex-direction:column;align-items:center;gap:22px}
+#amb-carga img{height:48px;width:auto}
+#amb-carga .linea{width:220px;height:3px;border-radius:3px;background:#e2e8f0;overflow:hidden}
+html[data-modo=dark] #amb-carga .linea{background:#2a3148}
+#amb-carga .linea i{display:block;height:100%;width:40%;border-radius:3px;background:#022aaa;animation:amb-va 1.4s ease-in-out infinite}
+html[data-modo=dark] #amb-carga .linea i{background:#8aa6ff}
+@keyframes amb-va{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){#amb-carga .linea i{animation:none;width:100%;opacity:.5}}
+</style>
+<div id="amb-carga" role="status" aria-label="Cargando"><main>
+<img src="/ambito/logo.png" alt="ámbito"><div class="linea" aria-hidden="true"><i></i></div>
+</main></div>
+<script>
+(function(){
+  var o=document.getElementById('amb-carga');if(!o)return;
+  var hecho=false,espera=null,obs;
+  function fuera(){if(hecho)return;hecho=true;if(obs)obs.disconnect();o.style.opacity='0';
+    setTimeout(function(){if(o.parentNode)o.parentNode.removeChild(o)},220);}
+  // listo = Streamlit montó la interfaz real: sin rectángulos de carga y con la pantalla de la app
+  // (la cabecera de Ámbito, el acceso o un aviso) ya dibujada
+  function listo(){
+    var c=document.querySelector('[data-testid="stAppViewContainer"]');
+    if(!c||document.querySelector('[data-testid="stSkeleton"]'))return false;
+    return !!c.querySelector('.amb-logo img, [data-testid="stForm"], [data-testid="stAlertContainer"]');
+  }
+  function revisar(){if(hecho)return;clearTimeout(espera);if(listo())espera=setTimeout(fuera,120);}
+  obs=new MutationObserver(revisar);
+  obs.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(fuera,4000); // por las dudas: nunca tapa la app más de 4 s
+})();
+</script>
