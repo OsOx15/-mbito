@@ -71,7 +71,5 @@ def mostrar() -> None:
                     'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
-    # el alto lo pone la propia herramienta (DESPLIEGUE); este es el mínimo mientras carga
-    st.markdown('<style>[data-testid="stIFrame"]{min-height:780px;}</style>', unsafe_allow_html=True)
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
     components.html(_html(archivo, version), height=ALTO, scrolling=False)

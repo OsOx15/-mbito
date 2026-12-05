@@ -214,19 +214,19 @@ function ui(){
  seg($('efeR'),Object.fromEntries(Object.entries(EFER).map(([k,v])=>[k,v.n])),st.efe,k=>{st.efe=k;defaults();ui();draw();});
  $('efeHelp').textContent=EFER[st.efe].help;
  const tl={};for(const [k,v] of Object.entries(TOOLS)){let dis=false;
-   if(k==='flecha'&&!s.eco)dis=true; if(k==='solapa'&&s.eco)dis=true; if(k==='luz'&&s.live)dis=true;
+   if(k==='flecha'&&!s.eco)dis=true; if(k==='solapa'&&s.eco)dis=true; if(k==='luz'&&s.live)dis=true; if(!news)dis=true;
    tl[k]={html:v,dis};}
  seg($('tool'),tl,st.tool,k=>{const was=st.tool;st.tool=k;
    if(k==='dicho'&&!$('viejo').value.trim()){const D=s.eco?DICHO.eco:DICHO.gen;$('viejo').value=D.v;}
    if(k==='dicho'||was==='dicho')defaults();
    ui();draw();});
  seg($('dir'),{up:'Sube',down:'Baja'},st.dir,k=>{st.dir=k;ui();draw();});
- show('flechaBox',st.tool==='flecha');show('dichoBox',st.tool==='dicho');
+ show('flechaBox',news&&st.tool==='flecha');show('dichoBox',news&&st.tool==='dicho');
  $('toolStep').classList.toggle('hi',st.tool==='dicho');
- $('toolHelp').textContent={solapa:'Pestaña en el margen a la altura de la palabra clave. Va sola.',flecha:'La línea sube o baja con el dato. Con cifra suma la ficha.',dicho:'Lo que se dijo aparece tachado y al lado, en color, lo que pasó. Escribí abajo la palabra vieja; la nueva es la palabra clave entre corchetes. Solo para cambios reales y verificables.',luz:'La palabra se enciende. Solo piezas especiales, con titular grande.'}[st.tool];
+ $('toolHelp').textContent=!news?(s.quote?'En Textuales la palabra clave va en cursiva azul: no lleva solapa, flecha ni tachado.':'En Efemérides no se marca palabra clave: la pieza se arma con la fecha.'):{solapa:'Pestaña en el margen a la altura de la palabra clave. Va sola.',flecha:'La línea sube o baja con el dato. Con cifra suma la ficha.',dicho:'Lo que se dijo aparece tachado y al lado, en color, lo que pasó. Escribí abajo la palabra vieja; la nueva es la palabra clave entre corchetes. Solo para cambios reales y verificables.',luz:'La palabra se enciende. Solo piezas especiales, con titular grande.'}[st.tool];
  $('fmtHelp').textContent=FMT[st.fmt].help+(s.fmts?` En ${s.n}: ${s.fmts.map(k=>FMT[k].n.toLowerCase()).join(' o ')}.`:'');$('secHelp').textContent=s.help;
  const car=st.fmt==='carrusel';
- show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',news);
+ show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',true);
  show('phBox',!s.efe&&!(s.quote&&car));
  show('pagesBox',car);
  show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
@@ -267,7 +267,9 @@ function ui(){
   d.querySelectorAll('[data-f]').forEach(inp=>inp.oninput=()=>{p[inp.dataset.f]=inp.value;st.page=i+1;draw();});
   PG.appendChild(d);});
  $('addPg').disabled=P().length>=8;$('addPg').textContent=s.quote?'+ Agregar frase':'+ Agregar página interior';
- const isVid=!car;show('dlVid',isVid);show('anim',isVid);show('vidNote',isVid);
+ // los botones de animación quedan siempre a la vista; en el carrusel se apagan y la nota dice por qué
+ $('dlVid').disabled=car;$('anim').disabled=car;$('dlVid').title=$('anim').title=car?'El carrusel se publica como imágenes fijas':'';
+ $('vidNote').textContent=car?'El carrusel se publica como imágenes fijas. La animación y el video están en Placa, Historia y Portada de reel.':'El video sirve para reels, historias y placas animadas. En Instagram, una imagen fija no se mueve.';
  show('dlAll',car);
 }
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}

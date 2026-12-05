@@ -276,7 +276,7 @@ function dibujar(pg,A){const [w,h]=SIZE[pg.fmt];if(cv.width!==w||cv.height!==h){
 function draw(A){const L=paginas();if(st.page>=L.length)st.page=L.length-1;if(st.page<0)st.page=0;const r=dibujar(L[st.page],A);if(!A){R=r;tabs();check();}return r;}
 
 /* ---------- interfaz ---------- */
-function seg(el,opts,cur,on){el.innerHTML='';for(const [k,v] of Object.entries(opts)){const b=document.createElement('button');b.innerHTML=v;b.className=k===cur?'on':'';b.onclick=()=>on(k);el.appendChild(b);}}
+function seg(el,opts,cur,on,dis){el.innerHTML='';for(const [k,v] of Object.entries(opts)){const b=document.createElement('button');b.innerHTML=v;b.className=k===cur?'on':'';b.disabled=!!dis;b.onclick=()=>on(k);el.appendChild(b);}}
 function show(id,on){$(id).style.display=on?'':'none';}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function rango(lab,campo,min,max,val,paso){return `<div class="lab">${lab}</div><input type="range" data-r="${campo}" min="${min}" max="${max}" step="${paso||1}" value="${val}">`;}
@@ -311,15 +311,18 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
 function ui(){const car=st.pre==='carrusel';
  seg($('pre'),Object.fromEntries(Object.entries(PRE).map(([k,v])=>[k,v.n])),st.pre,k=>{st.pre=k;st.page=0;ui();draw();});
  $('preHelp').textContent=PRE[st.pre].help;
- seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();});
- $('toolHelp').textContent={color:'La palabra clave entre [corchetes] cambia de color. Sin corchetes, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool];
- show('docBox',car);show('toolStep',car||st.pre==='cita');show('addPg',car);
+ // la palabra clave se elige siempre a la vista; solo cambia la pieza en las placas con cita
+ const usaTool=car||st.pre==='cita';
+ seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();},!usaTool);
+ $('toolHelp').textContent=usaTool?{color:'La palabra clave entre [corchetes] cambia de color. Sin corchetes, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
+ show('docBox',car);show('toolStep',true);show('addPg',car);
  $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':'La portada';
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
  const PG=$('pages');PG.innerHTML='';
  if(car)st.placas.forEach((p,i)=>PG.appendChild(tarjeta(p,i)));else PG.appendChild(tarjeta(st.pre==='cita'?st.unica:portadaP(),0));
- const vid=!car;show('anim',vid);show('dlVid',vid);
- $('note').textContent=car?'El .zip trae el carrusel numerado, la historia y la portada de YouTube.':'El video sirve para el feed, historias y reels. En Instagram, una imagen fija no se mueve.';
+ // animación y video en todos los formatos: en el carrusel, de la placa que está en pantalla
+ show('anim',true);show('dlVid',true);
+ $('note').textContent=car?'El .zip trae el carrusel numerado, la historia y la portada de YouTube. La animación y el video son de la placa que estás viendo.':'El video sirve para el feed, historias y reels. En Instagram, una imagen fija no se mueve.';
  $('logoLab').textContent=st.logo?'Cambiar logo':'Subir logo';}
 function tabs(){const T=$('tabs');const L=paginas();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
  L.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;if(st.pre==='carrusel')document.querySelectorAll('.pg').forEach((el,j)=>el.classList.toggle('on',j===i));draw();};T.appendChild(b);});}
