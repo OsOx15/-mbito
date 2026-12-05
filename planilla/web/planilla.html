@@ -252,7 +252,7 @@ const $=id=>document.getElementById(id);
 const okU=u=>/^https?:\/\/\S+$/i.test(u);
 const eds=[...new Set(D.map(r=>r.ed).filter(Boolean))],base=eds.slice(),fos=[...new Set(D.map(r=>r.f))];
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.D)&&Array.isArray(s.eds)){D.splice(0,D.length,...s.D);eds.splice(0,eds.length,...s.eds)}}catch(_){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,eds}))}catch(_){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,eds}))}catch(_){}if(window.ambNube)ambNube.cambio()};
 const msg=t=>{$('msg').textContent=t};
 let view='t',M=CUR,newDay=null;
 const mo=r=>(r.p||r.m||r.e||'').slice(0,7);
@@ -358,5 +358,7 @@ $('tema').onclick=()=>{const n=isDark()?'light':'dark';R0.dataset.modo=n;try{loc
 const temaObs=new MutationObserver(()=>{if(!chosen()&&R0.dataset.theme)R0.dataset.modo=R0.dataset.theme==='dark'?'dark':'light';paintTema()});temaObs.observe(R0,{attributes:true,attributeFilter:['data-theme']});
 paintTema();
 team();render();
+// puente para la planilla compartida (nube.js)
+window.ambPlanilla={D,eds,KEY,render,team,msg};
 }
 </script></body></html>

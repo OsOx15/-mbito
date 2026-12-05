@@ -111,3 +111,12 @@ tr.late td{background:var(--lt)!important}
 .tema{display:none!important}
 :root:root[data-modo=dark] .mesband .mes{background:#1a2a6b!important}
 :root:root[data-modo=dark] .s4,:root:root[data-modo=dark] .sw button[aria-pressed=true].s4{background:#2f5bea!important}
+
+/* aviso de la planilla compartida (arriba de la tabla, discreto) */
+.nube{display:inline-flex;margin:0 0 8px;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;
+ font:500 12.5px/1.2 'Inter','Roboto',system-ui,sans-serif;color:#475569;background:rgba(255,255,255,.92);border:1px solid #e2e8f0;box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.nube::before{content:'';width:7px;height:7px;border-radius:50%;background:#12A372}
+.nube[data-e=g]::before{background:#0088cd}
+.nube[data-e=x]{color:#8a5a00;border-color:#f3d58a;background:#fffaf0}.nube[data-e=x]::before{background:#d99a00}
+:root[data-modo=dark] .nube{color:#cbd2e4;background:rgba(21,26,43,.92);border-color:#2a3148}
+:root[data-modo=dark] .nube[data-e=x]{color:#f3d58a;background:#2e2610;border-color:#5a4a1a}

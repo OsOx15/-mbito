@@ -2,10 +2,12 @@
 Pestaña Planilla: la pauta de piezas del equipo (diseño, edición y publicación).
 
 Es la página de pauta que estaba en Netlify, con la interfaz de la app y el cambio claro/oscuro.
-Funciona entera en el navegador: los cambios se guardan en ese navegador (piloto).
+Los cambios se guardan en la base del equipo (planilla/datos.py, ruta /api/planilla de servidor.py):
+todos ven lo mismo. Sin conexión, la planilla sigue andando y guarda en ese navegador.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import streamlit as st
@@ -29,10 +31,15 @@ ALTO = ("<script>(function(){var f=window.frameElement;if(!f)return;"
 def _html(version: float) -> str:  # version = fecha de los archivos: si cambian, se relee
     texto = (WEB / "planilla.html").read_text(encoding="utf-8")
     estilo = (WEB / "estilo_planilla.css").read_text(encoding="utf-8")
+    nube = (WEB / "nube.js").read_text(encoding="utf-8")
     texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
-    return texto.replace("</body>", f"{ALTO}</body>", 1)
+    return texto.replace("</body>", f"{ALTO}<script>{nube}</script></body>", 1)
 
 
 def mostrar() -> None:
-    version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css"))
-    components.html(_html(version), height=900, scrolling=False)
+    from planilla.datos import clave_planilla
+
+    version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
+    # la clave para guardar en la base va solo acá, que se muestra después de entrar con la contraseña
+    conf = f"<script>window.AMB_NUBE={json.dumps({'clave': clave_planilla()})};</script>"
+    components.html(_html(version).replace("<body>", f"<body>{conf}", 1), height=900, scrolling=False)
