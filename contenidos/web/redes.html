@@ -134,7 +134,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
   <button class="btn g" id="dlAll">Descargar todas las páginas</button>
   <button class="btn y" id="anim">Ver animación</button>
   <button class="btn g" id="dlVid">Descargar video animado (5 s)</button>
-  <button class="btn g" id="dlAllVid">Descargar el carrusel en video</button>
+  <button class="btn g" id="dlAllVid">Descargar el carrusel (videos e imágenes)</button>
  </div>
  <p class="note" id="vidNote">El video sirve para reels, historias y placas animadas. En Instagram, una imagen fija no se mueve.</p>
 </div>
@@ -268,9 +268,7 @@ function ui(){
   d.querySelectorAll('[data-f]').forEach(inp=>inp.oninput=()=>{p[inp.dataset.f]=inp.value;st.page=i+1;draw();});
   PG.appendChild(d);});
  $('addPg').disabled=P().length>=8;$('addPg').textContent=s.quote?'+ Agregar frase':'+ Agregar página interior';
- // animación y video en todos los formatos; en el carrusel, de la página en pantalla (o todas en video)
- show('dlAllVid',car);if(!playing){$('dlVid').textContent=car?'Descargar esta página en video (5 s)':'Descargar video animado (5 s)';}
- $('vidNote').textContent=car?'La animación y el video son de la página en pantalla. Instagram acepta carruseles que mezclan imágenes y videos: podés subir todas las páginas en video o solo algunas.':'El video sirve para reels, historias y placas animadas. En Instagram, una imagen fija no se mueve.';
+ show('dlAllVid',car);
  show('dlAll',car);
 }
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
@@ -303,12 +301,8 @@ function layout(tokens,o){ // o:{x,y,w,fs,lh,weight,ls,extraKw}
    L.push({base,top:y,tokens:ln});y+=o.fs*o.lh; if(o.after)y+=o.after(ln,i);});
  return {lines:L,bottom:y,sp};}
 function wrapPlain(text,o){return layout(text.split(/\s+/).filter(Boolean).map(w=>({w,kw:false})),o);}
-function drawPlain(lay,o,color,A,off){ctx.font=font(o.weight||900,o.fs,o.family);setLS(o.ls||0);ctx.fillStyle=color;ctx.textBaseline='alphabetic';
- if(!A||!A.line){for(const l of lay.lines)for(const t of l.tokens)ctx.fillText(t.w,t.bx,t.by);return;}
- // animación: cada renglón sube 24 px y aparece, escalonado (la misma entrada del titular)
- lay.lines.forEach((l,i)=>{const la=Math.min(1,A.line(i+(off||0)));if(la<=0)return;ctx.save();ctx.globalAlpha*=la;const dy=(1-la)*24;for(const t of l.tokens)ctx.fillText(t.w,t.bx,t.by+dy);ctx.restore();});}
-// bloque que aparece junto con la bajada
-function conBaj(A,fn){ctx.save();if(A&&A.baj!=null)ctx.globalAlpha*=A.baj;fn();ctx.restore();}
+function drawPlain(lay,o,color){ctx.font=font(o.weight||900,o.fs,o.family);setLS(o.ls||0);ctx.fillStyle=color;ctx.textBaseline='alphabetic';
+ for(const l of lay.lines)for(const t of l.tokens)ctx.fillText(t.w,t.bx,t.by);}
 
 /* ---------- piezas ---------- */
 function trama(x,y,w,h,dark){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.fillStyle=dark?'rgba(11,27,63,.08)':'rgba(255,255,255,.10)';
@@ -421,32 +415,32 @@ function drawPlaca(A){const s=SEC[st.sec];A=A||{};const H=1350;const fg=s.lt?TI:
  if(bj){const bl=wrapPlain(bj,{x:72,y:lay.bottom+22,w:944,fs:36,lh:1.32,weight:400});ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,{fs:36,weight:400},fg);ctx.restore();bottom=bl.bottom;}
  foot(H,s.lt);
  return {lines:lay.lines.length,bottom,limit:H-56-44-28,bj:!!bj};}
-function drawPortada(N,A){const s=SEC[st.sec];const H=1350;A=A||{};
+function drawPortada(N,A){const s=SEC[st.sec];const H=1350;A=A||{}; // es la placa: usa su misma animación
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,600,{gray:s.gray});ctx.restore();trama(0,600,1080,750,s.lt);
  const cw=cintillo(72,640,s.n,$('cin2').value.trim(),Object.assign(cinFor(s),{a:A.cin}));dobla(1,N,N===2?OS:'#fff',s.lt);
  const lay=headline($('tit').value,{x:72,y:740,w:944,fs:92,lh:1.05,ls:-1.38,fg:s.lt?TI:'#fff'},s,A);
  foot(H,s.lt,'');return {lines:lay.lines.length,bottom:lay.bottom,limit:H-56-44-28};}
-function drawInterior(p,k,N,A){const s=SEC[st.sec];const H=1350;
+function drawInterior(p,k,N){const s=SEC[st.sec];const H=1350;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,true);
- const cw=cintillo(72,72,s.n,$('cin2').value.trim(),Object.assign(cinWhite(s),{a:A&&A.cin}));dobla(k,N,k===N-1?OS:'#fff',true);
+ const cw=cintillo(72,72,s.n,$('cin2').value.trim(),cinWhite(s));dobla(k,N,k===N-1?OS:'#fff',true);
  const c=s.lt?OS:s.t;let y=230,bottom=230;
- if(p.type==='cifra'){const big={lines:[{tokens:[{w:p.a||'',bx:66,by:230+0.89*300-14}]}]};drawPlain(big,{fs:300,weight:800,family:'Cond'},c,A);
-  const cap=wrapPlain(p.b||'',{x:72,y:570,w:936,fs:72,lh:1.08});drawPlain(cap,{fs:72},OS,A,1);
-  const tx=wrapPlain(p.c||'',{x:72,y:cap.bottom+50,w:918,fs:40,lh:1.4,weight:400});conBaj(A,()=>drawPlain(tx,{fs:40,weight:400},TI));bottom=tx.bottom;}
- else if(p.type==='lista'){const t=wrapPlain(p.a||'',{x:72,y:230,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},c,A);y=t.bottom+70;const nt=t.lines.length;
+ if(p.type==='cifra'){ctx.font=font(800,300,'Cond');setLS(0);ctx.fillStyle=c;ctx.fillText(p.a||'',66,230+0.89*300-14);
+  const cap=wrapPlain(p.b||'',{x:72,y:570,w:936,fs:72,lh:1.08});drawPlain(cap,{fs:72},OS);
+  const tx=wrapPlain(p.c||'',{x:72,y:cap.bottom+50,w:918,fs:40,lh:1.4,weight:400});drawPlain(tx,{fs:40,weight:400},TI);bottom=tx.bottom;}
+ else if(p.type==='lista'){const t=wrapPlain(p.a||'',{x:72,y:230,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},c);y=t.bottom+70;
   const items=(p.items||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,3);
-  items.forEach((it,i)=>{const [a,b]=it.split('|').map(x=>(x||'').trim());const la=A&&A.line?Math.min(1,A.line(nt+i)):1;if(la<=0){y+=30+96*0.9+30;return;}ctx.save();ctx.globalAlpha*=la;ctx.translate(0,(1-la)*24);ctx.fillStyle='rgba(3,42,171,.14)';ctx.fillRect(72,y,936,2);
+  items.forEach((it,i)=>{const [a,b]=it.split('|').map(x=>(x||'').trim());ctx.fillStyle='rgba(3,42,171,.14)';ctx.fillRect(72,y,936,2);
    ctx.font=font(800,96,'Cond');setLS(0);ctx.fillStyle=c;ctx.fillText(String(i+1),72,y+30+0.9*96-8);
    const tt=wrapPlain(a||'',{x:72+64+30,y:y+30,w:936-94,fs:46,lh:1.15});drawPlain(tt,{fs:46},TI);let yy=tt.bottom;
    if(b){const dd=wrapPlain(b,{x:166,y:yy+8,w:842,fs:32,lh:1.35,weight:400});drawPlain(dd,{fs:32,weight:400},GRA);yy=dd.bottom;}
-   ctx.restore();y=Math.max(yy,y+30+96*0.9)+30;});bottom=y;}
- else{const t=wrapPlain(p.a||'',{x:72,y:230,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},c,A);
-  const tx=wrapPlain(p.c||'',{x:72,y:t.bottom+50,w:918,fs:44,lh:1.42,weight:400});conBaj(A,()=>drawPlain(tx,{fs:44,weight:400},TI));bottom=tx.bottom;}
+   y=Math.max(yy,y+30+96*0.9)+30;});bottom=y;}
+ else{const t=wrapPlain(p.a||'',{x:72,y:230,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},c);
+  const tx=wrapPlain(p.c||'',{x:72,y:t.bottom+50,w:918,fs:44,lh:1.42,weight:400});drawPlain(tx,{fs:44,weight:400},TI);bottom=tx.bottom;}
  foot(H,true,'');if(p.src){ctx.font=font(700,24);setLS(0);ctx.fillStyle=GRA;ctx.textBaseline='middle';ctx.fillText(p.src,290,H-78);ctx.textBaseline='alphabetic';}return {bottom,limit:H-56-44-28};}
-function drawCierre(N,A){const s=SEC[st.sec];const H=1350;ctx.fillStyle=OS;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,false);
- const cs=s.lt?{bg:Y,fg:TI,txt:'#fff'}:Object.assign(cinFor(s),{txt:'#fff'});cs.a=A&&A.cin;cintillo(72,72,s.n,$('cin2').value.trim(),cs);dobla(N,N,OS,false);
- const t=wrapPlain($('cieT').value||'',{x:72,y:260,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},'#fff',A);
- const b=wrapPlain($('cieB').value||'',{x:72,y:t.bottom+60,w:918,fs:42,lh:1.45,weight:400});conBaj(A,()=>drawPlain(b,{fs:42,weight:400},'#fff'));
+function drawCierre(N){const s=SEC[st.sec];const H=1350;ctx.fillStyle=OS;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,false);
+ const cs=s.lt?{bg:Y,fg:TI,txt:'#fff'}:Object.assign(cinFor(s),{txt:'#fff'});cintillo(72,72,s.n,$('cin2').value.trim(),cs);dobla(N,N,OS,false);
+ const t=wrapPlain($('cieT').value||'',{x:72,y:260,w:936,fs:84,lh:1.06});drawPlain(t,{fs:84},'#fff');
+ const b=wrapPlain($('cieB').value||'',{x:72,y:t.bottom+60,w:918,fs:42,lh:1.45,weight:400});drawPlain(b,{fs:42,weight:400},'#fff');
  foot(H,false,'');return {bottom:b.bottom,limit:H-56-44-28};}
 function drawHistoria(A){const s=SEC[st.sec];A=A||{};const H=1920;const fg=s.lt?TI:'#fff';
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,860,{gray:s.gray});ctx.restore();trama(0,860,1080,1060,s.lt);
@@ -488,18 +482,18 @@ function quotePage(p,k,N,A){A=A||{};const H=1350;
  foot(H,true,k?'':'Textuales · ambito.com');
  return {lines:q.lines.length,bottom:cx.lines.length?cx.bottom:cg.bottom,limit:H-56-44-28};}
 function drawQuote(A){return quotePage({tg:$('cin2').value,q:$('tit').value,n:$('qNom').value,c:$('qCar').value,ctx:$('qCtx').value,img:photoImg},0,0,A);}
-function drawTexPortada(N,A){const H=1350;A=A||{};ctx.fillStyle=PAP;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,true);
- cintillo(72,72,'Textuales',$('cin2').value.trim(),{bg:OS,fg:'#fff',txt:TI,a:A.cin});
- const q=qLayout(parse($('tit').value),72,200,936,150,0.98,700);ctx.save();setLS(0);qDraw(q,OS,AZ,A);ctx.restore();
- const py=Math.max(q.bottom+70,660);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;[0,1,2].forEach(i=>{const p=st.tpages[i];photo(72+i*320,py,296,380,{duo:AZ,img:p?p.img||null:null,fy:p?p.fy:.35});});ctx.restore();
- const sb=wrapPlain($('baj').value.trim(),{x:72,y:py+380+34,w:936,fs:34,lh:1.32,weight:400});conBaj(A,()=>drawPlain(sb,{fs:34,weight:400},GRA));
+function drawTexPortada(N){const H=1350;ctx.fillStyle=PAP;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,true);
+ cintillo(72,72,'Textuales',$('cin2').value.trim(),{bg:OS,fg:'#fff',txt:TI});
+ const q=qLayout(parse($('tit').value),72,200,936,150,0.98,700);ctx.save();setLS(0);q.lines.forEach(l=>l.tokens.forEach(t=>{ctx.font=q.f(t);ctx.fillStyle=t.kw?AZ:OS;ctx.fillText(t.w,t.bx,t.by);}));ctx.restore();
+ const py=Math.max(q.bottom+70,660);[0,1,2].forEach(i=>{const p=st.tpages[i];photo(72+i*320,py,296,380,{duo:AZ,img:p?p.img||null:null,fy:p?p.fy:.35});});
+ const sb=wrapPlain($('baj').value.trim(),{x:72,y:py+380+34,w:936,fs:34,lh:1.32,weight:400});drawPlain(sb,{fs:34,weight:400},GRA);
  dobla(1,N,N===2?OS:PAP,true);foot(H,true,'');
  return {lines:q.lines.length,bottom:sb.lines.length?sb.bottom:py+380,limit:H-56-44-28};}
-function drawTexCierre(N,A){const H=1350;A=A||{};ctx.fillStyle=OS;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,false);dobla(N,N,OS,false);
- setLS(0);ctx.save();if(A.cin!=null)ctx.globalAlpha=A.cin;ctx.font=font(700,300,'SSerif');ctx.fillStyle=Y;ctx.fillText('“',66,150+0.79*300);ctx.restore();
- const t=qLayout(parse($('cieT').value||''),72,470,936,130,1,700);qDraw(t,'#fff',Y,A);
- const b=wrapPlain($('cieB').value||'',{x:72,y:t.bottom+40,w:868,fs:44,lh:1.35,weight:400});conBaj(A,()=>{drawPlain(b,{fs:44,weight:400},'#fff');
- ctx.fillStyle=Y;ctx.fillRect(72,b.bottom+60,120,10);});foot(H,false,'');return {bottom:b.bottom+70,limit:H-56-44-28};}
+function drawTexCierre(N){const H=1350;ctx.fillStyle=OS;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,false);dobla(N,N,OS,false);
+ setLS(0);ctx.font=font(700,300,'SSerif');ctx.fillStyle=Y;ctx.fillText('“',66,150+0.79*300);
+ const t=qLayout(parse($('cieT').value||''),72,470,936,130,1,700);t.lines.forEach(l=>l.tokens.forEach(k=>{ctx.font=t.f(k);ctx.fillStyle=k.kw?Y:'#fff';ctx.fillText(k.w,k.bx,k.by);}));
+ const b=wrapPlain($('cieB').value||'',{x:72,y:t.bottom+40,w:868,fs:44,lh:1.35,weight:400});drawPlain(b,{fs:44,weight:400},'#fff');
+ ctx.fillStyle=Y;ctx.fillRect(72,b.bottom+60,120,10);foot(H,false,'');return {bottom:b.bottom+70,limit:H-56-44-28};}
 
 /* ---------- Efemérides ---------- */
 function efeDate(){const v=($('efeDate').value||'2026-07-09').split('-').map(Number);const d=new Date(v[0],(v[1]||1)-1,v[2]||1);return {y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate(),o:d};}
@@ -557,8 +551,8 @@ function draw(A,pageIdx){const f=FMT[st.fmt];if(cv.width!==f.w||cv.height!==f.h)
  const pi=pageIdx==null?st.page:pageIdx;let r;
  const s=SEC[st.sec];
  if(st.fmt==='placa')r=s.quote?drawQuote(A):s.efe?drawEfe(A,1350):drawPlaca(A);else if(st.fmt==='historia')r=s.efe?drawEfe(A,1920):drawHistoria(A);else if(st.fmt==='reel')r=drawReel(A);
- else{const N=P().length+2;if(pi===0)r=s.quote?drawTexPortada(N,A):drawPortada(N,A);else if(pi===N-1)r=s.quote?drawTexCierre(N,A):drawCierre(N,A);else r=s.quote?quotePage(P()[pi-1],pi+1,N,A):drawInterior(P()[pi-1],pi+1,N,A);}
- if(!A&&pageIdx==null){last=r;tabs();check();}
+ else{const N=P().length+2;if(pi===0)r=s.quote?drawTexPortada(N):drawPortada(N,A);else if(pi===N-1)r=s.quote?drawTexCierre(N):drawCierre(N);else r=s.quote?quotePage(P()[pi-1],pi+1,N,A):drawInterior(P()[pi-1],pi+1,N);}
+ if(!A&&pageIdx==null){last=r;tabs();check();estadoVideo();}
  return r;}
 function tabs(){const T=$('tabs');const L=pageList();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
  L.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;draw();};T.appendChild(b);});}
@@ -621,9 +615,18 @@ function grabar(pi){return new Promise(res=>{
  rec.start();const t0=performance.now();const step=()=>{const t=(performance.now()-t0)/1000;draw(stateAt(Math.min(t,DUR)),pi);if(t<DUR+0.2)requestAnimationFrame(step);else rec.stop();};requestAnimationFrame(step);});}
 $('dlVid').onclick=async()=>{if(!window.MediaRecorder||playing)return;const btn=$('dlVid');btn.disabled=true;btn.textContent='Grabando…';playing=true;
  await grabar(st.page);playing=false;btn.disabled=false;btn.textContent=st.fmt==='carrusel'?'Descargar esta página en video (5 s)':'Descargar video animado (5 s)';draw();};
+// carrusel para subir: las páginas con animación van en video y las demás en imagen
 $('dlAllVid').onclick=async()=>{if(!window.MediaRecorder||playing)return;const btn=$('dlAllVid');const keep=st.page;const N=P().length+2;btn.disabled=true;playing=true;
- for(let i=0;i<N;i++){btn.textContent=`Grabando ${i+1} de ${N}…`;st.page=i;tabs();await grabar(i);}
- st.page=keep;playing=false;btn.disabled=false;btn.textContent='Descargar el carrusel en video';draw();};
+ for(let i=0;i<N;i++){btn.textContent=`Bajando ${i+1} de ${N}…`;st.page=i;tabs();if(animada(i))await grabar(i);else{draw({},i);await save(i);}}
+ st.page=keep;playing=false;btn.disabled=false;btn.textContent='Descargar el carrusel (videos e imágenes)';draw();};
+// solo se animan las páginas que ya tienen animación en el sistema: la portada (es la placa) y las frases de Textuales
+function animada(pi){if(st.fmt!=='carrusel')return true;const N=P().length+2;return SEC[st.sec].quote?(pi>0&&pi<N-1):pi===0;}
+function estadoVideo(){if(playing)return;const car=st.fmt==='carrusel',ok=animada(st.page);
+ $('anim').disabled=!ok;$('dlVid').disabled=!ok;$('anim').title=$('dlVid').title=ok?'':'Esta página no tiene animación';
+ $('dlVid').textContent=car?'Descargar esta página en video (5 s)':'Descargar video animado (5 s)';
+ $('vidNote').textContent=!car?'El video sirve para reels, historias y placas animadas. En Instagram, una imagen fija no se mueve.':
+  ok?'Esta página tiene la misma animación que la placa. Instagram acepta carruseles que mezclan videos e imágenes.':
+  'Esta página no tiene animación en el sistema: va como imagen fija. Instagram acepta carruseles que mezclan videos e imágenes.';}
 
 /* ---------- inicio ---------- */
 $('tit').value=SEC.mundo.h;$('baj').value=SEC.mundo.b;$('cin2').value=SEC.mundo.ej;
