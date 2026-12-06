@@ -70,4 +70,5 @@ def mostrar() -> None:
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
-    components.html(_html(archivo, version), height=ALTO, scrolling=False)
+    with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta (ver estilos_ambito.css)
+        components.html(_html(archivo, version), height=ALTO, scrolling=False)

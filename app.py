@@ -127,7 +127,8 @@ def acceso() -> bool:
     # así la tarjeta no queda visible mientras se dibuja el panel (Streamlit deja lo anterior en pantalla)
     marco = st.empty()
     with marco.container():
-        components.html(TEMA_JS, height=0)
+        with st.container(key="amb_scripts"):  # scripts sin alto: fuera del flujo, no dejan hueco
+            components.html(TEMA_JS, height=0)
         _, centro, _ = st.columns([1, 1, 1])
     with centro:
         st.markdown(
@@ -649,8 +650,9 @@ def cabecera() -> None:
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
     mr.aviso_destino(actual.url_path or "guionado")  # qué cambió Mr. Ámbito en esta vista, si la trajo él
-    components.html(TEMA_JS, height=0)
-    components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
+    with st.container(key="amb_scripts"):  # scripts sin alto: fuera del flujo, no dejan hueco
+        components.html(TEMA_JS, height=0)
+        components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
 
 
 # Sesión: guarda la cookie de 24 h recién firmada (una vez, después de la contraseña) y pone el botón
@@ -680,5 +682,6 @@ def contexto_mr() -> dict:
 
 mr.aplicar_pendientes()  # antes de cualquier widget: lo que Mr. Ámbito dejó prellenado
 cabecera()
+actual.run()  # st.navigation: solo corre el código de la pestaña abierta
+# al final, en su fragmento: no demora ni corre el contenido de la pestaña
 mr.panel(actual.url_path or "guionado", {p.url_path or "guionado": p for p in PAGINAS}, contexto_mr)
-actual.run()

@@ -42,4 +42,5 @@ def mostrar() -> None:
     version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
     # la clave para guardar en la base va solo acá, que se muestra después de entrar con la contraseña
     conf = f"<script>window.AMB_NUBE={json.dumps({'clave': clave_planilla()})};</script>"
-    components.html(_html(version).replace("<body>", f"<body>{conf}", 1), height=900, scrolling=False)
+    with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la planilla (ver estilos_ambito.css)
+        components.html(_html(version).replace("<body>", f"<body>{conf}", 1), height=900, scrolling=False)
