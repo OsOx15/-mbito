@@ -674,12 +674,9 @@ def pagina_planilla() -> None:
 
 
 def pagina_comercial() -> None:
-    st.markdown(
-        '<div class="amb-bar amb-sola">Comercial · Propuestas<span>En preparación</span></div>',
-        unsafe_allow_html=True,
-    )
-    st.info("El generador de propuestas en PDF 16:9 se arma cuando tengamos una presentación comercial "
-            "de referencia de Ámbito.")
+    from comercial import pagina as propuestas  # se carga recién al abrir la pestaña
+
+    propuestas.mostrar()
 
 
 PAGINAS = [
@@ -695,7 +692,7 @@ INCISOS = {
     "guionado": "Subí tus entrevistas en MP3 y encontrá sus mejores momentos para redes.",
     "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
     "planilla": "Organizá el mes: piezas en curso, listas y publicadas.",
-    "comercial": "Propuestas comerciales con la identidad de Ámbito. En preparación.",
+    "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
 }
 
 
