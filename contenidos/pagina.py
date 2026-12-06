@@ -65,9 +65,7 @@ def _html(nombre: str, version: float) -> str:  # version = fecha del archivo: s
 def mostrar() -> None:
     eleccion = st.selectbox("¿Qué pieza armamos?", list(HERRAMIENTAS), index=0, key="contenidos_herramienta")
     if HERRAMIENTAS[eleccion] == "redes.html":
-        st.markdown('<div style="margin:-6px 0 6px;font-size:.85rem;color:#475569">'
-                    '<span style="background:#fff4d6;color:#8a5a00;border:1px solid #f3d58a;border-radius:6px;'
-                    'padding:1px 8px;font-weight:600;font-size:.75rem;letter-spacing:.04em;margin-right:8px">PILOTO</span>'
+        st.markdown('<div class="amb-nota"><span class="amb-piloto">PILOTO</span>'
                     'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]

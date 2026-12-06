@@ -5,20 +5,23 @@
 <link rel="icon" href="/ambito/favicon.png">
 <script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
 <style>
-:root{--fondo:#F8FAFC;--tx:#0F172A;--mu:#64748b;--br:#e2e8f0;--az:#022aaa}
-:root[data-modo=dark]{--fondo:#0b0e1a;--tx:#eef0f6;--mu:#a3a8bd;--br:#2a3148;--az:#8aa6ff}
+:root{--fondo:#F5F8FB;--tx:#0E1A3A;--mu:#66758F;--br:#DDE6EF;--az:#0088CD}
+:root[data-modo=dark]{--fondo:#070C22;--tx:#E8F1F8;--mu:#8E9DBC;--br:#1F2B57;--az:#7FCDE5}
+@font-face{font-family:'Lato';font-weight:400;font-display:swap;src:url('/ambito/lato-400.woff2') format('woff2')}
+@font-face{font-family:'Lato';font-weight:700;font-display:swap;src:url('/ambito/lato-700.woff2') format('woff2')}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--fondo);color:var(--tx);font:15px/1.5 'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif;
+body{background:var(--fondo);color:var(--tx);font:15px/1.5 'Lato','Segoe UI',system-ui,-apple-system,sans-serif;
  display:flex;align-items:center;justify-content:center}
 main{display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;padding:24px}
 img{height:48px;width:auto}
+:root[data-modo=dark] img{filter:brightness(0) invert(1)}
 .linea{width:220px;height:3px;border-radius:3px;background:var(--br);overflow:hidden}
 .linea i{display:block;height:100%;width:40%;border-radius:3px;background:var(--az);animation:va 1.4s ease-in-out infinite}
 @keyframes va{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 @media(prefers-reduced-motion:reduce){.linea i{animation:none;width:100%;opacity:.5}}
 p{margin:0;color:var(--mu);font-size:14px}
-b{display:block;color:var(--tx);font-weight:600;font-size:15px;margin-bottom:2px}
+b{display:block;color:var(--tx);font-weight:700;font-size:15px;margin-bottom:2px}
 </style></head>
 <body><main>
 <img src="/ambito/logo.png" alt="ámbito">

@@ -31,174 +31,17 @@ _ICONO = me.CARPETA / "estaticos" / "favicon.png"
 st.set_page_config(page_title="Ámbito · Mejores momentos", layout="wide",
                    page_icon=str(_ICONO) if _ICONO.exists() else None)
 
-CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@700;900&display=swap');
-:root { --azul:#022aaa; --editorial:#0088cd; --acento:#55b3d8; --acento2:#7fcde5; --celeste:#bfe6ef; --fondo:#F8FAFC; }
-html, body, .stApp, .stMarkdown, button, input, textarea { font-family:'Inter','Roboto',system-ui,sans-serif; }
-.stApp { background:var(--fondo); }
-/* sin el marco de Streamlit desde el primer cuadro: ni menú, ni barra superior, ni pie, ni la franja de colores */
-#MainMenu, footer, [data-testid="stDecoration"], .stAppDeployButton, [data-testid="stStatusWidget"] { display:none !important; }
-header[data-testid="stHeader"] { visibility:hidden; height:0; min-height:0; background:transparent; }
-/* la flecha para volver a abrir la barra lateral sigue a mano */
-header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
-[data-testid="stSidebarCollapsedControl"] { visibility:visible; position:fixed; top:14px; left:16px; z-index:1000; }
-.block-container { padding-top:1.2rem; max-width:1440px; }
 
-.amb-top { background:#fff; border:1px solid #e3e9f2; border-bottom:none; border-radius:14px 14px 0 0;
-           padding:18px 28px; display:flex; align-items:center; }
-.amb-top img { height:42px; }
-.amb-bar { background:var(--azul); color:#fff; border-radius:0 0 14px 14px; padding:11px 28px; margin-bottom:22px;
-           display:flex; justify-content:space-between; align-items:center; font-weight:600; letter-spacing:.01em; }
-.amb-bar.amb-sola { border-radius:14px; }
-.amb-logo { display:flex; justify-content:center; padding:6px 0 14px; }
-.amb-logo img { height:44px; }
-/* menú centrado entre dos líneas sutiles */
-.st-key-amb_menu { border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:8px 0; margin-bottom:4px; }
-.stApp .amb-inciso { text-align:center; color:#334155; font-size:1.02rem; font-weight:500; letter-spacing:.005em; margin:2px 0 20px !important; }
-.stApp .amb-inciso::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:#0088cd; margin-right:9px; vertical-align:2px; }
-.st-key-amb_menu [data-testid="stHorizontalBlock"] { justify-content:center; gap:6px; flex-wrap:wrap; }
-.st-key-amb_menu [data-testid="stColumn"] { flex:0 0 auto !important; width:auto !important; min-width:0 !important; }
-.st-key-amb_menu [data-testid="stPageLink"] a { border-radius:8px; padding:6px 16px; margin:0; }
-.st-key-amb_menu [data-testid="stPageLink"] a:hover { background:#eef2f6; }
-.st-key-amb_menu [data-testid="stPageLink"] p { color:#475569; font-weight:500; font-size:.92rem; }
-.amb-menu-activo { padding:6px 16px; border-radius:8px; background:#fff; color:var(--azul); font-weight:600; font-size:.92rem;
-    line-height:1.6; box-shadow:0 1px 2px rgba(15,23,42,.08), 0 0 0 1px #e2e8f0; white-space:nowrap; }
-.amb-bar span { color:#dbeafe; font-weight:500; font-size:.9rem; }
+_ESTILOS = me.CARPETA / "estilos_ambito.css"
 
-h1, h2, h3 { color:var(--azul) !important; }
-.amb-seccion { color:var(--azul); font-weight:700; font-size:1.05rem; margin:4px 0 10px; }
-.amb-cat { color:var(--editorial); font-weight:700; font-size:.95rem; text-transform:uppercase; letter-spacing:.07em;
-           border-bottom:2px solid var(--acento2); padding-bottom:6px; margin:26px 0 12px; }
-.amb-cat small { color:#64748b; font-weight:600; }
-.amb-vacio { color:#64748b; font-style:italic; font-size:.92rem; }
-.amb-resumen { background:#fff; border:1px solid #e3e9f2; border-left:4px solid var(--editorial); border-radius:10px;
-               padding:14px 18px; color:#334155; line-height:1.55; }
 
-.amb-card { background:#fff; border:1px solid #e3e9f2; border-left:4px solid var(--acento); border-radius:10px;
-            padding:16px 20px; margin-bottom:14px; box-shadow:0 1px 3px rgba(2,42,170,.05); }
-.amb-card.aviso { border-left-color:#C0392B; }
-.amb-card h4 { font-family:'Merriweather',Georgia,serif; color:#0b1b3f; font-size:1.1rem; line-height:1.4; margin:0 0 10px; padding:0; }
-.amb-num { color:var(--azul); margin-right:8px; }
-.amb-tc { display:inline-block; background:#eef8fc; color:#03618f; border:1px solid var(--acento2); border-radius:999px;
-          padding:2px 11px; font-size:.82rem; font-weight:600; font-variant-numeric:tabular-nums; }
-.amb-meta { color:#64748b; font-size:.85rem; margin-left:8px; }
-.amb-quote { background:var(--celeste); border-radius:8px; padding:10px 14px; margin:12px 0 10px; font-size:.92rem;
-             color:#0b2a45; line-height:1.55; }
-.amb-quote b { color:var(--azul); font-weight:600; }
-.amb-why { font-size:.92rem; color:#334155; line-height:1.55; }
-.amb-why b { color:var(--editorial); }
-.amb-aviso { color:#C0392B; font-size:.84rem; font-weight:600; margin-top:8px; }
+@st.cache_resource(show_spinner=False)
+def estilos(version: float) -> str:  # version = fecha del archivo
+    """estilos_ambito.css se lee una sola vez y queda en memoria (se relee solo si cambia el archivo)."""
+    return "<style>" + _ESTILOS.read_text(encoding="utf-8") + "</style>"
 
-/* botones: primario azul lleno, secundario blanco con borde gris (sobrio) */
-.stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button {
-    border-radius:8px; min-height:40px; font-weight:600; transition:background .15s, border-color .15s, box-shadow .15s; }
-.stButton button[kind="primary"], .stDownloadButton button[kind="primary"], [data-testid="stFormSubmitButton"] button {
-    background:var(--azul); border:1px solid var(--azul); color:#fff; box-shadow:0 1px 2px rgba(2,42,170,.25); }
-.stButton button[kind="primary"]:hover, .stDownloadButton button[kind="primary"]:hover, [data-testid="stFormSubmitButton"] button:hover {
-    background:#0322c4; border-color:#0322c4; color:#fff; }
-.stButton button[kind="secondary"], .stDownloadButton button[kind="secondary"] {
-    background:#fff; color:var(--azul); border:1px solid #cbd5e1; box-shadow:0 1px 2px rgba(15,23,42,.05); }
-.stButton button[kind="secondary"]:hover, .stDownloadButton button[kind="secondary"]:hover {
-    background:#f1f5f9; color:var(--azul); border-color:#94a3b8; }
-.stButton button:focus-visible, .stDownloadButton button:focus-visible { outline:2px solid var(--editorial); outline-offset:2px; }
 
-/* desplegables y campos */
-[data-testid="stSelectbox"] div[data-baseweb="select"] > div, [data-testid="stTextInput"] div[data-baseweb="input"],
-[data-testid="stTextArea"] div[data-baseweb="textarea"] {
-    background:#fff; border:1px solid #cbd5e1; border-radius:8px; transition:border-color .15s, box-shadow .15s; }
-[data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover { border-color:#94a3b8; }
-[data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within, [data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
-[data-testid="stTextArea"] div[data-baseweb="textarea"]:focus-within { border-color:var(--editorial); box-shadow:0 0 0 3px rgba(0,136,205,.15); }
-[data-testid="stSelectbox"] [role="group"] { background:#fff; border:1px solid #cbd5e1; border-radius:8px; transition:border-color .15s, box-shadow .15s; }
-[data-testid="stSelectbox"] [role="group"]:hover { border-color:#94a3b8; }
-[data-testid="stSelectbox"] [role="group"]:focus-within { border-color:var(--editorial); box-shadow:0 0 0 3px rgba(0,136,205,.15); }
-[data-testid="stSelectbox"] label p { font-size:.72rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#475569; }
-.stButton button:disabled, .stButton button:disabled:hover { background:#e2e8f0 !important; border-color:#e2e8f0 !important;
-    color:#94a3b8 !important; }
-[data-testid="stFileUploaderDropzone"] { background:#fff; border:2px dashed var(--acento2); }
-[data-testid="stFileUploaderDropzone"]:hover { border-color:var(--acento); }
-[data-testid="stProgress"] div[role="progressbar"] > div > div > div { background:linear-gradient(90deg,var(--acento),var(--acento2)); }
-[data-testid="stChatInput"]:focus-within { border-color:var(--acento) !important; }
-a { color:var(--editorial); }
-
-.amb-login-titulo { font-family:'Merriweather',Georgia,serif; color:var(--azul); font-size:1.35rem; margin:26px 0 4px; }
-.amb-login-texto { color:#64748b; font-size:.92rem; margin-bottom:14px; }
-[data-testid="stForm"] { background:#fff; border:1px solid #e3e9f2; border-radius:12px; padding:22px 24px; }
-
-/* botón claro/oscuro (uno solo para toda la app, abajo a la izquierda) */
-.amb-tema { position:fixed; left:16px; bottom:16px; z-index:999990; display:inline-flex; align-items:center; gap:8px;
-    min-height:40px; padding:0 16px 0 12px; border-radius:22px; border:1px solid #cbd5e1; background:#fff; color:#0F172A;
-    font:600 13.5px 'Inter','Roboto',system-ui,sans-serif; box-shadow:0 2px 10px rgba(15,23,42,.12); cursor:pointer; }
-.amb-tema:hover { border-color:var(--editorial); }
-/* cerrar sesión: discreto, arriba a la derecha */
-.amb-salir { position:fixed; top:14px; right:18px; z-index:999990; background:none; border:0; padding:6px 8px; border-radius:8px;
-             font:500 13px 'Inter',system-ui,sans-serif; color:#64748b; cursor:pointer; }
-.amb-salir:hover { color:var(--azul); background:#eef2f7; }
-html[data-modo="dark"] .amb-salir { color:#a3a8bd; }
-html[data-modo="dark"] .amb-salir:hover { color:#eef0f6; background:#1c2236; }
-.amb-tema svg { width:19px; height:19px; flex:none; }
-
-/* ---------- modo oscuro ---------- */
-html[data-modo="dark"] { color-scheme:dark; }
-html[data-modo="dark"] .stApp { background:#0b0e1a; color:#eef0f6; }
-html[data-modo="dark"] .stApp p, html[data-modo="dark"] .stApp li, html[data-modo="dark"] .stApp label,
-html[data-modo="dark"] [data-testid="stMarkdownContainer"] { color:#dfe3ee; }
-html[data-modo="dark"] h1, html[data-modo="dark"] h2, html[data-modo="dark"] h3 { color:#8aa6ff !important; }
-html[data-modo="dark"] header[data-testid="stHeader"] svg { color:#a3a8bd; }
-html[data-modo="dark"] [data-testid="stSidebar"] { background:#111627; border-right:1px solid #2a3148; }
-html[data-modo="dark"] .amb-tema { background:#151a2b; color:#eef0f6; border-color:#3a4462; box-shadow:0 2px 12px rgba(0,0,0,.4); }
-html[data-modo="dark"] .st-key-amb_menu { border-color:#2a3148; }
-html[data-modo="dark"] .st-key-amb_menu [data-testid="stPageLink"] p { color:#a3a8bd; }
-html[data-modo="dark"] .st-key-amb_menu [data-testid="stPageLink"] a:hover { background:#1c2236; }
-html[data-modo="dark"] .amb-menu-activo { background:#151a2b; color:#8aa6ff; box-shadow:0 0 0 1px #2a3148; }
-html[data-modo="dark"] .amb-bar { background:#1a2a6b; }
-html[data-modo="dark"] .amb-top, html[data-modo="dark"] [data-testid="stForm"] { background:#151a2b; border-color:#2a3148; }
-html[data-modo="dark"] .amb-login-titulo, html[data-modo="dark"] .amb-seccion, html[data-modo="dark"] .amb-num,
-html[data-modo="dark"] .amb-quote b { color:#8aa6ff; }
-html[data-modo="dark"] .amb-cat { color:#5cc0ee; }
-html[data-modo="dark"] .amb-resumen, html[data-modo="dark"] .amb-card { background:#151a2b; border-color:#2a3148; color:#cbd2e4; }
-html[data-modo="dark"] .amb-card h4 { color:#eef0f6; }
-html[data-modo="dark"] .amb-why { color:#cbd2e4; }
-html[data-modo="dark"] .amb-quote { background:#16304a; color:#dbeefa; }
-html[data-modo="dark"] .amb-tc { background:#13283d; color:#8fd3f5; border-color:#1f4f6e; }
-html[data-modo="dark"] .stButton button[kind="secondary"], html[data-modo="dark"] .stDownloadButton button[kind="secondary"] {
-    background:#151a2b; color:#8aa6ff; border-color:#3a4462; }
-html[data-modo="dark"] .stButton button[kind="secondary"]:hover, html[data-modo="dark"] .stDownloadButton button[kind="secondary"]:hover {
-    background:#1c2236; border-color:#56618a; }
-html[data-modo="dark"] .stButton button[kind="primary"], html[data-modo="dark"] [data-testid="stFormSubmitButton"] button {
-    background:#2f5bea; border-color:#2f5bea; }
-html[data-modo="dark"] .stButton button:disabled { background:#1c2236 !important; border-color:#1c2236 !important; color:#56618a !important; }
-html[data-modo="dark"] [data-testid="stSelectbox"] div[data-baseweb="select"] > div, html[data-modo="dark"] [data-testid="stTextInput"] div[data-baseweb="input"],
-html[data-modo="dark"] [data-testid="stTextArea"] div[data-baseweb="textarea"] { background:#151a2b; border-color:#3a4462; color:#eef0f6; }
-html[data-modo="dark"] [data-baseweb="select"] *, html[data-modo="dark"] [data-baseweb="input"] input,
-html[data-modo="dark"] [data-baseweb="textarea"] textarea { color:#eef0f6; background:transparent; }
-html[data-modo="dark"] [data-testid="stSelectbox"] label p { color:#a3a8bd; }
-html[data-modo="dark"] [data-testid="stSelectbox"] [role="group"] { background:#151a2b; border-color:#3a4462; }
-html[data-modo="dark"] [data-testid="stSelectbox"] [role="group"] input, html[data-modo="dark"] [data-testid="stSelectbox"] svg { color:#eef0f6; }
-html[data-modo="dark"] [role="listbox"] { background:#151a2b; border-color:#2a3148; }
-html[data-modo="dark"] [role="option"] { color:#eef0f6; }
-html[data-modo="dark"] [role="option"]:hover, html[data-modo="dark"] [role="option"][data-focused] { background:#1c2236; }
-html[data-modo="dark"] [data-baseweb="popover"] ul, html[data-modo="dark"] [data-baseweb="popover"] li { background:#151a2b; color:#eef0f6; }
-html[data-modo="dark"] [data-baseweb="popover"] li:hover { background:#1c2236; }
-html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] { background:#151a2b; border-color:#1f4f6e; }
-html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] * { color:#cbd2e4; }
-html[data-modo="dark"] [data-testid="stFileUploaderDropzone"] button { background:#1c2236; border-color:#3a4462; }
-html[data-modo="dark"] [data-baseweb="tab-list"] { border-color:#2a3148; }
-html[data-modo="dark"] [data-baseweb="tab"] p { color:#a3a8bd; }
-html[data-modo="dark"] [data-baseweb="tab"][aria-selected="true"] p { color:#8aa6ff; }
-html[data-modo="dark"] [data-testid="stAlert"], html[data-modo="dark"] [data-testid="stAlertContainer"] { background:#13283d !important; color:#dbeefa; }
-html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
-html[data-modo="dark"] [data-testid="stAlertContentError"] { color:#ff8a8a; }
-html[data-modo="dark"] [data-baseweb="base-input"], html[data-modo="dark"] [data-baseweb="base-input"] input { background:#151a2b !important; color:#eef0f6 !important; }
-html[data-modo="dark"] [data-testid="stExpander"] details, html[data-modo="dark"] [data-testid="stVerticalBlockBorderWrapper"] { border-color:#2a3148; }
-html[data-modo="dark"] .amb-vacio, html[data-modo="dark"] .amb-meta, html[data-modo="dark"] .amb-cat small,
-html[data-modo="dark"] .amb-login-texto { color:#a3a8bd; }
-html[data-modo="dark"] a { color:#5cc0ee; }
-html[data-modo="dark"] .stApp .amb-inciso { color:#d3d7e4; }
-</style>
-"""
-st.markdown(CSS, unsafe_allow_html=True)
+st.markdown(estilos(_ESTILOS.stat().st_mtime), unsafe_allow_html=True)
 
 SUBIDAS = me.CARPETA / "subidas"  # audios temporales: se borran al terminar cada análisis
 FAVICON = me.CARPETA / "A ambito com.png"
@@ -284,20 +127,21 @@ def acceso() -> bool:
     marco = st.empty()
     with marco.container():
         components.html(TEMA_JS, height=0)
-        _, centro, _ = st.columns([1, 1.15, 1])
+        _, centro, _ = st.columns([1, 1, 1])
     with centro:
         st.markdown(
-            f'<div class="amb-top" style="justify-content:center;margin-top:8vh">'
-            f'<img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
-            f'<div class="amb-bar" style="justify-content:center">El valor de la información</div>',
+            f'<div class="amb-acceso-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
+            '<div class="amb-lema">El valor de la información</div>',
             unsafe_allow_html=True,
         )
         if not clave:
-            st.error("Falta configurar la variable de entorno APP_PASSWORD. Sin ella la herramienta queda cerrada.")
+            st.error("La herramienta está cerrada: falta configurar la contraseña del equipo (APP_PASSWORD) "
+                     "en el servidor.")
             return False
         with st.form("acceso", border=True):
-            st.markdown('<div class="amb-login-titulo" style="margin-top:0">Acceso del equipo</div>'
-                        '<div class="amb-login-texto">Ingresá la contraseña para usar la herramienta.</div>',
+            st.markdown('<div class="amb-login-titulo">Acceso del equipo</div>'
+                        '<div class="amb-login-texto">Ingresá la contraseña del equipo. La sesión queda abierta '
+                        '24 horas en este navegador.</div>',
                         unsafe_allow_html=True)
             ingresada = st.text_input("Contraseña", type="password", label_visibility="collapsed",
                                       placeholder="Contraseña")
@@ -308,7 +152,7 @@ def acceso() -> bool:
                 st.session_state.sesion_nueva = sesion.crear()  # la cabecera la guarda como cookie
                 marco.empty()
                 st.rerun()
-            st.error("Contraseña incorrecta.")
+            st.error("La contraseña no es correcta. Revisala y probá de nuevo.")
     return False
 
 
@@ -348,8 +192,36 @@ def aviso_motor(info: dict) -> str:
     return f"Procesado con Gemini Flash, el respaldo gratuito: {info.get('motivo', 'Claude no respondió')}."
 
 
+def explicar_error(error: Exception) -> str:
+    """El error en palabras del equipo: qué pasó y qué hacer (el detalle técnico va aparte)."""
+    t = str(error).lower()
+    if "deepgram_api_key" in t:
+        return "Falta la clave de Deepgram (DEEPGRAM_API_KEY) en el servidor: sin ella no se puede transcribir."
+    if "deepgram" in t or "listen" in t:
+        return "Deepgram no pudo transcribir el audio. Revisá que el archivo se escuche bien y probá de nuevo."
+    if "anthropic_api_key" in t:
+        return "Falta la clave de Claude (ANTHROPIC_API_KEY) y no hay respaldo configurado."
+    if "gemini" in t and ("503" in t or "429" in t or "demand" in t):
+        return "Gemini está con mucha demanda en este momento. Esperá un minuto y probá de nuevo."
+    if "gemini" in t:
+        return "Gemini no pudo procesar el pedido. Probá de nuevo en un rato."
+    if "timeout" in t or "timed out" in t:
+        return "El análisis tardó demasiado. Probá de nuevo; si se repite, usá un audio más corto."
+    if "authentication" in t or "401" in t or "invalid x-api-key" in t:
+        return "Una de las claves de los servicios no es válida. Hay que revisarla en la configuración del servidor."
+    if "max_tokens" in t or "se cortó" in t:
+        return "La respuesta salió demasiado larga y se cortó. Probá de nuevo o pedí menos cortes."
+    return "Algo salió mal al procesar el pedido. Probá de nuevo; si se repite, avisá con el detalle de abajo."
+
+
+def mostrar_error(titulo: str, error: Exception) -> None:
+    st.error(f"**{titulo}** {explicar_error(error)}")
+    with st.expander("Detalle técnico"):
+        st.code(f"{type(error).__name__}: {error}", language=None)
+
+
 def guardar(base: Path) -> None:
-    analisis_anteriores.clear()  # el análisis nuevo aparece enseguida en la barra lateral
+    analisis_anteriores.clear()  # el análisis nuevo aparece enseguida en «Análisis anteriores»
     """Persiste el análisis actual (JSON con el chat, Markdown y Word)."""
     s = st.session_state
     datos = {"audio": s.nombre, "chat": s.chat, **s.resultado}
@@ -456,7 +328,7 @@ def analizar_audio(archivo) -> bool:
         return True
     except Exception as error:  # se muestra en pantalla, no se cae la app
         barra.empty()
-        st.error(f"No se pudo analizar: {error}")
+        mostrar_error("No se pudo analizar la entrevista.", error)
         return False
     finally:
         audio.unlink(missing_ok=True)  # el audio no queda en el servidor: solo la transcripción
@@ -492,11 +364,17 @@ def boton_copiar_gdocs(contenido_html: str) -> None:
     """Copia HTML con títulos y viñetas al portapapeles (Google Docs lo pega con formato)."""
     st.iframe(
         """
+<script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
 <style>
- body { margin:0; font-family:Inter,Roboto,system-ui,sans-serif; }
- button { width:100%; height:40px; background:#fff; color:#0088cd; border:1px solid #0088cd; border-radius:8px;
-          font-size:14px; font-weight:500; cursor:pointer; font-family:inherit; white-space:nowrap; }
- button:hover { background:#0088cd; color:#fff; }
+ @font-face { font-family:'Lato'; font-weight:700; font-display:swap; src:url('/ambito/lato-700.woff2') format('woff2'); }
+ body { margin:0; font-family:'Lato','Segoe UI',system-ui,sans-serif; }
+ /* igual que los botones secundarios de la app */
+ button { width:100%; height:40px; background:#fff; color:#022AAA; border:1px solid #C5D3E2; border-radius:8px;
+          font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; white-space:nowrap;
+          transition:background .15s, border-color .15s; }
+ button:hover { background:#F0F5FA; border-color:#55B3D8; }
+ html[data-modo=dark] button { background:#0E1636; color:#7FCDE5; border-color:#2E3D72; }
+ html[data-modo=dark] button:hover { background:#131D44; border-color:#55B3D8; }
  #contenido { position:absolute; left:-99999px; top:0; }
 </style>
 <button id="boton" onclick="copiar()">Copiar formato Google Docs</button>
@@ -578,7 +456,8 @@ def panel_chat() -> None:
                 r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1],
                                cliente() if motor != me.MOTOR_GEMINI else None, motor, info)
             except Exception as error:
-                s.chat.append({"rol": "assistant", "texto": f"No pude aplicar el cambio: {error}"})
+                s.chat.append({"rol": "assistant", "texto": f"No pude aplicar el cambio. {explicar_error(error)}"})
+                print(f"Chat: {type(error).__name__}: {error}", flush=True)
                 st.rerun()
     respuesta = r["respuesta"].strip()
     if aviso_motor(info):
@@ -596,21 +475,17 @@ def panel_chat() -> None:
     st.rerun()
 
 
-def barra_lateral() -> None:
-    with st.sidebar:
-        st.markdown('<div class="amb-seccion">Análisis anteriores</div>', unsafe_allow_html=True)
-        opciones = analisis_anteriores()
-        if opciones:
-            elegido = st.selectbox("Entrevista", list(opciones), label_visibility="collapsed")
-            if st.button("Abrir análisis", use_container_width=True):
-                cargar(opciones[elegido])
-                st.rerun()
-        else:
-            st.caption("Todavía no hay análisis guardados.")
-        st.markdown('<div class="amb-seccion" style="margin-top:24px">Reglas editoriales</div>',
-                    unsafe_allow_html=True)
-        st.caption(f"Guardadas en {origen_reglas()}. Se leen en cada análisis; se editan en la pestaña "
-                   "«Ver / Editar Reglas Editoriales» o desde el chat.")
+def analisis_previos() -> None:
+    """Abrir un análisis guardado (antes estaba en la barra lateral, que corría el menú al cambiar de pestaña)."""
+    opciones = analisis_anteriores()
+    if not opciones:
+        st.caption("Todavía no hay análisis guardados.")
+        return
+    col_sel, col_btn = st.columns([3, 1], vertical_alignment="bottom")
+    elegido = col_sel.selectbox("O abrí un análisis anterior", list(opciones), key="analisis_previo")
+    if col_btn.button("Abrir análisis", use_container_width=True):
+        cargar(opciones[elegido])
+        st.rerun()
 
 
 def origen_reglas() -> str:
@@ -648,23 +523,38 @@ def panel_reglas() -> None:
             st.markdown(texto)
 
 
+def estado_vacio(icono_txt: str, titulo: str, texto: str, pasos: list[str] | None = None) -> None:
+    """Qué hacer cuando todavía no hay nada cargado (mismo diseño en todas las secciones)."""
+    lista = "".join(f"<li>{p}</li>" for p in pasos or [])
+    st.markdown(
+        f'<div class="amb-vacio-bloque"><div class="ico" aria-hidden="true">{icono_txt}</div><div>'
+        f'<h4>{titulo}</h4><p>{texto}</p>{f"<ol>{lista}</ol>" if lista else ""}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def panel_analisis() -> None:
-    col_subir, col_boton = st.columns([3, 1], vertical_alignment="center")
-    with col_subir:
-        archivo = st.file_uploader("Arrastrá el audio de la entrevista (.mp3 o .wav, hasta 200 MB)",
-                                   type=["mp3", "wav"], key=f"audio_{st.session_state.subida}")
-    with col_boton:
-        analizar = st.button("Analizar entrevista", type="primary", use_container_width=True,
-                             disabled=archivo is None)
-    with st.expander("Opciones avanzadas", expanded=False):
-        st.radio("Motor de análisis", list(MOTORES), format_func=MOTORES.get, key="motor_ia",
-                 help="En automático analiza Claude; si no responde (sin saldo, límite de uso, sobrecarga o "
-                      "timeout), lo hace Gemini Flash con el mismo formato. «Forzar Gemini» sirve para probar "
-                      "sin gastar Claude (vale también para el chat).")
+    # entrada: subir el audio (una sola acción principal)
+    with st.container(border=True):
+        st.markdown('<div class="amb-paso">Nueva entrevista</div>', unsafe_allow_html=True)
+        col_subir, col_boton = st.columns([3, 1], vertical_alignment="center")
+        with col_subir:
+            archivo = st.file_uploader("Audio de la entrevista (.mp3 o .wav, hasta 200 MB)",
+                                       type=["mp3", "wav"], key=f"audio_{st.session_state.subida}")
+        with col_boton:
+            analizar = st.button("Analizar entrevista", type="primary", use_container_width=True,
+                                 disabled=archivo is None)
+        analisis_previos()
+        with st.expander("Opciones avanzadas", expanded=False):
+            st.radio("Motor de análisis", list(MOTORES), format_func=MOTORES.get, key="motor_ia",
+                     help="En automático analiza Claude; si no responde (sin saldo, límite de uso, sobrecarga o "
+                          "timeout), lo hace Gemini Flash con el mismo formato. «Forzar Gemini» sirve para probar "
+                          "sin gastar Claude (vale también para el chat).")
     if analizar and archivo is not None:
         if analizar_audio(archivo):
             st.rerun()
 
+    # resultados y edición
     if st.session_state.resultado:
         if st.session_state.get("motor_aviso"):
             st.info(st.session_state.motor_aviso, icon=":material/swap_horiz:")
@@ -675,8 +565,12 @@ def panel_analisis() -> None:
         with col_chat:
             panel_chat()
     else:
-        st.info("Subí un audio y tocá **Analizar entrevista**. También podés abrir un análisis anterior "
-                "desde la barra lateral.")
+        estado_vacio("1", "Todavía no hay una entrevista analizada",
+                     "Subí el audio arriba y tocá <b>Analizar entrevista</b>. También podés abrir un análisis "
+                     "anterior en el mismo bloque.",
+                     ["Se transcribe con hablantes (Deepgram).",
+                      "Se buscan los mejores momentos según las reglas editoriales.",
+                      "Revisás los cortes, los ajustás por chat y exportás a Word o Google Docs."])
 
 
 # ---------------------------------------------------------------- página
@@ -689,7 +583,6 @@ iniciar_estado()
 
 def pagina_guionado() -> None:
     """Módulo original de mejores momentos, sin cambios."""
-    barra_lateral()
     encabezado()
     tab_analisis, tab_reglas = st.tabs(["Análisis", "Ver / Editar Reglas Editoriales"])
     with tab_reglas:
@@ -702,12 +595,16 @@ def pagina_guionado() -> None:
 def pagina_contenidos() -> None:
     from contenidos import pagina as herramientas_contenidos
 
+    st.markdown('<div class="amb-bar amb-sola">Contenidos para redes<span>Placas · carruseles · portadas</span></div>',
+                unsafe_allow_html=True)
     herramientas_contenidos.mostrar()
 
 
 def pagina_planilla() -> None:
     from planilla import pagina as planilla
 
+    st.markdown('<div class="amb-bar amb-sola">Planilla del equipo<span>Pauta compartida</span></div>',
+                unsafe_allow_html=True)
     planilla.mostrar()
 
 

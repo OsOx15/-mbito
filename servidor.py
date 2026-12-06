@@ -34,8 +34,11 @@ ESTATICOS = CARPETA / "estaticos"
 UN_DIA = 86400
 SEMANA = 7 * UN_DIA
 
-# lo que la pantalla de carga puede pedir; nada más se sirve desde /ambito/
-ARCHIVOS = {"cargando.html": 0, "logo.png": SEMANA, "favicon.png": SEMANA, "icono_192.png": SEMANA}
+# lo que la pantalla de carga y los estilos pueden pedir; nada más se sirve desde /ambito/
+ARCHIVOS = {"cargando.html": 0, "logo.png": SEMANA, "favicon.png": SEMANA, "icono_192.png": SEMANA,
+            # Lato y Source Serif 4 (woff2, solo latín): livianas y con caché de un año
+            "lato-400.woff2": 365 * UN_DIA, "lato-700.woff2": 365 * UN_DIA, "lato-900.woff2": 365 * UN_DIA,
+            "serif-600.woff2": 365 * UN_DIA}
 
 
 async def health(_request):
@@ -54,7 +57,8 @@ async def estatico(request):
         return JSONResponse({"error": "no encontrado"}, status_code=404)
     edad = ARCHIVOS[nombre]
     cache = f"public, max-age={edad}" if edad else "no-cache"
-    return FileResponse(ESTATICOS / nombre, headers={"Cache-Control": cache})
+    tipo = "font/woff2" if nombre.endswith(".woff2") else None
+    return FileResponse(ESTATICOS / nombre, media_type=tipo, headers={"Cache-Control": cache})
 
 
 MAXIMO_PLANILLA = 2_000_000  # bytes: la pauta entera pesa unos pocos KB

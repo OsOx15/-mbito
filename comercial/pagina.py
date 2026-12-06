@@ -91,6 +91,7 @@ def _quitar_imagen(d: dict) -> None:
 
 def _formulario() -> None:
     with st.container(border=True):
+        st.markdown('<div class="amb-paso">Nueva propuesta</div>', unsafe_allow_html=True)
         c1, c2 = st.columns([1.1, 1])
         with c1:
             st.selectbox("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica")
@@ -107,8 +108,9 @@ def _formulario() -> None:
                              help="Va en la portada y en el cierre, en una tarjeta blanca. Mejor PNG sin fondo.")
         tema = st.session_state.get("pp_estetica", "comercial")
         if dz.TEMAS[tema]["etiqueta"]:
-            st.checkbox("Etiqueta «Contenido de marca» (notas patrocinadas, cápsulas y campañas)", key="pp_etiqueta",
-                        help="Las propuestas y el media kit no la llevan.")
+            with st.expander("Opciones avanzadas", expanded=False):
+                st.checkbox("Etiqueta «Contenido de marca» (notas patrocinadas, cápsulas y campañas)",
+                            key="pp_etiqueta", help="Las propuestas y el media kit no la llevan.")
         b1, b2, _ = st.columns([1, 1, 2])
         generar = b1.button("Generar propuesta", type="primary", width="stretch")
         blanco = b2.button("Empezar en blanco", width="stretch")
@@ -195,8 +197,13 @@ def mostrar() -> None:
     _formulario()
     deck = _deck()
     if not deck:
-        st.caption("Pegá el brief o subí el .docx y tocá «Generar propuesta». Después podés editar cada diapositiva "
-                   "antes de descargarla.")
+        st.markdown(
+            '<div class="amb-vacio-bloque"><div class="ico" aria-hidden="true">16:9</div><div>'
+            '<h4>Todavía no hay una presentación</h4>'
+            '<p>Pegá el brief o subí el .docx y tocá <b>Generar propuesta</b>. También podés armarla a mano con '
+            '<b>Empezar en blanco</b>.</p><ol><li>Se decide cuántas diapositivas hacen falta y qué layout lleva cada una.</li>'
+            '<li>Revisás y editás cada diapositiva en pantalla.</li><li>Descargás en .pptx editable o en .pdf.</li></ol>'
+            '</div></div>', unsafe_allow_html=True)
         return
 
     tema = st.session_state.get("pp_estetica", "comercial")
@@ -204,7 +211,9 @@ def mostrar() -> None:
     archivo_logo = st.session_state.get("pp_logo")
     logo = archivo_logo.getvalue() if archivo_logo is not None else None
 
-    st.markdown(f"##### {len(deck)} diapositivas · {dz.TEMAS[tema]['nombre']}")
+    zona_descargas = st.container()
+    st.markdown(f'<div class="amb-paso" style="margin-top:6px">{len(deck)} diapositivas · '
+                f'{dz.TEMAS[tema]["nombre"]}</div>', unsafe_allow_html=True)
     for i, d in enumerate(list(deck)):
         _editor(i, d, len(deck), tema, logo, etiqueta)
 
@@ -214,8 +223,8 @@ def mostrar() -> None:
     imagenes = tuple(d.get("imagen") for d in deck)
     titulo = next((d.get("titulo") for d in deck if d.get("layout") == "portada" and d.get("titulo")), "Propuesta")
     nombre = _archivo(titulo)
-    with st.container(border=True):
-        st.markdown("**Descargar**")
+    with zona_descargas.container(border=True):
+        st.markdown('<div class="amb-paso">Exportar</div>', unsafe_allow_html=True)
         c1, c2, _ = st.columns([1, 1, 2])
         with st.spinner("Preparando los archivos…"):
             pptx = _pptx(deck_json, imagenes, tema, logo, etiqueta, titulo)

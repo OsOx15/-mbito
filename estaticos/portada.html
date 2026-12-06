@@ -3,14 +3,15 @@
 <script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
 <style>
 #amb-carga{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;
- background:#F8FAFC;transition:opacity .2s ease;font:15px/1.5 'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif}
-html[data-modo=dark] #amb-carga{background:#0b0e1a}
+ background:#F5F8FB;transition:opacity .2s ease;font:15px/1.5 'Lato','Segoe UI',system-ui,-apple-system,sans-serif}
+html[data-modo=dark] #amb-carga{background:#070C22}
+html[data-modo=dark] #amb-carga img{filter:brightness(0) invert(1)}
 #amb-carga main{display:flex;flex-direction:column;align-items:center;gap:22px}
 #amb-carga img{height:48px;width:auto}
-#amb-carga .linea{width:220px;height:3px;border-radius:3px;background:#e2e8f0;overflow:hidden}
-html[data-modo=dark] #amb-carga .linea{background:#2a3148}
-#amb-carga .linea i{display:block;height:100%;width:40%;border-radius:3px;background:#022aaa;animation:amb-va 1.4s ease-in-out infinite}
-html[data-modo=dark] #amb-carga .linea i{background:#8aa6ff}
+#amb-carga .linea{width:220px;height:3px;border-radius:3px;background:#DDE6EF;overflow:hidden}
+html[data-modo=dark] #amb-carga .linea{background:#1F2B57}
+#amb-carga .linea i{display:block;height:100%;width:40%;border-radius:3px;background:#0088CD;animation:amb-va 1.4s ease-in-out infinite}
+html[data-modo=dark] #amb-carga .linea i{background:#7FCDE5}
 @keyframes amb-va{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 @media(prefers-reduced-motion:reduce){#amb-carga .linea i{animation:none;width:100%;opacity:.5}}
 </style>
