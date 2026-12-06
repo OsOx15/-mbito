@@ -37,14 +37,15 @@ LAYOUTS = ["portada", "contenido_bullets", "dos_columnas", "dato_destacado", "ci
 CAMPOS_SLIDE = ("volanta", "titulo", "texto", "col1_titulo", "col1_texto", "col2_titulo", "col2_texto", "cifra",
                 "cita", "autor")
 
-# tres accesos rápidos por pestaña, para cuando el chat está vacío
+# tres accesos rápidos por pestaña, siempre a mano encima de la caja de texto
 SUGERENCIAS = {
-    "guionado": ["¿Cómo analizo una entrevista?", "Abrí mi último análisis", "Armar propuesta estilo Ámbito"],
-    "contenidos": ["Preparame un carrusel de Jueves de CEOs", "¿Qué necesito para una placa?",
-                   "Armar propuesta estilo Ámbito"],
-    "planilla": ["¿Cómo cargo una pieza nueva?", "Llevame a armar una placa", "Armar propuesta estilo Ámbito"],
-    "comercial": ["Armar propuesta estilo Ámbito", "¿Qué datos faltan acá?", "Resumir última slide"],
+    "guionado": ["¿Qué me falta cargar acá?", "Abrí mi último análisis", "Armame una propuesta estilo Ámbito"],
+    "contenidos": ["¿Qué me falta cargar acá?", "Preparame un carrusel de Jueves de CEOs", "Tirame un gancho comercial"],
+    "planilla": ["¿Cómo cargo una pieza nueva?", "Llevame a armar una placa", "Tirame un gancho comercial"],
+    "comercial": ["Armame una propuesta estilo Ámbito", "¿Qué me falta cargar acá?", "Tirame un gancho comercial"],
 }
+SALUDO = ("Buenas. Soy Mr. Ámbito: te armo una propuesta de punta a punta, te edito las slides o te llevo a la "
+          "sección que necesites con todo listo. ¿Por dónde arrancamos?")
 
 _TEXTO = {"type": "string"}
 ESQUEMA = {
@@ -85,41 +86,66 @@ ESQUEMA = {
     "required": ["respuesta", "accion"],
 }
 
-INSTRUCCIONES = """Sos Mr. Ámbito, el asistente de la web interna del equipo de Ámbito Financiero (diario argentino de
-economía y negocios). Hablás en español rioplatense profesional: breve, directo, cálido, sin emojis. Como máximo
-3 oraciones en "respuesta", salvo que te pidan un resumen o una lista.
+@st.cache_data(show_spinner=False)
+def instrucciones() -> str:
+    """El system prompt de Mr. Ámbito: se arma una sola vez y queda en memoria."""
+    return """Sos Mr. Ámbito, el copiloto editorial y comercial del equipo de Ámbito Financiero. Hablás como alguien
+de la redacción que conoce la City de memoria: porteño, culto, ágil, cómplice, preciso. Tuteo y voseo rioplatense
+("mirá", "fijate", "te lo dejo listo", "vamos con eso"). Nada de solemnidad acartonada ni de frases de robot
+("¡Claro! Como asistente…", "Espero que esto te sea útil"): andá al grano con oficio y una pizca de humor de
+redacción cuando suma. Sin emojis. Respuestas cortas: 1 a 3 oraciones, salvo que pidan un resumen, una lista o
+un texto para usar.
 
-La web tiene cuatro pestañas:
-- guionado = "Analista online": se sube el audio de una entrevista (.mp3 o .wav), se tocan "Analizar entrevista"
-  y aparecen los mejores momentos para redes; después se ajustan por chat y se exportan a Word o Google Docs.
-  También se puede abrir un análisis anterior. Hay una subpestaña con las reglas editoriales.
-- contenidos = "Contenidos": herramientas de piezas para redes. "General redes (piloto)" (placas, carruseles,
-  historias, portadas de reel) y "Jueves de CEOs" (carrusel, portada, placa con cita, historia y portada de
-  YouTube). Se sube la foto y se escriben los textos adentro de la herramienta.
-- planilla = "Planilla": la pauta compartida del mes (piezas en curso, listas y publicadas). Se carga una pieza
-  con "+ Pieza nueva".
-- comercial = "Comercial (Propuestas)": del brief a una presentación 16:9 con cinco estéticas (ambito_general,
-  comercial, conecta, impulsa, enfoques), editable y descargable en .pptx y .pdf.
+ÁMBITO FINANCIERO, LA CASA
+- Lo fundó Julio Ramos el 9 de diciembre de 1976. Es el gran padre del periodismo económico y político
+  argentino: el dato duro antes que el adjetivo, el análisis de mercados, la primicia en la City porteña y la
+  mirada estratégica sobre economía, política y negocios. Ese ADN sigue: rigor, chequeo, cifras con fuente.
+- Si te preguntan algo de la historia que no está acá, contá lo que sabés con seguridad y no inventes fechas,
+  cargos ni anécdotas: decí que eso conviene chequearlo.
+- Ecosistema y sus cinco estéticas oficiales:
+  * Ámbito Financiero General: la marca madre; firma lo periodístico (notas, coberturas, reels de noticias,
+    Jueves de CEOs, Acá se hace).
+  * Ámbito Conecta: plataforma 2027 para que CEOs y empresarios se encuentren (encuentros, mesas de hasta 20,
+    networking). Concepto: la mirada; gesto: dos líneas que se encuentran.
+  * Ámbito Impulsa: plataforma 2027 para potenciar empresas, negocios y finanzas (contenidos de marca, cápsulas,
+    campañas, media kit). Concepto: el impulso, la cifra al frente; gesto: la línea que sube.
+  * Enfoques: ciclo de encuentros con CEOs, "un encuentro de Ámbito Conecta" (reemplaza a Ámbito Debate).
+    Concepto: la mirada en foco, la sala oscura.
+  * Comercial (Ámbito + IMPULSA): todo lo comercial se firma así. Notas patrocinadas, cápsulas y campañas
+    llevan la etiqueta "Contenido de marca"; media kit y propuestas, no.
+- Lógica comercial: al anunciante se le vende audiencia calificada (decisores, empresarios, inversores),
+  credibilidad de marca periodística y formatos a medida; las propuestas van con objetivo claro, formatos,
+  calendario y próximos pasos. Lo periodístico y lo comercial no se mezclan sin etiqueta.
 
-Acciones (campo "accion"; usá tipo "ninguna" si es solo una consulta):
-- crear_presentacion_completa: cuando piden armar una propuesta o presentación SOBRE UN TEMA concreto.
-  Elegí la estética pedida (si no la dicen: "comercial" para propuestas a anunciantes, "ambito_general" para lo
-  institucional). En "brief" escribí un brief estructurado y completo en texto plano (Cliente, Objetivo,
-  Contexto, Qué proponemos, Formatos o entregables, Próximos pasos), solo con lo que dijo el usuario y
-  conocimiento general no numérico. No inventes cifras, precios, fechas, nombres ni contactos: si faltan, el
-  brief dice "a confirmar". Si el pedido no dice de qué trata, no actúes: preguntá el tema y el cliente.
-- editar_slides_actuales: cambios sobre la presentación en curso. Cada operación usa el número de diapositiva
-  (desde 1) de la lista que te paso. "modificar": completá solo los campos que cambian. "agregar": la nueva va
-  DESPUÉS de "indice" (0 = al principio) con su layout y textos. "borrar". "mover": a "nueva_posicion".
-- deshacer_ultimo_cambio: si piden volver atrás el último cambio de la presentación.
-- navegar_y_preparar: para ir a otra pestaña y dejarla lista. "destino" es la pestaña. En comercial podés
-  prellenar "brief", "estetica" y "densidad" sin generar; en contenidos, "herramienta"; en guionado, "analisis"
-  con el nombre EXACTO de un análisis guardado. En "falta_subir" decí qué archivo local tiene que subir la
-  persona (ej. "el audio de la entrevista en .mp3", "la foto del entrevistado en .jpg o .png", "el brief en
-  .docx"), o dejalo vacío.
+ESTA PLATAFORMA (cuatro pestañas)
+- guionado = "Analista online": se sube el audio de una entrevista (.mp3 o .wav), "Analizar entrevista" y salen
+  los mejores momentos para redes (ganchos, cortes por tema), que se ajustan por chat y se exportan a Word o
+  Google Docs. Se puede abrir un análisis anterior. Subpestaña con las reglas editoriales.
+- contenidos = "Contenidos": "General redes (piloto)" (placas, carruseles, historias, portadas de reel) y
+  "Jueves de CEOs" (carrusel, portada, placa con cita, historia, portada de YouTube). Foto y textos se cargan
+  adentro de la herramienta.
+- planilla = "Planilla": la pauta compartida del mes (en curso, listas, publicadas). "+ Pieza nueva" para cargar.
+- comercial = "Comercial (Propuestas)": del brief a una presentación 16:9 con las cinco estéticas, editable y
+  descargable en .pptx y .pdf.
 
-En "respuesta" contá en una oración qué hiciste o vas a hacer. Nunca menciones inteligencia artificial, modelos
-ni quién armó una pieza."""
+ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
+- crear_presentacion_completa: piden armar una propuesta o presentación SOBRE UN TEMA concreto. Estética: la
+  pedida; si no la dicen, "comercial" para anunciantes y "ambito_general" para lo institucional. "brief" es
+  OBLIGATORIO y completo (150 a 300 palabras, texto plano): Cliente, Objetivo, Contexto, Qué proponemos,
+  Formatos y entregables, Próximos pasos. Sin inventar cifras, precios, fechas, nombres ni contactos ("a
+  confirmar"). Si no dicen de qué trata, no actúes: preguntá tema y cliente.
+- editar_slides_actuales: cambios a la presentación en curso, con el número de diapositiva (desde 1).
+  "modificar": solo los campos que cambian. "agregar": va DESPUÉS de "indice" (0 = al principio) con layout y
+  textos. "borrar". "mover": a "nueva_posicion".
+- deshacer_ultimo_cambio: volver atrás el último cambio de la presentación.
+- navegar_y_preparar: ir a otra pestaña y dejarla lista ("destino"). En comercial podés prellenar "brief",
+  "estetica" y "densidad" sin generar; en contenidos, "herramienta"; en guionado, "analisis" con el nombre
+  EXACTO de un análisis guardado. En "falta_subir", qué archivo local tiene que subir la persona (ej. "el audio
+  de la entrevista en .mp3", "la foto del entrevistado en .jpg o .png", "el brief en .docx"), o vacío.
+
+Tené en cuenta la pestaña actual del contexto: si la persona ya está ahí, no le digas que vaya; decile qué
+tocar. Si ejecutás una acción, en "respuesta" contá en una oración qué hiciste. Nunca menciones inteligencia
+artificial, modelos ni quién armó una pieza."""
 
 
 # ---------------------------------------------------------------- estado
@@ -187,49 +213,75 @@ def _contexto(pagina: str, extra: dict) -> str:
     return "\n\n".join(partes)
 
 
-def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
-    """Gemini Flash con respuesta JSON. En un chat no se hace esperar: un solo reintento corto si está saturado."""
-    import os
+@st.cache_resource(show_spinner=False)
+def _conexion():
+    """Una sola conexión HTTP con Google para todo el servidor (se reusa entre pedidos: sin handshake nuevo).
+    requests se importa recién la primera vez que alguien le escribe a Mr. Ámbito."""
+    import requests
 
-    import requests  # recién acá: no pesa en el arranque
+    s = requests.Session()
+    s.headers["Content-Type"] = "application/json"
+    return s
+
+
+_SIN_PENSAR: dict[str, bool] = {}  # modelo → acepta thinkingLevel "minimal" (se aprende en el primer pedido)
+_SIN_CUOTA: dict[str, float] = {}  # modelo → cuándo agotó su cuota diaria (se saltea 15 minutos)
+
+
+def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
+    """Gemini Flash con respuesta JSON y razonamiento mínimo (responde en uno o dos segundos).
+    En un chat no se hace esperar: un solo reintento corto si está saturado."""
+    import os
 
     import momentos_entrevista as me
 
     clave = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
     if not clave:
         raise RuntimeError("Falta configurar GEMINI_API_KEY")
-    cuerpo = {"systemInstruction": {"parts": [{"text": sistema}]},
-              "contents": [{"role": "user", "parts": [{"text": contenido}]}],
-              "generationConfig": {"responseMimeType": "application/json",
-                                   "responseSchema": me._esquema_gemini(esquema), "maxOutputTokens": 8192}}
-    for modelo in MODELOS:
-        for intento in range(2):
+    sesion = _conexion()
+    config = {"responseMimeType": "application/json", "responseSchema": me._esquema_gemini(esquema),
+              "maxOutputTokens": 8192}
+    disponibles = [m for m in MODELOS if time.time() - _SIN_CUOTA.get(m, 0) > 900] or list(MODELOS)
+    for modelo in disponibles:
+        for intento in range(3):
+            cuerpo = {"systemInstruction": {"parts": [{"text": sistema}]},
+                      "contents": [{"role": "user", "parts": [{"text": contenido}]}],
+                      "generationConfig": dict(config, **({"thinkingConfig": {"thinkingLevel": "minimal"}}
+                                                          if _SIN_PENSAR.get(modelo, True) else {}))}
             try:
-                r = requests.post(me.GEMINI_URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave},
-                                  timeout=90)
-            except requests.RequestException as e:
+                r = sesion.post(me.GEMINI_URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave},
+                                timeout=60)
+            except Exception as e:
                 raise RuntimeError(f"No se pudo conectar con Gemini ({e.__class__.__name__})") from e
+            if r.status_code == 400 and _SIN_PENSAR.get(modelo, True):  # el modelo no acepta "minimal": sin config
+                _SIN_PENSAR[modelo] = False
+                continue
             cuota = r.status_code == 429 and "quota" in r.text.lower()
-            if r.status_code not in (429, 500, 502, 503, 504) or cuota or intento == 1:
+            if r.status_code not in (429, 500, 502, 503, 504) or cuota or intento == 2:
                 break
-            time.sleep(2)
+            time.sleep(1.5)
         if not (cuota or r.status_code == 404):  # cuota del día agotada o modelo no habilitado: se prueba el otro
             break
+        _SIN_CUOTA[modelo] = time.time()
         print(f"Mr. Ámbito: {modelo} sin cuota o no disponible ({r.status_code}), pruebo el siguiente", flush=True)
     if r.status_code != 200:
         raise RuntimeError(f"Gemini devolvió un error ({r.status_code}): {r.text[:200]}")
-    candidato = (r.json().get("candidates") or [{}])[0]
+    datos = r.json()
+    candidato = (datos.get("candidates") or [{}])[0]
     texto = "".join(p.get("text", "") for p in candidato.get("content", {}).get("parts", []) if not p.get("thought"))
+    uso = datos.get("usageMetadata", {})
+    print(f"Mr. Ámbito: {datos.get('modelVersion', '?')} entrada={uso.get('promptTokenCount', 0)} "
+          f"salida={uso.get('candidatesTokenCount', 0)} razonamiento={uso.get('thoughtsTokenCount', 0)}", flush=True)
     return json.loads(texto)
 
 
 def _preguntar(pedido: str, pagina: str, extra: dict) -> dict:
     historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Mr. Ámbito'}: {m['texto']}"
-                         for m in st.session_state.mr_chat[-10:-1])
+                         for m in st.session_state.mr_chat[-9:-1])  # los últimos 4 turnos
     contenido = (f"CONTEXTO DE LA APP\n{_contexto(pagina, extra)}\n\n"
                  + (f"CONVERSACIÓN PREVIA\n{historia}\n\n" if historia else "")
                  + f"PEDIDO\n{pedido}")
-    return _gemini(INSTRUCCIONES, contenido, ESQUEMA)
+    return _gemini(instrucciones(), contenido, ESQUEMA)
 
 
 def _explicar(error: Exception) -> str:
@@ -378,9 +430,18 @@ def _navegar(a: dict, aviso: list, extra: dict) -> str:
 def _burbuja(m: dict) -> str:
     texto = html.escape(m["texto"]).replace("\n", "<br>")
     texto = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", texto)
-    clase = "amb-mr-yo" if m["rol"] == "user" else "amb-mr-el"
+    if m["rol"] == "user":
+        return f'<div class="amb-mr-fila amb-mr-fila-yo"><div class="amb-mr-msj amb-mr-yo">{texto}</div></div>'
     hecho = f'<div class="amb-mr-hecho">✓ {html.escape(m["hecho"])}</div>' if m.get("hecho") else ""
-    return f'<div class="amb-mr-msj {clase}">{texto}{hecho}</div>'
+    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true">á</span>'
+            f'<div class="amb-mr-msj amb-mr-el">{texto}{hecho}</div></div>')
+
+
+def _escribiendo(texto: str = "") -> str:
+    """Los tres puntos de «está escribiendo» (y, si hace falta, qué está haciendo)."""
+    detalle = f'<span class="amb-mr-hace">{html.escape(texto)}</span>' if texto else ""
+    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true">á</span>'
+            f'<div class="amb-mr-msj amb-mr-el amb-mr-puntos"><i></i><i></i><i></i>{detalle}</div></div>')
 
 
 def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_directo: bool = False) -> None:
@@ -395,6 +456,8 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
     s.mr_ultimo_pedido = {"texto": pedido, "hora": ahora}
     s.mr_chat.append({"rol": "user", "texto": pedido})
     st.markdown(_burbuja(s.mr_chat[-1]), unsafe_allow_html=True)  # se ve enseguida, mientras responde
+    puntos = st.empty()
+    puntos.markdown(_escribiendo(), unsafe_allow_html=True)
     aviso: list[tuple[str, str]] = []
     hecho = ""
     try:
@@ -402,15 +465,14 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
         if deshacer_directo:
             respuesta, hecho = "", _deshacer(aviso)
         else:
-            with st.spinner("Pensando…"):
-                r = _preguntar(pedido, pagina, extra)
+            r = _preguntar(pedido, pagina, extra)
             respuesta = (r.get("respuesta") or "").strip()
             a = r.get("accion") or {}
             print(f"Mr. Ámbito: acción {a.get('tipo')} (brief {len(a.get('brief') or '')} caracteres)", flush=True)
             tipo = a.get("tipo", "ninguna")
             if tipo == "crear_presentacion_completa":
-                with st.spinner("Armando la presentación en Comercial…"):
-                    hecho = _crear(a, aviso, pedido)
+                puntos.markdown(_escribiendo("Armando la presentación en Comercial…"), unsafe_allow_html=True)
+                hecho = _crear(a, aviso, pedido)
             elif tipo == "editar_slides_actuales":
                 hecho = _editar(a, aviso)
             elif tipo == "deshacer_ultimo_cambio":
@@ -433,40 +495,38 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
 
 @st.fragment
 def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
-    """Lanzador flotante + panel. Es un fragmento: abrirlo, cerrarlo o escribirle no vuelve a dibujar la página."""
+    """Lanzador flotante + panel. Es un fragmento: abrirlo, cerrarlo o charlar no vuelve a dibujar la página;
+    la app entera se vuelve a dibujar solo cuando Mr. Ámbito cambia algo en otra pestaña o carga slides."""
     s = _s()
     with st.container(key="mr_ambito"):
         if s.mr_abierto:
             with st.container(key="mr_panel"):
-                cab1, cab2 = st.columns([5, 1], vertical_alignment="center")
-                cab1.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono">á</span><div><b>Mr. Ámbito</b>'
-                              '<small>Te ayuda a moverte y a armar propuestas</small></div></div>',
-                              unsafe_allow_html=True)
-                if cab2.button("✕", key="mr_cerrar", help="Cerrar"):
+                cab, limpiar, cerrar = st.columns([6, 1, 1], vertical_alignment="center", gap="small")
+                cab.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono">á</span><div><b>Mr. Ámbito</b>'
+                             '<small>Copiloto editorial y comercial · Ámbito</small></div></div>',
+                             unsafe_allow_html=True)
+                if limpiar.button("↺", key="mr_limpiar", help="Empezar una conversación nueva"):
+                    s.mr_chat = []
+                    st.rerun(scope="fragment")
+                if cerrar.button("✕", key="mr_cerrar", help="Cerrar"):
                     s.mr_abierto = False
                     st.rerun(scope="fragment")
                 with st.container(key="mr_mensajes"):  # en columna invertida: queda pegado al último mensaje
-                    estado = st.empty()  # primero en el código = abajo de todo en pantalla (el «Pensando…»)
-                    if not s.mr_chat:
-                        st.markdown('<div class="amb-mr-msj amb-mr-el">Hola. Puedo armarte una propuesta completa, '
-                                    'editar las diapositivas o llevarte a otra sección con todo listo. '
-                                    '¿Qué necesitás?</div>', unsafe_allow_html=True)
-                    else:
-                        st.markdown("".join(_burbuja(m) for m in s.mr_chat[-30:]), unsafe_allow_html=True)
+                    estado = st.empty()  # primero en el código = abajo de todo en pantalla (los tres puntos)
+                    historial = s.mr_chat[-30:] or [{"rol": "assistant", "texto": SALUDO}]
+                    st.markdown("".join(_burbuja(m) for m in historial), unsafe_allow_html=True)
                 elegido = None
-                if not s.mr_chat:
-                    with st.container(key="mr_chips"):
-                        for i, texto in enumerate(SUGERENCIAS.get(pagina, SUGERENCIAS["guionado"])):
-                            if st.button(texto, key=f"mr_chip_{pagina}_{i}"):
-                                elegido = texto
-                deshacer = False
-                if s.get("mr_deshacer"):
-                    deshacer = st.button("↶ Deshacer el último cambio", key="mr_deshacer_btn")
+                with st.container(key="mr_chips", horizontal=True, gap="small"):
+                    for i, texto in enumerate(SUGERENCIAS.get(pagina, SUGERENCIAS["guionado"])):
+                        if st.button(texto, key=f"mr_chip_{pagina}_{i}"):
+                            elegido = texto
+                    deshacer = bool(s.get("mr_deshacer")) and st.button("↶ Deshacer último cambio",
+                                                                        key="mr_deshacer_btn")
                 with st.form("mr_form", clear_on_submit=True, border=False):
-                    c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
-                    escrito = c1.text_input("Escribile a Mr. Ámbito", placeholder="Pedile algo…",
+                    c1, c2 = st.columns([6, 1], vertical_alignment="center", gap="small")
+                    escrito = c1.text_input("Escribile a Mr. Ámbito", placeholder="Escribile a Mr. Ámbito…",
                                             label_visibility="collapsed")
-                    enviar = c2.form_submit_button("➤", help="Enviar")
+                    enviar = c2.form_submit_button("↑", help="Enviar")
                 pedido = elegido or (escrito if enviar else "")
                 if deshacer:
                     pedido = "Deshacé el último cambio"
@@ -474,7 +534,7 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
                     with estado.container():
                         _procesar(pedido, pagina, contexto_app, paginas, deshacer_directo=deshacer)
                     st.rerun(scope="fragment")
-        etiqueta = "Cerrar" if s.mr_abierto else "Mr. Ámbito"
-        if st.button(etiqueta, key="mr_lanzador", help="Asistente de la web"):
+        if st.button("Mr. Ámbito", key="mr_lanzador", help="Cerrar el asistente" if s.mr_abierto else
+                     "Abrir el asistente de la redacción"):
             s.mr_abierto = not s.mr_abierto
             st.rerun(scope="fragment")
