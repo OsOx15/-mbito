@@ -316,16 +316,36 @@ def acceso() -> bool:
 
 def iniciar_estado() -> None:
     for clave, valor in {"resultado": None, "bloques": None, "transcripcion": "",
-                         "nombre": "", "base": None, "chat": [], "subida": 0}.items():
+                         "nombre": "", "base": None, "chat": [], "subida": 0, "motor_aviso": ""}.items():
         st.session_state.setdefault(clave, valor)
 
 
 def cliente():
+    """Cliente de Claude, o None si falta ANTHROPIC_API_KEY (en ese caso analiza el respaldo Gemini)."""
     if not os.getenv("ANTHROPIC_API_KEY"):
-        raise RuntimeError("Falta configurar ANTHROPIC_API_KEY (variable de entorno o archivo .env)")
+        if not os.getenv("GEMINI_API_KEY"):
+            raise RuntimeError("Falta configurar ANTHROPIC_API_KEY (variable de entorno o archivo .env)")
+        return None
     import anthropic  # se carga recién al analizar, no al abrir la app
 
     return anthropic.Anthropic()
+
+
+MOTORES = {me.MOTOR_AUTO: "Automático (Claude principal + respaldo Gemini)",
+           me.MOTOR_GEMINI: "Forzar Gemini gratuito (modo pruebas)"}
+
+
+def motor_elegido() -> str:
+    return st.session_state.get("motor_ia", me.MOTOR_AUTO)
+
+
+def aviso_motor(info: dict) -> str:
+    """Texto corto para cuando respondió Gemini (con Claude no se avisa nada)."""
+    if info.get("motor") != "gemini":
+        return ""
+    if info.get("motivo") == "modo pruebas elegido a mano":
+        return "Procesado con Gemini Flash (modo pruebas)."
+    return f"Procesado con Gemini Flash, el respaldo gratuito: {info.get('motivo', 'Claude no respondió')}."
 
 
 def guardar(base: Path) -> None:
@@ -333,6 +353,8 @@ def guardar(base: Path) -> None:
     """Persiste el análisis actual (JSON con el chat, Markdown y Word)."""
     s = st.session_state
     datos = {"audio": s.nombre, "chat": s.chat, **s.resultado}
+    if s.get("motor_aviso"):  # qué motor procesó la entrevista, si no fue Claude
+        datos["motor_aviso"] = s.motor_aviso
     base.with_name(base.name + "_momentos.json").write_text(
         json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
     me.escribir_md(base.with_name(base.name + "_momentos.md"), s.nombre, s.resultado)
@@ -348,6 +370,7 @@ def cargar(base: Path) -> None:
     s.nombre = datos.get("audio") or base.name
     s.chat = datos.get("chat", [])
     s.resultado = {"resumen": datos["resumen"], "cortes": datos["cortes"]}
+    s.motor_aviso = datos.get("motor_aviso", "")
     me.revisar(s.resultado["cortes"], s.bloques)
     s.base = base
 
@@ -417,13 +440,16 @@ def analizar_audio(archivo) -> bool:
         texto = me.transcripcion_como_texto(bloques)
         base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
 
-        barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Claude ({len(bloques)} intervenciones)…")
-        resultado = me.analizar(bloques, cliente())
+        motor = motor_elegido()
+        quien = "Gemini Flash (modo pruebas)" if motor == me.MOTOR_GEMINI else "Claude"
+        barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con {quien} ({len(bloques)} intervenciones)…")
+        info: dict = {}
+        resultado = me.analizar(bloques, cliente() if motor != me.MOTOR_GEMINI else None, motor, info)
         me.revisar(resultado["cortes"], bloques)
 
         s = st.session_state
         s.update(resultado=resultado, bloques=bloques, transcripcion=texto,
-                 nombre=archivo.name, base=base, chat=[])
+                 nombre=archivo.name, base=base, chat=[], motor_aviso=aviso_motor(info))
         guardar(base)
         barra.progress(100, text="Listo.")
         s.subida += 1  # vacía el cargador para liberar la memoria del archivo subido
@@ -547,11 +573,16 @@ def panel_chat() -> None:
     with caja.chat_message("assistant", avatar=icono()):
         with st.spinner("Aplicando el cambio…"):
             try:
-                r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1], cliente())
+                motor = motor_elegido()
+                info: dict = {}
+                r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1],
+                               cliente() if motor != me.MOTOR_GEMINI else None, motor, info)
             except Exception as error:
                 s.chat.append({"rol": "assistant", "texto": f"No pude aplicar el cambio: {error}"})
                 st.rerun()
     respuesta = r["respuesta"].strip()
+    if aviso_motor(info):
+        respuesta += f"\n\n_{aviso_motor(info)}_"
     if r["reglas_actualizadas"].strip():
         try:
             lugar = guardar_reglas(r["reglas_actualizadas"], origen=f"chat: {pedido[:200]}")
@@ -625,11 +656,18 @@ def panel_analisis() -> None:
     with col_boton:
         analizar = st.button("Analizar entrevista", type="primary", use_container_width=True,
                              disabled=archivo is None)
+    with st.expander("Opciones avanzadas", expanded=False):
+        st.radio("Motor de análisis", list(MOTORES), format_func=MOTORES.get, key="motor_ia",
+                 help="En automático analiza Claude; si no responde (sin saldo, límite de uso, sobrecarga o "
+                      "timeout), lo hace Gemini Flash con el mismo formato. «Forzar Gemini» sirve para probar "
+                      "sin gastar Claude (vale también para el chat).")
     if analizar and archivo is not None:
         if analizar_audio(archivo):
             st.rerun()
 
     if st.session_state.resultado:
+        if st.session_state.get("motor_aviso"):
+            st.info(st.session_state.motor_aviso, icon=":material/swap_horiz:")
         panel_exportar()
         col_res, col_chat = st.columns([3, 2], gap="large")
         with col_res:

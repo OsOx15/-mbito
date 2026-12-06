@@ -2,7 +2,8 @@
 Detector de mejores momentos de una entrevista (lógica compartida por la app web y la línea de comandos).
 
 1. Transcribe el audio con Deepgram (nova-3, español, diarización, tiempos por intervención).
-2. Manda la transcripción completa a Claude (Haiku 4.5, con caché del manual) con el criterio de `reglas_editoriales.md`.
+2. Manda la transcripción completa a Claude (Haiku, con caché del manual) con el criterio de `reglas_editoriales.md`.
+   Si Claude no responde (saldo, cuota, sobrecarga, timeout o sin clave), usa Gemini Flash con el mismo esquema.
 3. Permite refinar los cortes por chat y guardar reglas nuevas en `reglas_editoriales.md`.
 4. Exporta el resultado ordenado por categoría en Markdown, Word (.docx) y HTML (para Google Docs).
 
@@ -56,6 +57,11 @@ PRECIOS_USD_MTOK = {
     "claude-haiku-5-5>100k": {"entrada": 0.50, "salida": 2.50},
     "claude-haiku-4-5": {"entrada": 1.00, "salida": 5.00},
 }
+# Respaldo gratuito: si Claude no responde (sin saldo, límite 429, sobrecarga, timeout o sin
+# ANTHROPIC_API_KEY), el mismo pedido va a Gemini Flash con GEMINI_API_KEY y el mismo esquema JSON.
+MODELO_GEMINI = "gemini-flash-latest"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+MOTOR_AUTO, MOTOR_GEMINI = "auto", "gemini"  # auto = Claude principal + respaldo Gemini
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 DEEPGRAM_PARAMS = {
     "model": "nova-3",
@@ -455,8 +461,135 @@ def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
         return stream.get_final_message()
 
 
-def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
-                esquema: dict) -> dict:
+class SinRespuestaDeClaude(RuntimeError):
+    """Claude no pudo atender el pedido por un motivo que no depende del pedido (saldo, cuota, sobrecarga,
+    timeout, falta de clave): se puede pasar al respaldo."""
+
+
+def _motivo_respaldo(error: Exception) -> str | None:
+    """Si el error de Anthropic justifica usar el respaldo, devuelve el motivo en palabras; si no, None."""
+    import anthropic
+
+    texto = str(error).lower()
+    if isinstance(error, SinRespuestaDeClaude):
+        return str(error)
+
+    def es(*nombres: str) -> bool:  # clases de error del SDK (las que existan en la versión instalada)
+        clases = tuple(c for c in (getattr(anthropic, n, None) for n in nombres) if isinstance(c, type))
+        return bool(clases) and isinstance(error, clases)
+
+    if es("PaymentRequiredError", "EnforcedSpendLimitReachedError", "ContractSpendLimitReachedError",
+          "LinkedOrganizationSpendLimitReachedError", "LinkedOrganizationBillingUnavailableError"):
+        return "la cuenta de Claude no tiene saldo o llegó a su límite de gasto"
+    if es("OverloadedError", "ServiceUnavailableError"):
+        return "Claude está sobrecargado"
+    if es("DeadlineExceededError", "RequestTimeoutError", "GatewayTimeoutError"):
+        return "Claude tardó demasiado (timeout)"
+    if isinstance(error, anthropic.APITimeoutError):
+        return "Claude tardó demasiado (timeout)"
+    if isinstance(error, anthropic.APIConnectionError):
+        return "no se pudo conectar con Claude"
+    if isinstance(error, anthropic.RateLimitError):
+        return "Claude llegó al límite de uso (429)"
+    if "credit balance" in texto or "billing" in texto or "spend limit" in texto:
+        return "la cuenta de Claude no tiene saldo"
+    if "overloaded" in texto:
+        return "Claude está sobrecargado"
+    if isinstance(error, anthropic.APIStatusError) and (error.status_code in (402, 429, 529)
+                                                        or error.status_code >= 500):
+        return f"Claude devolvió un error temporal ({error.status_code})"
+    return None
+
+
+def _esquema_gemini(esquema):
+    """El esquema JSON de Claude en el formato de Gemini (sin additionalProperties, tipos en mayúscula)."""
+    if isinstance(esquema, dict):
+        salida = {}
+        for k, v in esquema.items():
+            if k == "additionalProperties":
+                continue
+            salida[k] = v.upper() if k == "type" and isinstance(v, str) else _esquema_gemini(v)
+        return salida
+    if isinstance(esquema, list):
+        return [_esquema_gemini(v) for v in esquema]
+    return esquema
+
+
+def _texto_de(bloques: str | list[dict]) -> str:
+    if isinstance(bloques, str):
+        return bloques
+    return "\n\n".join(b.get("text", "") for b in bloques if b.get("type") == "text")
+
+
+def _pedir_json_gemini(system: list[dict], contenido: str | list[dict], esquema: dict) -> dict:
+    """Mismo pedido y mismo esquema que a Claude, a Gemini Flash. requests se carga recién acá."""
+    import requests
+
+    clave = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
+    if not clave:
+        raise RuntimeError("Falta configurar GEMINI_API_KEY para usar Gemini.")
+    cuerpo = {
+        "systemInstruction": {"parts": [{"text": _texto_de(system)}]},
+        "contents": [{"role": "user", "parts": [{"text": _texto_de(contenido)}]}],
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": _esquema_gemini(esquema),
+                             "maxOutputTokens": 32768},
+    }
+    for intento in range(4):  # 429/5xx de Gemini suelen ser picos de demanda: se reintenta con pausa
+        try:
+            r = requests.post(GEMINI_URL.format(MODELO_GEMINI), json=cuerpo, headers={"x-goog-api-key": clave},
+                              timeout=300)
+        except requests.RequestException as e:
+            raise RuntimeError(f"No se pudo conectar con Gemini ({e.__class__.__name__}).") from e
+        if r.status_code not in (429, 500, 502, 503, 504) or intento == 3:
+            break
+        print(f"  Gemini respondió {r.status_code}: reintento en {3 * 2 ** intento} s", flush=True)
+        time.sleep(3 * 2 ** intento)
+    if r.status_code != 200:
+        try:
+            detalle = r.json().get("error", {}).get("message", "")
+        except ValueError:
+            detalle = r.text[:200]
+        raise RuntimeError(f"Gemini devolvió un error ({r.status_code}): {detalle[:200]}")
+    datos = r.json()
+    candidato = (datos.get("candidates") or [{}])[0]
+    if candidato.get("finishReason") == "MAX_TOKENS":
+        raise RuntimeError("La respuesta de Gemini se cortó por largo.")
+    texto = "".join(p.get("text", "") for p in candidato.get("content", {}).get("parts", []) if not p.get("thought"))
+    if not texto:
+        raise RuntimeError(f"Gemini no devolvió texto ({candidato.get('finishReason', 'sin motivo')}).")
+    uso = datos.get("usageMetadata", {})
+    print(f"  [consumo Gemini] modelo={datos.get('modelVersion', MODELO_GEMINI)} "
+          f"input_tokens={uso.get('promptTokenCount', 0)} output_tokens={uso.get('candidatesTokenCount', 0)} "
+          f"thinking_tokens={uso.get('thoughtsTokenCount', 0)}", flush=True)
+    return json.loads(texto)
+
+
+def _pedir_json(client: anthropic.Anthropic | None, system: list[dict], contenido: str | list[dict],
+                esquema: dict, motor: str = MOTOR_AUTO, info: dict | None = None) -> dict:
+    """Claude primero; si no puede atender (saldo, cuota, sobrecarga, timeout, sin clave), Gemini Flash.
+    Con motor="gemini" va directo a Gemini (modo pruebas, sin gastar Claude). En `info` deja
+    {"motor": "claude" | "gemini", "motivo": ...} para avisar en pantalla."""
+    info = info if info is not None else {}
+    if motor == MOTOR_GEMINI:
+        info.update(motor="gemini", motivo="modo pruebas elegido a mano")
+        return _pedir_json_gemini(system, contenido, esquema)
+    try:
+        if client is None:
+            raise SinRespuestaDeClaude("falta ANTHROPIC_API_KEY")
+        resultado = _pedir_json_claude(client, system, contenido, esquema)
+        info.update(motor="claude", motivo="")
+        return resultado
+    except Exception as error:
+        motivo = _motivo_respaldo(error)
+        if motivo is None or not os.getenv("GEMINI_API_KEY", "").strip():
+            raise
+        print(f"  Claude no respondió ({motivo}): uso el respaldo {MODELO_GEMINI}", flush=True)
+        info.update(motor="gemini", motivo=motivo)
+        return _pedir_json_gemini(system, contenido, esquema)
+
+
+def _pedir_json_claude(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
+                       esquema: dict) -> dict:
     import anthropic
 
     global MODELO_CLAUDE
@@ -492,10 +625,11 @@ def _pedir_json(client: anthropic.Anthropic, system: list[dict], contenido: str 
     return json.loads(texto)
 
 
-def analizar(bloques: list[dict], client: anthropic.Anthropic) -> dict:
+def analizar(bloques: list[dict], client: anthropic.Anthropic | None, motor: str = MOTOR_AUTO,
+             info: dict | None = None) -> dict:
     """Manda la transcripción compacta; Claude devuelve solo líneas + título + por qué y el resto
-    (tiempos, hablante, texto, frases) se completa acá."""
-    print(f"Analizando la entrevista con {MODELO_CLAUDE}...")
+    (tiempos, hablante, texto, frases) se completa acá. `motor` e `info`: ver _pedir_json."""
+    print(f"Analizando la entrevista con {MODELO_GEMINI if motor == MOTOR_GEMINI else MODELO_CLAUDE}...")
     resultado = _pedir_json(
         client,
         sistema_bloques(),
@@ -503,6 +637,8 @@ def analizar(bloques: list[dict], client: anthropic.Anthropic) -> dict:
         f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
         "Detectá los mejores momentos según las categorías.",
         ESQUEMA,
+        motor,
+        info,
     )
     completar_cortes(resultado["cortes"], bloques)
     return resultado
@@ -519,7 +655,8 @@ def _cortes_para_prompt(resultado: dict, bloques: list[dict]) -> list[dict]:
 
 
 def refinar(instruccion: str, bloques: list[dict], resultado: dict,
-            historial: list[dict], client: anthropic.Anthropic) -> dict:
+            historial: list[dict], client: anthropic.Anthropic | None, motor: str = MOTOR_AUTO,
+            info: dict | None = None) -> dict:
     """Aplica un pedido de la editora. Devuelve {respuesta, resumen, cortes, reglas_actualizadas}."""
     print(f"Refinando: {instruccion}")
     transcripcion = transcripcion_compacta(bloques)
@@ -543,7 +680,7 @@ def refinar(instruccion: str, bloques: list[dict], resultado: dict,
     )
     system = sistema_bloques(SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}"))
     contenido = [transcripcion_bloque, {"type": "text", "text": resto}]
-    r = _pedir_json(client, system, contenido, ESQUEMA_REFINAR)
+    r = _pedir_json(client, system, contenido, ESQUEMA_REFINAR, motor, info)
     completar_cortes(r["cortes"], bloques)
     return r
 
