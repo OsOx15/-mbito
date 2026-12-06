@@ -21,6 +21,7 @@ import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
 import momentos_entrevista as me
+import mr_ambito as mr  # liviano: lo pesado se carga recién cuando alguien le escribe
 import sesion
 
 load_dotenv(me.CARPETA / ".env")
@@ -647,6 +648,7 @@ def cabecera() -> None:
     inciso = INCISOS.get(actual.url_path or "guionado")  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
+    mr.aviso_destino(actual.url_path or "guionado")  # qué cambió Mr. Ámbito en esta vista, si la trajo él
     components.html(TEMA_JS, height=0)
     components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
 
@@ -670,5 +672,13 @@ D.head.appendChild(s);s.remove();
 </script>"""
 
 
+def contexto_mr() -> dict:
+    """Lo que Mr. Ámbito necesita saber de Analista online (se calcula solo cuando alguien le escribe)."""
+    return {"analisis_cargado": st.session_state.get("nombre", "") if st.session_state.get("resultado") else "",
+            "analisis_guardados": list(analisis_anteriores())}
+
+
+mr.aplicar_pendientes()  # antes de cualquier widget: lo que Mr. Ámbito dejó prellenado
 cabecera()
+mr.panel(actual.url_path or "guionado", {p.url_path or "guionado": p for p in PAGINAS}, contexto_mr)
 actual.run()

@@ -16,7 +16,7 @@ import uuid
 
 # gemini-2.5-flash es el pedido; si la clave ya no lo tiene habilitado (Google lo cierra para cuentas nuevas),
 # se usa el Flash vigente. GEMINI_MODELO permite fijar otro sin tocar el código.
-MODELOS = ("gemini-2.5-flash", "gemini-flash-latest")
+MODELOS = ("gemini-2.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest")  # Lite: si se agota la cuota diaria
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 
 LAYOUTS = ("portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre")
@@ -175,7 +175,8 @@ def generar(brief: str, densidad: str = "Estándar", estetica: str = "") -> list
             r = requests.post(URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave}, timeout=180)
         except requests.RequestException as e:
             raise ErrorGenerador(f"No se pudo conectar con Gemini ({e.__class__.__name__}). Probá de nuevo.") from e
-        if r.status_code != 404:  # 404: modelo no disponible para esta clave, se prueba el siguiente
+        # 404: modelo no disponible para esta clave; 429 de cuota diaria: cada modelo tiene la suya. Se prueba el siguiente
+        if r.status_code != 404 and not (r.status_code == 429 and "quota" in r.text.lower()):
             break
     if r.status_code != 200:
         try:

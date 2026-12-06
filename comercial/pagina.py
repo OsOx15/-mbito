@@ -96,7 +96,8 @@ def _formulario() -> None:
         with c1:
             st.selectbox("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica")
         with c2:
-            st.radio("Densidad", list(gp.DENSIDADES), index=1, horizontal=True, key="pp_densidad",
+            st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Mr. Ámbito también la puede elegir
+            st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
                      help="El modelo decide cuántas diapositivas hacen falta; esto marca cuánto detalle va en cada una.")
         st.text_area("Brief o texto de la propuesta", key="pp_brief", height=180,
                      placeholder="Cliente, objetivo, qué se propone, cifras, plazos, inversión, contacto…")

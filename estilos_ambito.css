@@ -54,7 +54,7 @@ header[data-testid="stHeader"] { visibility:hidden; height:0; min-height:0; back
 /* la flecha para volver a abrir la barra lateral sigue a mano */
 header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"] { visibility:visible; position:fixed; top:14px; left:16px; z-index:1000; }
-.block-container { padding-top:1.1rem; padding-bottom:4.5rem; max-width:1440px; }
+.block-container { padding-top:1.1rem; padding-bottom:84px; max-width:1440px; }
 @media (max-width:1400px) { .block-container { padding-left:2rem; padding-right:2rem; } }
 
 /* ---------- cabecera: una sola marca, menú editorial, cerrar sesión discreto ---------- */
@@ -179,6 +179,13 @@ div[data-testid="stVerticalBlock"]:has(> div > [data-testid="stVerticalBlockBord
 [data-baseweb="base-input"] { background:var(--sup) !important; }
 .stApp input, .stApp textarea, [data-testid="stSelectbox"] svg { color:var(--tx) !important; -webkit-text-fill-color:var(--tx); caret-color:var(--az); }
 [data-baseweb="textarea"] textarea::placeholder, [data-baseweb="input"] input::placeholder { color:var(--tenue); opacity:1; }
+/* Streamlit 1.68 dibuja los campos de texto sin baseweb: mismo borde, fondo y foco que el resto, en claro y oscuro */
+[data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"] { background:var(--sup) !important;
+  border:1px solid var(--borde-f) !important; border-radius:var(--r-chico) !important; transition:border-color var(--t), box-shadow var(--t); }
+[data-testid="stTextInputRootElement"]:hover, [data-testid="stTextAreaRootElement"]:hover { border-color:var(--celeste) !important; }
+[data-testid="stTextInputRootElement"]:focus-within, [data-testid="stTextAreaRootElement"]:focus-within {
+  border-color:var(--az) !important; box-shadow:0 0 0 3px var(--anillo); }
+.stApp input::placeholder, .stApp textarea::placeholder { color:var(--tenue) !important; -webkit-text-fill-color:var(--tenue); opacity:1; }
 [role="listbox"], [data-baseweb="popover"] ul { background:var(--sup) !important; border:1px solid var(--borde); border-radius:var(--r-chico); }
 [role="option"] { color:var(--tx); }
 [role="option"]:hover, [role="option"][data-focused], [aria-selected="true"][role="option"] { background:var(--sup2) !important; }
@@ -234,6 +241,64 @@ html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
 
 /* ---------- imágenes de las diapositivas (Comercial) ---------- */
 [data-testid="stImage"] img { border-radius:var(--r-chico); box-shadow:var(--sombra); border:1px solid var(--borde); }
+
+/* ---------- Mr. Ámbito: lanzador y panel flotantes (abajo a la derecha) ---------- */
+.st-key-mr_ambito { position:fixed; right:24px; bottom:24px; z-index:999980; width:auto !important;
+  display:flex; flex-direction:column; align-items:flex-end; gap:10px; pointer-events:none; }
+.st-key-mr_ambito > div, .st-key-mr_ambito [data-testid="stElementContainer"] { width:auto !important; }
+.st-key-mr_ambito .stButton, .st-key-mr_panel { pointer-events:auto; }
+.st-key-mr_lanzador button { height:44px; padding:0 20px 0 50px !important; border-radius:999px !important;
+  background:var(--sup) !important; color:var(--titulo) !important; border:1px solid var(--borde-f) !important;
+  box-shadow:var(--sombra-alta); font-family:var(--sans); letter-spacing:.01em; position:relative; transition:all var(--t); }
+.st-key-mr_lanzador button::before { content:"á"; position:absolute; left:6px; top:5px; width:32px; height:32px;
+  border-radius:50%; background:var(--az); color:#fff; font:600 19px/31px var(--serif); text-align:center; }
+.st-key-mr_lanzador button:hover { border-color:var(--az) !important; transform:translateY(-1px);
+  box-shadow:0 10px 28px rgba(0,136,205,.22); }
+.st-key-mr_panel { width:384px !important; max-width:calc(100vw - 48px); background:var(--sup); border:1px solid var(--borde);
+  border-radius:var(--r-grande); box-shadow:var(--sombra-alta); padding:14px 14px 12px; gap:10px !important;
+  animation:mr-entra .15s ease-out; }
+@keyframes mr-entra { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.st-key-mr_panel [data-testid="stElementContainer"], .st-key-mr_panel > div { width:100% !important; }
+.amb-mr-cab { display:flex; align-items:center; gap:10px; }
+.amb-mr-cab b { display:block; font:600 1.12rem/1.2 var(--serif); color:var(--titulo); }
+.amb-mr-cab small { display:block; font-size:.78rem; color:var(--tenue); }
+.amb-mr-mono { flex:none; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px;
+  border-radius:50%; background:var(--az); color:#fff; font:600 20px/1 var(--serif); }
+.st-key-mr_cerrar button { min-height:32px; height:32px; padding:0 !important; border:none !important;
+  background:transparent !important; color:var(--tenue) !important; box-shadow:none !important; }
+.st-key-mr_cerrar button:hover { color:var(--az) !important; background:var(--sup2) !important; }
+.st-key-mr_mensajes { max-height:min(440px, calc(100vh - 330px)); overflow-y:auto; overscroll-behavior:contain;
+  scroll-behavior:smooth; padding:10px 6px 4px 2px; border-top:1px solid var(--borde); flex-direction:column-reverse; }
+.amb-mr-msj { font-size:.92rem; line-height:1.45; padding:9px 12px; border-radius:var(--r); max-width:88%; margin:0 0 8px;
+  color:var(--tx); word-wrap:break-word; }
+.amb-mr-el { background:var(--sup2); border:1px solid var(--borde); border-top-left-radius:4px; }
+.amb-mr-yo { background:var(--az); color:#fff; margin-left:auto; border-top-right-radius:4px; }
+.amb-mr-hecho { margin-top:6px; padding-top:6px; border-top:1px solid var(--borde); font-size:.8rem; font-weight:700;
+  color:var(--az); }
+html[data-modo="dark"] .amb-mr-hecho { color:var(--celeste-claro); }
+.st-key-mr_chips { gap:6px !important; }
+.st-key-mr_chips button, .st-key-mr_deshacer_btn button { width:100%; justify-content:flex-start; min-height:34px;
+  padding:4px 12px !important; border-radius:999px !important; background:var(--hielo-suave) !important;
+  border:1px solid var(--borde) !important; color:var(--titulo) !important; font-size:.86rem; text-align:left; }
+.st-key-mr_chips button:hover, .st-key-mr_deshacer_btn button:hover { border-color:var(--az) !important; }
+.st-key-mr_chips button p, .st-key-mr_deshacer_btn button p { font-weight:700; font-size:.86rem; }
+.st-key-mr_panel [data-testid="stForm"] { padding:0; border:none; background:transparent; }
+/* encabezado y caja de texto siempre en una fila (Streamlit apila las columnas en pantallas angostas) */
+.st-key-mr_panel [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:8px !important; }
+.st-key-mr_panel [data-testid="stColumn"] { min-width:0 !important; width:auto !important; flex:1 1 auto !important; }
+.st-key-mr_panel [data-testid="stColumn"]:last-child { flex:0 0 44px !important; }
+.st-key-mr_chips button > div, .st-key-mr_deshacer_btn button > div { justify-content:flex-start; text-align:left; }
+.st-key-mr_panel [data-testid="stFormSubmitButton"] button { min-height:40px; padding:0 !important; }
+.st-key-mr_panel [data-testid="stSpinner"] { font-size:.85rem; color:var(--tenue); }
+/* Planilla y Contenidos estiran su cuadro al alto de la herramienta: el contenedor lo acompaña, así el margen de
+   abajo (84px) queda libre y Mr. Ámbito nunca tapa las últimas filas ni los controles */
+[data-testid="stElementContainer"]:has(> iframe[data-testid="stIFrame"]) { height:auto !important; }
+/* aviso sutil en la vista a la que llevó Mr. Ámbito */
+.amb-mr-aviso { display:flex; align-items:center; gap:10px; margin:0 auto 14px; max-width:880px; padding:8px 14px;
+  border:1px solid var(--borde); border-left:3px solid var(--az); border-radius:var(--r-chico); background:var(--hielo-suave);
+  color:var(--tx); font-size:.9rem; animation:mr-entra .15s ease-out; }
+.amb-mr-aviso .amb-mr-mono { width:24px; height:24px; font-size:15px; }
+@media (max-width:1400px) { .st-key-mr_ambito { right:18px; bottom:18px; } .st-key-mr_panel { width:360px !important; } }
 
 /* ---------- notebook (1366 × 768) ---------- */
 @media (max-width:1400px) {
