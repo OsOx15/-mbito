@@ -129,6 +129,15 @@ async def cerrar_sesion(request):
 RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js")
 
 
+# Fondo de página (claro u oscuro según el tema guardado) antes de que llegue el CSS de la app: sin pantallazo blanco
+FONDO_INICIAL = (b"<script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'"
+                 b"?'dark':'light'}catch(e){}</script><style>html,body{background:#F5F8FB}"
+                 b"html[data-modo=dark],html[data-modo=dark] body,html[data-modo=dark] .stApp,"
+                 b"html[data-modo=dark] [data-testid=stAppViewContainer],html[data-modo=dark] [data-testid=stHeader],"
+                 b"html[data-modo=dark] [data-testid=stMain],html[data-modo=dark] [data-testid=stBottomBlockContainer]"
+                 b"{background-color:#070C22!important;color-scheme:dark}</style>")
+
+
 class PortadaAmbito:
     """En el HTML inicial de la app: lang="es" (Chrome no ofrece traducir) y la pantalla de carga de
     Ámbito pegada a <body>, visible desde el primer instante hasta que Streamlit termina de armar la app."""
@@ -161,6 +170,7 @@ class PortadaAmbito:
             if b"text/html" in tipo and not codificada and b"<body" in cuerpo:
                 cuerpo = re.sub(rb"<html(?![^>]*\blang=)", b'<html lang="es"', cuerpo, count=1)
                 cuerpo = re.sub(rb'(<html[^>]*\blang=)"[^"]*"', rb'\1"es"', cuerpo, count=1)
+                cuerpo = re.sub(rb"(<head[^>]*>)", lambda m: m.group(1) + FONDO_INICIAL, cuerpo, count=1)
                 cuerpo = re.sub(rb"(<body[^>]*>)", lambda m: m.group(1) + self.portada, cuerpo, count=1)
                 encabezados = [(k, v) for k, v in encabezados if k != b"content-length"]
                 encabezados.append((b"content-length", str(len(cuerpo)).encode()))

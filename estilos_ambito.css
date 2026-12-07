@@ -242,8 +242,17 @@ html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
 /* ---------- imágenes de las diapositivas (Comercial) ---------- */
 [data-testid="stImage"] img { border-radius:var(--r-chico); box-shadow:var(--sombra); border:1px solid var(--borde); }
 
+/* ---------- Tooltips legibles (claro y oscuro) ---------- */
+[data-testid="stTooltipContent"], [data-testid="stTooltipContent"] *, [data-baseweb="tooltip"],
+[data-baseweb="tooltip"] > div, [data-baseweb="popover"]:has([data-testid="stTooltipContent"]) > div {
+  background:#0B1224 !important; background-color:#0B1224 !important; color:#F8FAFC !important; -webkit-text-fill-color:#F8FAFC;
+  font:600 12.5px Lato,'Segoe UI',system-ui,sans-serif !important; }
+[data-testid="stTooltipContent"], [data-baseweb="tooltip"] > div, [data-baseweb="popover"]:has([data-testid="stTooltipContent"]) > div {
+  border:1px solid rgba(127,205,229,.25) !important; border-radius:8px !important; box-shadow:0 6px 20px rgba(0,0,0,.28) !important; }
+[data-testid="stTooltipContent"] * { border:none !important; box-shadow:none !important; }
+
 /* ---------- Mr. Ámbito: copiloto flotante (abajo a la derecha) ---------- */
-.st-key-mr_ambito { position:fixed; right:24px; bottom:20px; z-index:9999; width:auto !important; max-width:calc(100vw - 48px);
+.st-key-mr_ambito { position:fixed; right:24px; bottom:20px; z-index:10000; width:auto !important; max-width:calc(100vw - 48px);
   display:flex; flex-direction:column; align-items:flex-end; gap:12px; pointer-events:none; }
 .st-key-mr_ambito > div, .st-key-mr_ambito [data-testid="stElementContainer"] { width:auto !important; }
 .st-key-mr_ambito .stButton, .st-key-mr_panel { pointer-events:auto; }

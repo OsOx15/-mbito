@@ -8,7 +8,7 @@ Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la
   (con «Deshacer» para volver atrás el último cambio).
 - navegar_y_preparar: cambia de pestaña, prellena lo que se puede y dice qué archivo falta subir.
 
-Motor: Gemini Flash (GEMINI_API_KEY, gemini-flash-latest) con respuesta JSON estructurada. Todo lo pesado
+Motor: Gemini Flash Lite con respaldo en Flash (GEMINI_API_KEY, gemini-flash-lite-latest / gemini-flash-latest) con respuesta JSON estructurada. Todo lo pesado
 (requests, el generador, la composición de diapositivas) se carga recién cuando alguien le escribe, así el
 arranque de servidor.py y /health no cambian.
 """
@@ -19,13 +19,15 @@ import hashlib
 import html
 import json
 import re
+import sys
 import time
+import traceback
 import uuid
 
 import streamlit as st
 
-# Flash primero; si su cuota diaria se agotó (la gratuita es de 20 pedidos por modelo), Flash Lite tiene la suya
-MODELOS = ("gemini-flash-latest", "gemini-flash-lite-latest")
+# Flash Lite primero (responde en ~1 s); Flash queda de respaldo si el primero falla o agotó su cuota
+MODELOS = ("gemini-flash-lite-latest", "gemini-flash-latest")
 PESTANAS = {"guionado": "Analista online", "contenidos": "Contenidos", "planilla": "Planilla",
             "comercial": "Comercial (Propuestas)"}
 # estética pedida → clave interna de comercial/diapositivas.py
@@ -124,7 +126,14 @@ ESTA PLATAFORMA (cuatro pestañas)
 - contenidos = "Contenidos": "General redes (piloto)" (placas, carruseles, historias, portadas de reel) y
   "Jueves de CEOs" (carrusel, portada, placa con cita, historia, portada de YouTube). Foto y textos se cargan
   adentro de la herramienta.
-- planilla = "Planilla": la pauta compartida del mes (en curso, listas, publicadas). "+ Pieza nueva" para cargar.
+- planilla = "Planilla": la pauta compartida del mes. "+ Pieza nueva" para cargar. Tiene tres vistas: Producción
+  (las piezas activas agrupadas por etapa: Por empezar, En edición y En revisión; arriba se filtra por responsable
+  y formato; cada fila tiene responsable, estado, fecha y un panel de detalle con fechas de material, entrega y
+  publicación, link de entrega y nota), Calendario (salidas y entregas por día) y ✓ Listos (Aprobado: se carga la
+  fecha de salida en «Sale», el link de entrega con «+ Link» y se publica con «✓ Publicar»; en «⋯» están Frenar
+  pieza y Devolver a edición. Publicado: se archiva con el botón «Archivar»; «⋯» solo tiene Reabrir. Frenado: se escribe el motivo del freno
+  y se reactiva o archiva). Archivo guarda lo publicado o descartado. Las vistas viejas En curso, Por estado y Por
+  persona ya no existen.
 - comercial = "Comercial (Propuestas)": del brief a una presentación 16:9 con las cinco estéticas, editable y
   descargable en .pptx y .pdf.
 
@@ -228,45 +237,87 @@ _SIN_PENSAR: dict[str, bool] = {}  # modelo → acepta thinkingLevel "minimal" (
 _SIN_CUOTA: dict[str, float] = {}  # modelo → cuándo agotó su cuota diaria (se saltea 15 minutos)
 
 
-def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
-    """Gemini Flash con respuesta JSON y razonamiento mínimo (responde en uno o dos segundos).
-    En un chat no se hace esperar: un solo reintento corto si está saturado."""
+def _clave() -> str:
+    """La clave de Gemini: variable de entorno (GEMINI_API_KEY o GOOGLE_API_KEY) o, si no, st.secrets."""
     import os
 
-    import momentos_entrevista as me
+    valor = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+    if not valor.strip():
+        try:  # st.secrets explota si no hay secrets.toml
+            valor = str(st.secrets.get("GEMINI_API_KEY", "") or "")
+        except Exception:
+            valor = ""
+    return valor.strip().strip('"').strip("'").strip()
 
-    clave = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
+
+def _fallo(modelo: str, detalle: str) -> None:
+    print(f"Mr. Ámbito: falló {modelo}: {detalle}", file=sys.stderr, flush=True)
+
+
+def _mensaje_api(r) -> str:
+    try:
+        return str(r.json().get("error", {}).get("message") or r.text)
+    except Exception:
+        return r.text or ""
+
+
+def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
+    """Gemini con respuesta JSON y razonamiento mínimo (responde en uno o dos segundos).
+    En un chat no se hace esperar: un reintento corto por modelo y, si falla, se pasa al siguiente."""
+    import momentos_entrevista as me
+    import requests
+
+    clave = _clave()
     if not clave:
         raise RuntimeError("Falta configurar GEMINI_API_KEY")
     sesion = _conexion()
     config = {"responseMimeType": "application/json", "responseSchema": me._esquema_gemini(esquema),
               "maxOutputTokens": 8192}
     disponibles = [m for m in MODELOS if time.time() - _SIN_CUOTA.get(m, 0) > 900] or list(MODELOS)
+    respuesta, fallos = None, []
     for modelo in disponibles:
-        for intento in range(3):
+        reintentos = 0
+        while True:
             cuerpo = {"systemInstruction": {"parts": [{"text": sistema}]},
                       "contents": [{"role": "user", "parts": [{"text": contenido}]}],
                       "generationConfig": dict(config, **({"thinkingConfig": {"thinkingLevel": "minimal"}}
                                                           if _SIN_PENSAR.get(modelo, True) else {}))}
             try:
                 r = sesion.post(me.GEMINI_URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave},
-                                timeout=60)
+                                timeout=(5, 20))
             except Exception as e:
-                raise RuntimeError(f"No se pudo conectar con Gemini ({e.__class__.__name__})") from e
-            if r.status_code == 400 and _SIN_PENSAR.get(modelo, True):  # el modelo no acepta "minimal": sin config
+                _fallo(modelo, e.__class__.__name__)
+                if reintentos < 1:
+                    reintentos += 1
+                    time.sleep(0.3)
+                    continue
+                fallos.append(f"{modelo}: " + ("timeout" if isinstance(e, requests.exceptions.Timeout)
+                                                else e.__class__.__name__))
+                break
+            if r.status_code == 200:
+                respuesta = r
+                break
+            if r.status_code == 400 and _SIN_PENSAR.get(modelo, True):  # no acepta "minimal": se repite sin esa config
                 _SIN_PENSAR[modelo] = False
                 continue
+            _fallo(modelo, f"HTTP {r.status_code}: {_mensaje_api(r)[:160]}")
             cuota = r.status_code == 429 and "quota" in r.text.lower()
-            if r.status_code not in (429, 500, 502, 503, 504) or cuota or intento == 2:
-                break
-            time.sleep(1.5)
-        if not (cuota or r.status_code == 404):  # cuota del día agotada o modelo no habilitado: se prueba el otro
+            if cuota or r.status_code == 404:  # cuota del día agotada o modelo no disponible: se saltea 15 minutos
+                _SIN_CUOTA[modelo] = time.time()
+            elif r.status_code in (429, 500, 502, 503, 504) and reintentos < 1:
+                reintentos += 1
+                time.sleep(0.8)
+                continue
+            fallos.append(f"{modelo}: HTTP {r.status_code}")
             break
-        _SIN_CUOTA[modelo] = time.time()
-        print(f"Mr. Ámbito: {modelo} sin cuota o no disponible ({r.status_code}), pruebo el siguiente", flush=True)
-    if r.status_code != 200:
-        raise RuntimeError(f"Gemini devolvió un error ({r.status_code}): {r.text[:200]}")
-    datos = r.json()
+        if respuesta is not None:
+            break
+    if respuesta is None:
+        detalle = "; ".join(fallos)
+        error = RuntimeError("No se pudo conectar con Gemini \u00b7 " + detalle)
+        error.detalle = detalle
+        raise error
+    datos = respuesta.json()
     candidato = (datos.get("candidates") or [{}])[0]
     texto = "".join(p.get("text", "") for p in candidato.get("content", {}).get("parts", []) if not p.get("thought"))
     uso = datos.get("usageMetadata", {})
@@ -277,7 +328,7 @@ def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
 
 def _preguntar(pedido: str, pagina: str, extra: dict) -> dict:
     historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Mr. Ámbito'}: {m['texto']}"
-                         for m in st.session_state.mr_chat[-9:-1])  # los últimos 4 turnos
+                         for m in st.session_state.mr_chat[-7:-1])  # los últimos 3 turnos
     contenido = (f"CONTEXTO DE LA APP\n{_contexto(pagina, extra)}\n\n"
                  + (f"CONVERSACIÓN PREVIA\n{historia}\n\n" if historia else "")
                  + f"PEDIDO\n{pedido}")
@@ -289,12 +340,21 @@ def _explicar(error: Exception) -> str:
     if "gemini_api_key" in t:
         return "Falta configurar la clave de Gemini en el servidor, así que todavía no puedo responder."
     if "quota" in t or "cuota" in t:
-        return "Se agotó por ahora la cuota gratuita de Gemini. Probá de nuevo en un rato."
-    if "429" in t or "503" in t or "límite" in t or "mucho uso" in t:
-        return "Gemini está con mucha demanda en este momento. Probá de nuevo en un minuto."
-    if "conectar" in t or "timeout" in t:
-        return "No pude conectarme con el servicio. Revisá la conexión y probá de nuevo."
-    return "Algo falló de mi lado. Probá de nuevo con otras palabras."
+        mensaje = "Se agotó por ahora la cuota gratuita de Gemini. Probá de nuevo en un rato."
+    elif "403" in t:
+        mensaje = "Gemini rechazó la clave (403). Revisá GEMINI_API_KEY en la configuración de Render."
+    elif "429" in t or "503" in t or "límite" in t or "mucho uso" in t:
+        mensaje = "Gemini está con mucha demanda en este momento. Probá de nuevo en un minuto."
+    elif "timeout" in t:
+        mensaje = "Gemini tardó más de 20 segundos en responder. Probá de nuevo en un momento."
+    elif "404" in t:
+        mensaje = "El modelo de Gemini no está disponible (404). Hay que actualizar el nombre del modelo."
+    elif "conectar" in t:
+        mensaje = "No pude conectarme con el servicio. Revisá la conexión y probá de nuevo."
+    else:
+        mensaje = "Algo falló de mi lado. Probá de nuevo con otras palabras."
+    resumen = (getattr(error, "detalle", "") or error.__class__.__name__)[:140]
+    return f"{mensaje}{chr(10) * 2}_Detalle técnico: {resumen}_"
 
 
 # ---------------------------------------------------------------- acciones
@@ -430,6 +490,7 @@ def _navegar(a: dict, aviso: list, extra: dict) -> str:
 def _burbuja(m: dict) -> str:
     texto = html.escape(m["texto"]).replace("\n", "<br>")
     texto = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", texto)
+    texto = re.sub(r"(?m)^_(.+)_$", r"<i>\1</i>", texto)
     if m["rol"] == "user":
         return f'<div class="amb-mr-fila amb-mr-fila-yo"><div class="amb-mr-msj amb-mr-yo">{texto}</div></div>'
     hecho = f'<div class="amb-mr-hecho">✓ {html.escape(m["hecho"])}</div>' if m.get("hecho") else ""
@@ -481,6 +542,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
                 hecho = _navegar(a, aviso, extra)
     except Exception as error:  # el detalle técnico va al registro, no al chat
         print(f"Mr. Ámbito: {type(error).__name__}: {error}", flush=True)
+        print(traceback.format_exc(), file=sys.stderr, flush=True)
         mensaje = str(error) if error.__class__.__name__ == "ErrorGenerador" else _explicar(error)
         s.mr_chat.append({"rol": "assistant", "texto": mensaje})
         return
@@ -534,7 +596,6 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
                     with estado.container():
                         _procesar(pedido, pagina, contexto_app, paginas, deshacer_directo=deshacer)
                     st.rerun(scope="fragment")
-        if st.button("Mr. Ámbito", key="mr_lanzador", help="Cerrar el asistente" if s.mr_abierto else
-                     "Abrir el asistente de la redacción"):
-            s.mr_abierto = not s.mr_abierto
+        if not s.mr_abierto and st.button("Mr. Ámbito", key="mr_lanzador"):
+            s.mr_abierto = True
             st.rerun(scope="fragment")
