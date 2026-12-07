@@ -249,9 +249,9 @@ def cargar(base: Path) -> None:
     s.base = base
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@st.cache_data(ttl=45, show_spinner=False)
 def reglas_actuales() -> str:
-    """El manual (Neon): 30 s en memoria para que el panel no espere a la base en cada vuelta."""
+    """El manual (Neon): 45 s en memoria para que el panel no espere a la base en cada vuelta."""
     return me.leer_reglas()
 
 

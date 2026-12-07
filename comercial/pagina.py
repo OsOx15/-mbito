@@ -92,13 +92,14 @@ def _quitar_imagen(d: dict) -> None:
 def _formulario() -> None:
     with st.container(border=True):
         st.markdown('<div class="amb-paso">Nueva propuesta</div>', unsafe_allow_html=True)
-        c1, c2 = st.columns([1.1, 1])
-        with c1:
-            st.selectbox("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica")
-        with c2:
-            st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Mr. Ámbito también la puede elegir
-            st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
-                     help="El modelo decide cuántas diapositivas hacen falta; esto marca cuánto detalle va en cada una.")
+        if st.session_state.get("pp_estetica") not in ESTETICAS:  # Mr. Ámbito la puede prellenar
+            st.session_state["pp_estetica"] = "comercial"
+        with st.container(key="pp_esteticas"):
+            st.radio("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica",
+                     horizontal=True)
+        st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Mr. Ámbito también la puede elegir
+        st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
+                 help="El modelo decide cuántas diapositivas hacen falta; esto marca cuánto detalle va en cada una.")
         st.text_area("Brief o texto de la propuesta", key="pp_brief", height=180,
                      placeholder="Cliente, objetivo, qué se propone, cifras, plazos, inversión, contacto…")
         c3, c4 = st.columns(2)

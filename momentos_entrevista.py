@@ -23,8 +23,10 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 import unicodedata
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -151,6 +153,7 @@ CREATE TABLE IF NOT EXISTS reglas_editoriales (
     origen    TEXT NOT NULL DEFAULT '',
     creado    TIMESTAMPTZ NOT NULL DEFAULT now()
 )"""
+_TTL_REGLAS = 45  # segundos
 _cache_reglas: dict = {"texto": None, "hasta": 0.0}
 _tabla_lista = False
 
@@ -159,13 +162,93 @@ def usa_base_de_datos() -> bool:
     return bool(os.getenv("DATABASE_URL", "").strip())
 
 
-def _conectar():
-    import psycopg2  # solo hace falta si hay base de datos
-
+def _url_base() -> str:
     url = os.environ["DATABASE_URL"].strip()
     if url.startswith("postgres://"):  # algunos proveedores usan el prefijo viejo
         url = "postgresql://" + url[len("postgres://"):]
-    return psycopg2.connect(url, connect_timeout=5)  # si Neon está despertando, no frena más de 5 s
+    return url
+
+
+def _conectar():
+    """Conexión suelta (compatibilidad). Para uso normal: conexion() / con_reintento()."""
+    import psycopg2  # solo hace falta si hay base de datos
+
+    return psycopg2.connect(_url_base(), connect_timeout=5)  # si Neon está despertando, no frena más de 5 s
+
+
+_pool = None
+_candado_pool = threading.Lock()
+_ultimo_uso: dict[int, float] = {}  # id(conexión) -> instante en que volvió al pool
+_OCIOSA_S = 20.0  # una conexión que descansó más que esto se prueba antes de usarla
+
+
+def _obtener_pool():
+    global _pool
+    with _candado_pool:
+        if _pool is None:
+            from psycopg2.pool import ThreadedConnectionPool  # import perezoso
+
+            _pool = ThreadedConnectionPool(1, 5, _url_base(), connect_timeout=5, keepalives=1,
+                                           keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+        return _pool
+
+
+def _tomar(pool):
+    """Una conexión viva del pool: descarta las cerradas y prueba (SELECT 1) las que estuvieron ociosas."""
+    for _ in range(6):
+        con = pool.getconn()
+        viva = not con.closed
+        if viva and time.monotonic() - _ultimo_uso.get(id(con), time.monotonic()) > _OCIOSA_S:
+            try:
+                with con.cursor() as cur:
+                    cur.execute("SELECT 1")
+                con.rollback()
+            except Exception:
+                viva = False
+        if viva:
+            return con
+        _ultimo_uso.pop(id(con), None)
+        pool.putconn(con, close=True)
+    return pool.getconn()
+
+
+@contextmanager
+def conexion():
+    """Conexión del pool para una transacción: commit al salir bien, rollback si falla; la conexión vuelve
+    al pool (o se descarta si se cortó). Para reintentar una vez si Neon cortó la conexión: con_reintento()."""
+    import psycopg2
+
+    pool = _obtener_pool()
+    con = _tomar(pool)
+    muerta = False
+    try:
+        with con:  # commit / rollback
+            yield con
+    except (psycopg2.OperationalError, psycopg2.InterfaceError):
+        muerta = True
+        raise
+    finally:
+        muerta = muerta or bool(con.closed)
+        if muerta:
+            _ultimo_uso.pop(id(con), None)
+        else:
+            _ultimo_uso[id(con)] = time.monotonic()
+        try:
+            pool.putconn(con, close=muerta)
+        except Exception:
+            pass
+
+
+def con_reintento(trabajo):
+    """Corre trabajo(con) en una transacción; si la conexión estaba muerta (Neon suspendido), reintenta UNA vez."""
+    import psycopg2
+
+    try:
+        with conexion() as con:
+            return trabajo(con)
+    except (psycopg2.OperationalError, psycopg2.InterfaceError):
+        with conexion() as con:
+            return trabajo(con)
 
 
 def _preparar_tabla(cur) -> None:
@@ -193,15 +276,18 @@ def leer_reglas() -> str:
     if _cache_reglas["texto"] is not None and ahora < _cache_reglas["hasta"]:
         return _cache_reglas["texto"]
     try:
-        with _conectar() as con, con.cursor() as cur:
-            _preparar_tabla(cur)
-            cur.execute("SELECT contenido FROM reglas_editoriales ORDER BY id DESC LIMIT 1")
-            fila = cur.fetchone()
+        def _leer(con):
+            with con.cursor() as cur:
+                _preparar_tabla(cur)
+                cur.execute("SELECT contenido FROM reglas_editoriales ORDER BY id DESC LIMIT 1")
+                return cur.fetchone()
+
+        fila = con_reintento(_leer)
         texto = fila[0] if fila else _leer_archivo()
     except Exception as error:  # sin conexión: no se frena el análisis
         print(f"Aviso: no pude leer las reglas de la base de datos ({error}); uso reglas_editoriales.md")
         return _leer_archivo()
-    _cache_reglas.update(texto=texto, hasta=ahora + 30)
+    _cache_reglas.update(texto=texto, hasta=ahora + _TTL_REGLAS)
     return texto
 
 
@@ -214,10 +300,13 @@ def guardar_reglas(texto: str, origen: str = "chat") -> str:
     """
     texto = texto.strip() + "\n"
     if usa_base_de_datos():
-        with _conectar() as con, con.cursor() as cur:
-            _preparar_tabla(cur)
-            cur.execute("INSERT INTO reglas_editoriales (contenido, origen) VALUES (%s, %s)", (texto, origen))
-        _cache_reglas.update(texto=texto, hasta=time.monotonic() + 30)
+        def _escribir(con):
+            with con.cursor() as cur:
+                _preparar_tabla(cur)
+                cur.execute("INSERT INTO reglas_editoriales (contenido, origen) VALUES (%s, %s)", (texto, origen))
+
+        con_reintento(_escribir)
+        _cache_reglas.update(texto=None, hasta=0.0)  # se relee en la próxima lectura
         return "la base de datos"
     if REGLAS.exists():
         carpeta = SALIDAS / "reglas_anteriores"
