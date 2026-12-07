@@ -18,15 +18,17 @@ Se arranca con:  streamlit run servidor.py --server.port $PORT --server.address 
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
+import mimetypes
 import re
 from pathlib import Path
 
 import streamlit as st
 from starlette.middleware import Middleware
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 CARPETA = Path(__file__).resolve().parent
@@ -124,6 +126,71 @@ async def cerrar_sesion(request):
     return r
 
 
+# ---------------------------------------------------------------- herramientas embebidas (iframe) y sus assets
+
+HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "planilla.html": "planilla"}
+_html_armado: dict[str, tuple[float, bytes, str]] = {}  # nombre -> (versión, cuerpo, etag)
+
+
+def _sesion_valida(request) -> bool:
+    import sesion
+
+    return sesion.valida(request.cookies.get(sesion.COOKIE))
+
+
+def _armar_herramienta(nombre: str):
+    """(cuerpo, etag) de una herramienta de contenidos; se rearma solo si cambió algún archivo."""
+    from contenidos import pagina
+
+    version = pagina.version_herramienta(nombre)
+    guardado = _html_armado.get(nombre)
+    if guardado and guardado[0] == version:
+        return guardado[1], guardado[2]
+    cuerpo = pagina.html_herramienta(nombre).encode("utf-8")
+    etag = '"' + hashlib.sha256(cuerpo).hexdigest()[:20] + '"'
+    _html_armado[nombre] = (version, cuerpo, etag)
+    return cuerpo, etag
+
+
+def _armar_planilla() -> bytes:
+    from planilla import pagina
+
+    return pagina.html_planilla(pagina.config_nube()).encode("utf-8")  # lleva la clave: nunca se guarda en caché
+
+
+async def herramienta(request):
+    nombre = request.path_params["nombre"]
+    if nombre not in HERRAMIENTAS_HTML:
+        return PlainTextResponse("no encontrado", status_code=404)
+    if not _sesion_valida(request):
+        return PlainTextResponse("Sesión vencida: recargá la página", status_code=401,
+                                 headers={"Cache-Control": "no-store"})
+    tipo = "text/html; charset=utf-8"
+    if nombre == "planilla.html":
+        cuerpo = await run_in_threadpool(_armar_planilla)
+        return Response(cuerpo, media_type=tipo, headers={"Cache-Control": "no-store"})
+    cuerpo, etag = await run_in_threadpool(_armar_herramienta, nombre)
+    cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if etag in [e.strip() for e in request.headers.get("if-none-match", "").split(",")]:
+        return Response(status_code=304, headers=cabeceras)
+    return Response(cuerpo, media_type=tipo, headers=cabeceras)
+
+
+async def asset(request):
+    from contenidos.pagina import CARPETAS_ASSETS
+
+    carpeta = CARPETAS_ASSETS.get(request.path_params["tipo"])
+    nombre = request.path_params["nombre"]
+    if carpeta is None or not _sesion_valida(request):
+        return PlainTextResponse("no encontrado", status_code=404)
+    ruta = (carpeta / nombre).resolve()
+    if ruta.parent != carpeta.resolve() or not ruta.is_file():  # sin subcarpetas ni ..
+        return PlainTextResponse("no encontrado", status_code=404)
+    tipos = {".ttf": "font/ttf", ".woff2": "font/woff2", ".otf": "font/otf"}
+    tipo = tipos.get(ruta.suffix.lower()) or mimetypes.guess_type(ruta.name)[0] or "application/octet-stream"
+    return FileResponse(ruta, media_type=tipo, headers={"Cache-Control": "public, max-age=604800, immutable"})
+
+
 # ---------------------------------------------------------------- HTML inicial con la pantalla de Ámbito
 
 RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js")
@@ -205,6 +272,8 @@ app = st.App(
     routes=[
         Route("/health", health, methods=["GET", "HEAD"]),
         Route("/sw.js", service_worker, methods=["GET"]),
+        Route("/ambito/h/{nombre}", herramienta, methods=["GET"]),
+        Route("/ambito/a/{tipo}/{nombre}", asset, methods=["GET"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),

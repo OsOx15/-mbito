@@ -9,10 +9,9 @@ no gastan API ni procesan imágenes en el servidor.
 """
 from __future__ import annotations
 
-import base64
-import mimetypes
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -25,9 +24,7 @@ HERRAMIENTAS = {"General redes (piloto)": "redes.html", "Jueves de CEOs": "jueve
 ALTO = 940
 
 
-def _data_uri(ruta: Path) -> str:
-    tipo = mimetypes.guess_type(ruta.name)[0] or ("font/ttf" if ruta.suffix == ".ttf" else "application/octet-stream")
-    return f"data:{tipo};base64,{base64.b64encode(ruta.read_bytes()).decode()}"
+CARPETAS_ASSETS = {"F": ASSETS / "fuentes", "G": ASSETS / "graficos"}  # también las sirve servidor.py (/ambito/a/F|G/...)
 
 
 TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
@@ -51,15 +48,27 @@ DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=
               "P.addEventListener('resize',alto);P.document.addEventListener('scroll',seguir,true)})()</script>")
 
 
-@st.cache_resource(show_spinner=False)
-def _html(nombre: str, version: float) -> str:  # version = fecha del archivo: si cambia, se relee
-    """Lee la herramienta y mete adentro las fuentes ({{F:...}}) y los gráficos ({{G:...}})."""
+def version_herramienta(nombre: str) -> float:
+    """Fecha más nueva entre la herramienta, su estilo y los assets: sirve de clave de caché."""
+    archivos = [WEB / nombre, WEB / "estilo_app.css"]
+    for carpeta in CARPETAS_ASSETS.values():
+        archivos += [a for a in carpeta.iterdir() if a.is_file()]
+    return max(a.stat().st_mtime for a in archivos)
+
+
+def html_herramienta(nombre: str) -> str:
+    """Arma la herramienta lista para servirse (sin Streamlit): las fuentes ({{F:...}}) y los gráficos
+    ({{G:...}}) quedan como URLs /ambito/a/... que el navegador guarda en caché, en vez de base64."""
     texto = (WEB / nombre).read_text(encoding="utf-8")
     estilo = (WEB / "estilo_app.css").read_text(encoding="utf-8")
     texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
     texto = texto.replace("</body>", f"{DESPLIEGUE}</body>", 1)
-    carpetas = {"F": ASSETS / "fuentes", "G": ASSETS / "graficos"}
-    return re.sub(r"\{\{([FG]):([^}]+)\}\}", lambda m: _data_uri(carpetas[m.group(1)] / m.group(2)), texto)
+
+    def url(m):
+        ruta = CARPETAS_ASSETS[m.group(1)] / m.group(2)
+        return f"/ambito/a/{m.group(1)}/{quote(m.group(2))}?v={int(ruta.stat().st_mtime)}"
+
+    return re.sub(r"\{\{([FG]):([^}]+)\}\}", url, texto)
 
 
 def mostrar() -> None:
@@ -71,4 +80,4 @@ def mostrar() -> None:
     archivo = HERRAMIENTAS[eleccion]
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
     with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta (ver estilos_ambito.css)
-        components.html(_html(archivo, version), height=ALTO, scrolling=False)
+        components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=False)

@@ -27,20 +27,24 @@ ALTO = ("<script>(function(){var f=window.frameElement;if(!f)return;"
         "new ResizeObserver(a).observe(document.body);addEventListener('load',a);a()})()</script>")
 
 
-@st.cache_resource(show_spinner=False)
-def _html(version: float) -> str:  # version = fecha de los archivos: si cambian, se relee
+def config_nube() -> str:
+    """La clave para guardar en la base va solo en lo que sirve /ambito/h/planilla.html (con sesión válida)."""
+    from planilla.datos import clave_planilla
+
+    return f"<script>window.AMB_NUBE={json.dumps({'clave': clave_planilla()})};</script>"
+
+
+def html_planilla(conf: str) -> str:
+    """La planilla lista para servirse (sin Streamlit): html + estilo + nube.js, con la config adentro."""
     texto = (WEB / "planilla.html").read_text(encoding="utf-8")
     estilo = (WEB / "estilo_planilla.css").read_text(encoding="utf-8")
     nube = (WEB / "nube.js").read_text(encoding="utf-8")
     texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
-    return texto.replace("</body>", f"{ALTO}<script>{nube}</script></body>", 1)
+    texto = texto.replace("</body>", f"{ALTO}<script>{nube}</script></body>", 1)
+    return texto.replace("<body>", f"<body>{conf}", 1)
 
 
 def mostrar() -> None:
-    from planilla.datos import clave_planilla
-
     version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
-    # la clave para guardar en la base va solo acá, que se muestra después de entrar con la contraseña
-    conf = f"<script>window.AMB_NUBE={json.dumps({'clave': clave_planilla()})};</script>"
     with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la planilla (ver estilos_ambito.css)
-        components.html(_html(version).replace("<body>", f"<body>{conf}", 1), height=900, scrolling=False)
+        components.iframe(f"/ambito/h/planilla.html?v={int(version)}", height=900, scrolling=False)

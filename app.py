@@ -682,6 +682,16 @@ def contexto_mr() -> dict:
 
 mr.aplicar_pendientes()  # antes de cualquier widget: lo que Mr. Ámbito dejó prellenado
 cabecera()
-actual.run()  # st.navigation: solo corre el código de la pestaña abierta
+try:
+    actual.run()  # st.navigation: solo corre el código de la pestaña abierta
+except Exception as error:  # ScriptControlException (rerun/stop) es BaseException: no pasa por acá
+    if type(error).__module__.startswith("streamlit.runtime.scriptrunner"):
+        raise
+    import sys
+    import traceback
+
+    print(traceback.format_exc(), file=sys.stderr, flush=True)
+    st.error("Esta sección tuvo un problema y no se pudo mostrar. Probá de nuevo o cambiá de pestaña; "
+             "el resto de la app sigue funcionando.")
 # al final, en su fragmento: no demora ni corre el contenido de la pestaña
 mr.panel(actual.url_path or "guionado", {p.url_path or "guionado": p for p in PAGINAS}, contexto_mr)

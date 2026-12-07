@@ -173,7 +173,7 @@ def _conectar():
     """Conexión suelta (compatibilidad). Para uso normal: conexion() / con_reintento()."""
     import psycopg2  # solo hace falta si hay base de datos
 
-    return psycopg2.connect(_url_base(), connect_timeout=5)  # si Neon está despertando, no frena más de 5 s
+    return psycopg2.connect(_url_base(), connect_timeout=8)  # si Neon está despertando, no frena más de 8 s
 
 
 _pool = None
@@ -188,7 +188,7 @@ def _obtener_pool():
         if _pool is None:
             from psycopg2.pool import ThreadedConnectionPool  # import perezoso
 
-            _pool = ThreadedConnectionPool(1, 5, _url_base(), connect_timeout=5, keepalives=1,
+            _pool = ThreadedConnectionPool(1, 5, _url_base(), connect_timeout=8, keepalives=1,
                                            keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
         return _pool
 
