@@ -36,3 +36,6 @@ resultados/
 !.streamlit/
 !.streamlit/config.toml
 planilla/datos_locales.json
+
+# Prompteador Claude Code (clave local)
+config.json
