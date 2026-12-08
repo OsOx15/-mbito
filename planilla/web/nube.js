@@ -5,24 +5,40 @@
   const C = window.AMB_NUBE, P = window.ambPlanilla;
   if (!C || !C.clave || !P) return;
   const { D, eds, KEY, render, team, msg } = P;
+  const vista = document.getElementById('view');
+  let sk = false;
+  try { sk = !localStorage.getItem(KEY); } catch (_) {}   // primera visita: no mostrar datos de ejemplo
+  const quitarSk = () => { if (vista) vista.classList.remove('sk'); };
+  if (sk && vista) { vista.classList.add('sk'); setTimeout(quitarSk, 6000); }
   const J = JSON.stringify, copia = o => JSON.parse(J(o));
   let ver = 0, base = null, pend = false, enviando = false, timer = null, listo = false;
 
   // aviso discreto: dónde quedan guardados los cambios
   const aviso = document.createElement('div');
   aviso.className = 'nube'; aviso.setAttribute('role', 'status');
+  const txt = document.createElement('span'); txt.id = 'nube-t';
+  const bot = document.createElement('button');
+  bot.className = 'nube-r'; bot.type = 'button'; bot.textContent = '↻';
+  bot.title = 'Actualizar ahora'; bot.setAttribute('aria-label', 'Actualizar la planilla ahora');
+  aviso.append(txt, bot);
   const ancla = document.getElementById('msg');
   if (ancla) ancla.parentNode.insertBefore(aviso, ancla); else document.body.appendChild(aviso);
-  const estado = (t, e) => { aviso.textContent = t; aviso.dataset.e = e || 'ok'; };
+  let ultimo = 0;
+  const hace = () => { const s = (Date.now() - ultimo) / 1000;
+    return s < 60 ? 'Actualizado recién' : 'Actualizado hace ' + Math.round(s / 60) + ' min'; };
+  // estado(texto, e): e 'ok' por defecto. En 'ok' marca la hora; si el texto viene vacío muestra hace().
+  const estado = (t, e) => { aviso.dataset.e = e || 'ok';
+    if ((e || 'ok') === 'ok') { ultimo = Date.now(); txt.textContent = t || hace(); } else txt.textContent = t; };
+  setInterval(() => { if (aviso.dataset.e === 'ok' && ultimo) txt.textContent = hace(); }, 20000);
   estado('Conectando con la planilla del equipo…', 'g');
 
   // el botón de datos de ejemplo borraría el trabajo de todos: con la planilla compartida no va
   const rs = document.getElementById('reset');
   if (rs && rs.parentElement) rs.parentElement.textContent = 'Los cambios se guardan para todo el equipo: cada persona ve lo mismo. Se actualiza sola cada pocos segundos.';
 
-  const api = (m, body) => fetch('/api/planilla', {
+  const api = (m, body, fresco) => fetch('/api/planilla', {
     method: m, cache: 'no-store',
-    headers: { 'X-Clave': C.clave, 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'X-Clave': C.clave, 'Content-Type': 'application/json' }, fresco ? { 'X-Fresco': '1' } : {}),
     body: body ? J(body) : undefined,
   });
   const actual = () => ({ D: copia(D), eds: copia(eds) });
@@ -87,25 +103,31 @@
     } finally { enviando = false; }
   }
 
-  async function traer() {
-    if (enviando || pend) return;
+  async function traer(manual) {
+    if (enviando || pend) { if (manual) msg('Se está guardando: esperá un segundo y reintentá.'); return; }
+    const t0 = Date.now();
+    if (manual) { bot.disabled = true; bot.classList.add('gira'); }
     try {
-      const r = await api('GET');
+      const r = await api('GET', null, manual);
       if (!r.ok) throw new Error(r.status);
       const d = await r.json();
       if (!listo && d.version === 0) {                    // primera vez: lo de este navegador arranca la planilla del equipo
-        listo = true; base = { D: [], eds: [] }; ver = 0; pend = true; return subir();
+        listo = true; quitarSk(); base = { D: [], eds: [] }; ver = 0; pend = true; return subir();
       }
-      listo = true;
+      listo = true; quitarSk();
       if (d.version !== ver) {
         if (escribiendo()) return;                        // se trae en la próxima vuelta
         ver = d.version; base = copia(d.datos); aplicar(d.datos);
       }
-      estado('Guardado para todo el equipo');
+      estado('');                                         // «Actualizado recién»
     } catch (_) {
+      quitarSk();
       estado('Sin conexión: los cambios quedan en este navegador. Se reintenta solo.', 'x');
+    } finally {
+      if (manual) setTimeout(() => { bot.classList.remove('gira'); bot.disabled = false; }, Math.max(0, 500 - (Date.now() - t0)));
     }
   }
+  bot.addEventListener('click', () => traer(true));
 
   // la planilla avisa cada cambio con save(): se guarda al toque (agrupando lo que pase en 0,7 s)
   window.ambNube = { cambio() { if (!listo) return; pend = true; estado('Guardando…', 'g'); clearTimeout(timer); timer = setTimeout(subir, 700); } };

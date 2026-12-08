@@ -277,3 +277,23 @@ textarea.ti{field-sizing:content;resize:none;overflow:hidden;white-space:pre-wra
 :root:root[data-modo=dark] .ghc.g2,:root:root[data-modo=dark] .pill.s2{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.40);border-left-color:#F59E0B;color:#FEF3C7}
 :root:root[data-modo=dark] .ghc.g2 .ghn{background:rgba(245,158,11,.25);color:#FDE68A}
 :root:root[data-modo=dark] .pill.s0,:root:root[data-modo=dark] .pill.s1,:root:root[data-modo=dark] .pill.s2{border-left-width:1px}
+
+/* esqueleto de la lista mientras llega lo del equipo (primera visita) */
+.vw.sk > * { visibility:hidden; }
+.vw.sk { position:relative; min-height:360px; }
+.vw.sk::before { content:''; position:absolute; inset:0; border-radius:12px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent) 0 0/200% 100% no-repeat,
+             repeating-linear-gradient(180deg,var(--sb) 0 46px,transparent 46px 62px);
+  animation:sk 1.4s linear infinite; }
+:root[data-modo=dark] .vw.sk::before {
+  background-image:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent),
+                   repeating-linear-gradient(180deg,#1c2236 0 46px,transparent 46px 62px); }
+@keyframes sk { from { background-position:200% 0,0 0; } to { background-position:-200% 0,0 0; } }
+.nube-r{all:unset;cursor:pointer;min-width:24px;height:24px;display:inline-grid;place-items:center;border-radius:50%;
+  font-size:15px;line-height:1;color:inherit;box-sizing:border-box;margin-left:6px}
+.nube-r:hover{background:rgba(0,136,205,.14)}
+.nube-r:focus-visible{outline:2px solid #0088cd;outline-offset:2px}
+.nube-r:disabled{cursor:default;opacity:.6}
+.nube-r.gira{animation:giro .7s linear infinite}
+@keyframes giro{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){ .vw.sk::before,.nube-r.gira{animation:none} }

@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS reglas_editoriales (
     origen    TEXT NOT NULL DEFAULT '',
     creado    TIMESTAMPTZ NOT NULL DEFAULT now()
 )"""
-_TTL_REGLAS = 45  # segundos
+_TTL_REGLAS = 300  # segundos (guardar_reglas actualiza la memoria al instante)
 _cache_reglas: dict = {"texto": None, "hasta": 0.0}
 _tabla_lista = False
 

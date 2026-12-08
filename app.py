@@ -105,6 +105,12 @@ function aplicar(){const m=modo(),o=m==='dark';document.documentElement.dataset.
  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">'+(o?SUN:MOON)+'</svg><span>'+(o?'Claro':'Oscuro')+'</span>';
  b.setAttribute('aria-label',o?'Cambiar a modo claro':'Cambiar a modo oscuro');}
 b.addEventListener('click',()=>{try{localStorage.setItem(K,modo()==='dark'?'light':'dark')}catch(e){}aplicar()});
+// fade corto al cambiar de pestaña (solo opacidad)
+const fade=()=>{const m=document.querySelector('[data-testid="stMainBlockContainer"]');
+ if(!m)return;m.classList.remove('amb-fade');void m.offsetWidth;m.classList.add('amb-fade');};
+const _ps=history.pushState;
+history.pushState=function(){const r=_ps.apply(this,arguments);fade();return r;};
+addEventListener('popstate',fade);
 window.ambTemaAplicar=aplicar;aplicar();
 // pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
 if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
@@ -249,9 +255,9 @@ def cargar(base: Path) -> None:
     s.base = base
 
 
-@st.cache_data(ttl=45, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def reglas_actuales() -> str:
-    """El manual (Neon): 45 s en memoria para que el panel no espere a la base en cada vuelta."""
+    """El manual (Neon): 5 min en memoria para que el panel no espere a la base en cada vuelta."""
     return me.leer_reglas()
 
 
@@ -620,7 +626,7 @@ PAGINAS = [
     st.Page(pagina_guionado, title="Analista online", url_path="guionado", default=True),
     st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
     st.Page(pagina_planilla, title="Planilla", url_path="planilla"),
-    st.Page(pagina_comercial, title="Comercial (Propuestas)", url_path="comercial"),
+    st.Page(pagina_comercial, title="Comercial", url_path="comercial"),
 ]
 actual = st.navigation(PAGINAS, position="hidden")
 

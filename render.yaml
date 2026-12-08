@@ -9,7 +9,7 @@ services:
     # Si el repositorio de GitHub contiene más carpetas, indicar acá la de la app (ej.: "ÁMBITO AP").
     # rootDir: .
     buildCommand: pip install -r requirements.txt
-    startCommand: streamlit run servidor.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    startCommand: streamlit run servidor.py --server.port $PORT --server.address 0.0.0.0 --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

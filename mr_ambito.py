@@ -2,7 +2,7 @@
 Mr. Ámbito: el asistente flotante de la app (abajo a la derecha, en las cuatro pestañas).
 
 Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la interfaz:
-- crear_presentacion_completa: va a Comercial (Propuestas), elige la estética, arma un brief estructurado si la
+- crear_presentacion_completa: va a Comercial, elige la estética, arma un brief estructurado si la
   consigna fue corta, genera la presentación con generador_presentaciones.py y la deja en pantalla.
 - editar_slides_actuales: cambia títulos y textos, suma, borra o mueve diapositivas de la presentación en curso
   (con «Deshacer» para volver atrás el último cambio).
@@ -29,7 +29,7 @@ import streamlit as st
 # Flash Lite primero (responde en ~1 s); Flash queda de respaldo si el primero falla o agotó su cuota
 MODELOS = ("gemini-flash-lite-latest", "gemini-flash-latest")
 PESTANAS = {"guionado": "Analista online", "contenidos": "Contenidos", "planilla": "Planilla",
-            "comercial": "Comercial (Propuestas)"}
+            "comercial": "Comercial"}
 # estética pedida → clave interna de comercial/diapositivas.py
 ESTETICAS = {"ambito_general": "ambito", "comercial": "comercial", "conecta": "conecta", "impulsa": "impulsa",
              "enfoques": "enfoques"}
@@ -134,7 +134,7 @@ ESTA PLATAFORMA (cuatro pestañas)
   pieza y Devolver a edición. Publicado: se archiva con el botón «Archivar»; «⋯» solo tiene Reabrir. Frenado: se escribe el motivo del freno
   y se reactiva o archiva). Archivo guarda lo publicado o descartado. Las vistas viejas En curso, Por estado y Por
   persona ya no existen.
-- comercial = "Comercial (Propuestas)": del brief a una presentación 16:9 con las cinco estéticas, editable y
+- comercial = "Comercial": del brief a una presentación 16:9 con las cinco estéticas, editable y
   descargable en .pptx y .pdf.
 
 ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)

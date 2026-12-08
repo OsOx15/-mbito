@@ -23,6 +23,7 @@ import hmac
 import json
 import mimetypes
 import re
+import threading
 from pathlib import Path
 
 import streamlit as st
@@ -81,7 +82,8 @@ async def planilla(request):
         return JSONResponse({"error": "sin permiso"}, status_code=403, headers=sin_cache)
     try:
         if request.method == "GET":
-            version, contenido = await run_in_threadpool(datos.leer)
+            forzar = request.headers.get("x-fresco") == "1"  # botón ↻ de la planilla: sin la lectura en memoria
+            version, contenido = await run_in_threadpool(datos.leer, forzar)
             return JSONResponse({"version": version, "datos": contenido}, headers=sin_cache)
         cuerpo = await request.body()
         if len(cuerpo) > MAXIMO_PLANILLA:
@@ -266,6 +268,26 @@ class MarcaAmbito:
 
         return await self.app(scope, receive, enviar)
 
+
+def _calentar() -> None:
+    """Precalienta (en segundo plano) las lecturas de Neon más usadas: no demora /health ni el arranque."""
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(CARPETA / ".env")  # app.py todavía no corrió: se carga igual que allá
+        import momentos_entrevista as me
+
+        if not me.usa_base_de_datos():
+            return
+        me.leer_reglas()
+        from planilla import datos
+
+        datos.leer()
+    except Exception as error:
+        print(f"precalentado: {type(error).__name__}: {error}")
+
+
+threading.Thread(target=_calentar, daemon=True, name="calentar").start()
 
 app = st.App(
     "app.py",

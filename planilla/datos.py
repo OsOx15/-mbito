@@ -48,6 +48,7 @@ def _base():
 _cache = {"version": None, "datos": None, "hasta": 0.0}  # lectura reciente (solo modo Neon)
 _candado_cache = threading.Lock()
 _TTL_CACHE = 45.0  # segundos
+_tabla_ok = False  # el CREATE TABLE IF NOT EXISTS corre solo la primera vez (como _tabla_lista en momentos_entrevista)
 
 
 def _cache_poner(version: int, datos: dict | None) -> None:
@@ -60,8 +61,8 @@ def _cache_invalidar() -> None:
         _cache.update(version=None, datos=None, hasta=0.0)
 
 
-def leer() -> tuple[int, dict | None]:
-    """Devuelve (versión, datos). Versión 0 = todavía no se guardó nada."""
+def leer(forzar: bool = False) -> tuple[int, dict | None]:
+    """Devuelve (versión, datos). Versión 0 = todavía no se guardó nada. forzar=True ignora la lectura en memoria."""
     me = _base()
     if me is None:
         with _candado:
@@ -70,12 +71,15 @@ def leer() -> tuple[int, dict | None]:
             d = json.loads(ARCHIVO_LOCAL.read_text(encoding="utf-8"))
             return d["version"], d["datos"]
     with _candado_cache:
-        if _cache["version"] is not None and time.monotonic() < _cache["hasta"]:
+        if not forzar and _cache["version"] is not None and time.monotonic() < _cache["hasta"]:
             return _cache["version"], _cache["datos"]
 
     def _consultar(con):
+        global _tabla_ok
         with con.cursor() as cur:
-            cur.execute(TABLA)
+            if not _tabla_ok:
+                cur.execute(TABLA)
+                _tabla_ok = True
             cur.execute("SELECT version, datos FROM planilla_compartida WHERE id = 1")
             return cur.fetchone()
 
@@ -102,8 +106,11 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     from psycopg2.extras import Json
 
     def _escribir(con):
+        global _tabla_ok
         with con.cursor() as cur:  # una transacción: la fila queda bloqueada hasta guardar
-            cur.execute(TABLA)
+            if not _tabla_ok:
+                cur.execute(TABLA)
+                _tabla_ok = True
             cur.execute("SELECT version, datos FROM planilla_compartida WHERE id = 1 FOR UPDATE")
             fila = cur.fetchone()
             actual = fila[0] if fila else 0
