@@ -45,6 +45,8 @@ ESQUEMA = {
                 "properties": {
                     "volanta": {"type": "string", "description": "Corta, con mayúscula inicial."},
                     "frase": {"type": "string", "description": f"Hasta {MAX_FRASE} caracteres."},
+                    "palabra_clave": {"type": "string", "description": "Lo que la placa debe resaltar: de 1 a 4 palabras "
+                                      "copiadas LITERALES de la frase (mismas mayúsculas y tildes)."},
                     "es_cita_textual": {"type": "boolean"},
                     "atribucion": {"type": "string", "description": "Quién lo dijo, si es cita; si no, vacío."},
                 },
@@ -59,6 +61,8 @@ ESQUEMA = {
                     "slide": {"type": "integer"},
                     "rol": {"type": "string", "enum": ROLES},
                     "titulo": {"type": "string", "description": f"Hasta {MAX_TITULO_SLIDE} caracteres."},
+                    "palabra_clave": {"type": "string", "description": "Solo en el slide 1 (portada): lo que debe resaltar, "
+                                      "de 1 a 4 palabras copiadas LITERALES del título. En los demás slides, vacío."},
                     "texto": {"type": "string", "description": f"Hasta {MAX_TEXTO_SLIDE} caracteres."},
                 },
                 "required": ["slide", "rol", "titulo", "texto"],
@@ -87,6 +91,7 @@ material para las redes. Reglas:
 - "placas": exactamente 3, distintas entre sí, cada una con una volanta corta (mayúscula inicial) y una frase de \
 hasta {MAX_FRASE} caracteres. Las citas textuales deben ser LITERALES de la nota, con "es_cita_textual" en true y \
 la atribución. Si no hay una cita fuerte, escribí una frase propia y marcá "es_cita_textual" en false (atribución vacía).
+- "palabra_clave" (en cada placa y en el slide 1 del carrusel): lo que la pieza debe resaltar, de 1 a 4 palabras. Tiene que aparecer EXACTA dentro de la frase o del título: copiada literal, sin cambiar mayúsculas ni tildes ni agregar signos. No uses paréntesis ni corchetes en las frases.
 - "carrusel": exactamente 5 slides, con estos roles y en este orden: {", ".join(ROLES)}. Textos breves para \
 diseño: título de hasta {MAX_TITULO_SLIDE} caracteres y texto de hasta {MAX_TEXTO_SLIDE}.
 - "dato_duro": la cifra protagonista tal cual figura en la nota (con su unidad) y su contexto (qué mide, fuente y \
@@ -153,6 +158,18 @@ def ordenar(r: dict) -> None:
         s["slide"] = i
 
 
+def _aviso_palabra_clave(clave: str, texto: str, donde: str) -> str:
+    """La palabra clave es opcional (los análisis viejos no la traen); si viene, tiene que estar en el texto."""
+    clave = (clave or "").strip()
+    if not clave:
+        return ""
+    if clave.lower() not in (texto or "").lower():
+        return f"La palabra clave de {donde} no aparece en el texto: no se va a marcar."
+    if len(clave.split()) > 4:
+        return f"La palabra clave de {donde} tiene más de cuatro palabras."
+    return ""
+
+
 def validar(r: dict, nota: str = "") -> list[str]:
     """Avisos (no se corrige nada solo): largos pasados y citas que no están literales en la nota."""
     avisos = []
@@ -162,6 +179,14 @@ def validar(r: dict, nota: str = "") -> list[str]:
             avisos.append(f"La placa {i} tiene {len(p['frase'])} caracteres (máximo {MAX_FRASE}).")
         if nota and p.get("es_cita_textual") and not me.frase_en_texto(p["frase"], texto_palabras):
             avisos.append(f"La cita de la placa {i} no aparece textual en la nota: revisala.")
+    for i, p in enumerate(r.get("placas", []), 1):
+        aviso = _aviso_palabra_clave(p.get("palabra_clave", ""), p["frase"], f"la placa {i}")
+        if aviso:
+            avisos.append(aviso)
+    for s in r.get("carrusel", [])[:1]:
+        aviso = _aviso_palabra_clave(s.get("palabra_clave", ""), s["titulo"], "la portada del carrusel")
+        if aviso:
+            avisos.append(aviso)
     for s in r.get("carrusel", []):
         if len(s["titulo"]) > MAX_TITULO_SLIDE:
             avisos.append(f"El título de la slide {s['slide']} tiene {len(s['titulo'])} caracteres (máximo {MAX_TITULO_SLIDE}).")

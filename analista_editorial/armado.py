@@ -7,6 +7,7 @@ se inventa ni se corrige nada. Los nombres de temática y de pieza son los mismo
 """
 from __future__ import annotations
 
+import re
 import uuid
 
 from services import ambito_fetcher
@@ -61,16 +62,39 @@ def separar_atribucion(atribucion: str) -> tuple[str, str]:
     return a, ""
 
 
+_PAR_O_CORCHETE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+
+
+def marcar_palabra_clave(texto: str, clave: str) -> str:
+    """Envuelve entre ( ) la PRIMERA aparición de la palabra clave en el texto, que es como General redes sabe qué
+    resaltar. Compara exacto primero y, si no está, sin distinguir mayúsculas. Si el texto ya trae ( ) o [ ], o la
+    clave no aparece, devuelve el texto tal cual."""
+    texto = texto or ""
+    clave = (clave or "").strip()
+    if not clave or _PAR_O_CORCHETE.search(texto):
+        return texto
+    i = texto.find(clave)
+    if i < 0:
+        bajo, c_bajo = texto.lower(), clave.lower()
+        if len(bajo) != len(texto):  # minúscula que cambia el largo: no se arriesga a cortar mal
+            return texto
+        i = bajo.find(c_bajo)
+        if i < 0:
+            return texto
+        clave = texto[i:i + len(c_bajo)]  # se respeta cómo está escrito en el texto
+    return f"{texto[:i]}({clave}){texto[i + len(clave):]}"
+
+
 def _textos_redes(formato: str, tema: str, d: dict, indice: int, meta: dict) -> dict:
     if formato == "PLACA":
         p = d["placas"][indice]
         if tema == "Textuales":
             nombre, cargo = separar_atribucion(p.get("atribucion", ""))
-            return {"cin2": (meta or {}).get("seccion_ambito") or "", "tit": sin_comillas(p["frase"]), "baj": "",
+            return {"cin2": (meta or {}).get("seccion_ambito") or "", "tit": marcar_palabra_clave(sin_comillas(p["frase"]), p.get("palabra_clave", "")), "baj": "",
                     "qNom": nombre, "qCar": cargo, "qCtx": p.get("volanta", "")}
-        return {"cin2": p.get("volanta", ""), "tit": p["frase"], "baj": ""}
+        return {"cin2": p.get("volanta", ""), "tit": marcar_palabra_clave(p["frase"], p.get("palabra_clave", "")), "baj": ""}
     s = d["carrusel"]  # portada = slide 1, interiores = slides 2 a 4, cierre = último slide
-    return {"cin2": "", "tit": s[0]["titulo"], "baj": s[0]["texto"],
+    return {"cin2": "", "tit": marcar_palabra_clave(s[0]["titulo"], s[0].get("palabra_clave", "")), "baj": s[0]["texto"],
             "paginas": [{"a": x["titulo"], "c": x["texto"]} for x in s[1:-1]],
             "cierre": {"t": s[-1]["titulo"], "b": s[-1]["texto"]}}
 

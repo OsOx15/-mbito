@@ -483,6 +483,8 @@ def resultados() -> None:
             st.caption("Cita textual" if p.get("es_cita_textual") else "Frase propia")
             _texto(r, "Volanta", ("placas", i, "volanta"))
             _texto(r, "Frase", ("placas", i, "frase"), largo=True, altura=110, maximo=ia.MAX_FRASE)
+            if p.get("palabra_clave"):
+                st.caption(f"Palabra clave: {p['palabra_clave']}")
             if p.get("es_cita_textual"):
                 _texto(r, "Atribución", ("placas", i, "atribucion"))
             c_copiar, c_plan = st.columns(2, gap="small")
@@ -499,6 +501,8 @@ def resultados() -> None:
             c_tit, c_txt = st.columns([1, 2], gap="medium")
             with c_tit:
                 _texto(r, "Título", ("carrusel", i, "titulo"), maximo=ia.MAX_TITULO_SLIDE)
+                if i == 0 and sl.get("palabra_clave"):
+                    st.caption(f"Palabra clave: {sl['palabra_clave']}")
             with c_txt:
                 _texto(r, "Texto", ("carrusel", i, "texto"), largo=True, altura=80, maximo=ia.MAX_TEXTO_SLIDE)
     guion = ia.guion_carrusel(d["carrusel"])
