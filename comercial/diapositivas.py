@@ -76,7 +76,7 @@ TEMAS = {
         "nombre": "Enfoques",
         "fondos": {"portada": "sala", "contenido_bullets": "sala", "dos_columnas": "sala",
                    "dato_destacado": "sala", "cita": "blanco", "cierre": "sala"},
-        "titulo": "serif_semi", "portada_mayus": False, "interior": "enfoques", "firma": "enfoques",
+        "titulo": "lato_black", "portada_mayus": False, "interior": "enfoques", "firma": "enfoques",
         "gesto": None, "duotono": True, "etiqueta": False,
     },
 }
