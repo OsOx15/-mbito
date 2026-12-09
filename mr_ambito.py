@@ -8,7 +8,7 @@ Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la
   (con «Deshacer» para volver atrás el último cambio).
 - navegar_y_preparar: cambia de pestaña, prellena lo que se puede y dice qué archivo falta subir.
 
-Motor: cliente central services/ai_client.py (perfil «chat»: Gemini con respaldo en otros motores) con respuesta
+Motor: cliente central services/ai_client.py (perfil «chat»: solo Gemini, nada sale a otros proveedores) con respuesta
 JSON estructurada. Todo lo pesado (el generador, la composición de diapositivas) se carga recién cuando alguien le
 escribe, así el arranque de servidor.py y /health no cambian.
 """
@@ -35,7 +35,7 @@ ESTETICAS = {"ambito_general": "ambito", "comercial": "comercial", "conecta": "c
              "enfoques": "enfoques"}
 DENSIDADES = ["Ejecutivo / Conciso", "Estándar", "Detallado"]
 HERRAMIENTAS = ["General redes (piloto)", "Jueves de CEOs"]
-LAYOUTS = ["portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre"]
+LAYOUTS = ["portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre", "cronograma", "tabla"]
 CAMPOS_SLIDE = ("volanta", "titulo", "texto", "col1_titulo", "col1_texto", "col2_titulo", "col2_texto", "cifra",
                 "cita", "autor")
 
@@ -140,8 +140,13 @@ ESTA PLATAFORMA (cinco pestañas)
   pieza y Devolver a edición. Publicado: se archiva con el botón «Archivar»; «⋯» solo tiene Reabrir. Frenado: se escribe el motivo del freno
   y se reactiva o archiva). Archivo guarda lo publicado o descartado. Las vistas viejas En curso, Por estado y Por
   persona ya no existen.
-- comercial = "Comercial": del brief a una presentación 16:9 con las cinco estéticas, editable y
-  descargable en .pptx y .pdf.
+- comercial = "Comercial": del brief a una propuesta 16:9 con las cinco estéticas, editable y descargable en
+  .pptx, .pdf y .docx. La propuesta tiene una estructura fija de 10 bloques (0 portada, 1 objetivo, 2 concepto
+  creativo, 3 propuesta de contenidos, 4 público objetivo, 5 cronograma, 6 producción y coordinación, 7 medición,
+  8 propuesta de valor, 9 resumen de entregables, 10 acción adicional opcional) y un catálogo de activos de Ámbito
+  que fija qué se propone y en qué cantidad. La tabla de entregables (bloque 9) la calcula el sistema desde ese
+  catálogo: no la edites ni inventes cantidades; si piden cambiarla, decí que se recalcula con el botón «Recalcular
+  desde el catálogo» en Comercial. Los layouts «cronograma» y «tabla» no los armes a mano.
 
 ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
 - crear_presentacion_completa: piden armar una propuesta o presentación SOBRE UN TEMA concreto. Estética: la
@@ -202,7 +207,13 @@ def _renovar_ids(deck: list[dict]) -> list[dict]:
 def _resumen_deck(deck: list[dict]) -> str:
     filas = []
     for i, d in enumerate(deck, 1):
-        campos = {k: d.get(k) for k in ("layout", *CAMPOS_SLIDE, "puntos") if d.get(k)}
+        campos = {k: d.get(k) for k in ("bloque", "layout", *CAMPOS_SLIDE, "puntos") if d.get(k) not in (None, "", [])}
+        if d.get("filas"):  # tabla de entregables, en texto
+            campos["tabla_de_entregables"] = "; ".join(f"{f[0]}: {f[1]}" for f in d["filas"] if len(f) >= 2)
+        if d.get("etapas"):  # cronograma, en texto
+            campos["etapas"] = " | ".join(
+                f"{e.get('nombre', '')} ({e.get('periodo', '')}): " + ", ".join(e.get("entregables") or [])
+                for e in d["etapas"] if isinstance(e, dict))
         filas.append(f"{i}. {json.dumps(campos, ensure_ascii=False)}")
     return "\n".join(filas)[:14000]
 
@@ -233,6 +244,7 @@ def _gemini(sistema: str, contenido: str, esquema: dict, on_espera=None) -> dict
     por escalón. Si ningún motor responde levanta MotorNoDisponible (mensaje en español, sin detalle técnico)."""
     from services import ai_client
 
+    # perfil «chat»: solo Gemini (el chat ve el brief y las propuestas de Comercial; nada de eso sale a otros proveedores)
     datos, motor = ai_client.pedir_json(sistema, contenido, esquema, perfil="chat", max_tokens=8192,
                                         on_espera=on_espera)
     print(f"Mr. Ámbito: motor={motor}", flush=True)
@@ -282,7 +294,9 @@ def _crear(a: dict, aviso: list, pedido: str = "", on_espera=None) -> str:
     brief = (a.get("brief") or "").strip()
     if len(brief) < 200:  # consigna corta: primero se arma un brief estructurado
         brief = _expandir_brief(f"{pedido}\n{brief}".strip(), on_espera) or f"{pedido}\n{brief}".strip()
-    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera)
+    catalogo = {k: s.get("pp_cat_" + k) for k in ("historias", "historias_n", "jueves", "jueves_n", "especial", "redes",
+                                                  "redes_lista", "presencial", "presencial_tipo", "etapas")}
+    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera, catalogo=catalogo)
     if _deck():
         s.mr_deshacer = copy.deepcopy(_deck())
     s.pp_deck = deck
@@ -310,14 +324,17 @@ def _editar(a: dict, aviso: list) -> str:
     if not deck:
         return "Todavía no hay una presentación para editar. Pedime que arme una o generala en Comercial."
     nuevo = copy.deepcopy(deck)
-    hechos = []
+    hechos, rechazos = [], []
     # borrar de atrás para adelante, así los números de la lista que vio el modelo siguen valiendo
     ops = sorted(a.get("operaciones") or [], key=lambda o: (o.get("op") == "borrar", -int(o.get("indice") or 0)))
     for op in ops:
         i = int(op.get("indice") or 0) - 1
         tipo = op.get("op")
-        if tipo == "modificar" and 0 <= i < len(nuevo):
-            nuevo[i].update(_texto_op(op))
+        if tipo == "modificar" and 0 <= i < len(nuevo) and nuevo[i].get("layout") == "tabla":
+            rechazos.append("la tabla de entregables se recalcula sola desde el catálogo de activos (botón «Recalcular "
+                            "desde el catálogo» en Comercial)")
+        elif tipo == "modificar" and 0 <= i < len(nuevo):
+            nuevo[i].update(_texto_op(op))  # solo pisa lo que cambia: bloque, filas y etapas quedan como estaban
             hechos.append(f"modifiqué la {i + 1}")
         elif tipo == "agregar":
             campos = _texto_op(op)
@@ -332,7 +349,10 @@ def _editar(a: dict, aviso: list) -> str:
             nuevo.insert(j, nuevo.pop(i))
             hechos.append(f"moví la {i + 1} al lugar {j + 1}")
     if not hechos:
+        if rechazos:
+            return "Eso no lo toco desde acá: " + rechazos[0] + "."
         return "No encontré qué cambiar. Decime el número de diapositiva y qué querés modificar."
+    gp.consistencia(nuevo)  # un número de entregables que no coincide con la tabla se corrige solo
     s.mr_deshacer = copy.deepcopy(deck)
     s.pp_deck = _renovar_ids(nuevo)
     aviso.append(("comercial", "Mr. Ámbito editó la presentación: " + ", ".join(hechos) + ". Podés deshacerlo desde el chat."))

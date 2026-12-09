@@ -4,8 +4,10 @@ Cliente de IA central de Ámbito: todas las herramientas piden JSON por acá y l
     datos, motor = pedir_json(sistema, contenido, esquema, perfil="redaccion")
 
 Perfiles (cada uno tiene su cascada):
-- redaccion (Comercial, Analista Editorial, regeneración) y chat (Mr. Ámbito):
+- redaccion (Analista Editorial, regeneración):
   Gemini principal (2 reintentos rápidos) -> Gemini lite -> Nemotron (OpenRouter) -> openrouter/free.
+- comercial (pestaña Comercial) y chat (Mr. Ámbito, que trabaja sobre el brief y las propuestas de Comercial):
+  solo Google, nada sale a OpenRouter. Gemini principal (2 reintentos rápidos) -> Gemini lite (1 intento).
 - auditor (Jefe de Redacción): Nemotron (OpenRouter) -> Gemini principal -> Gemini lite.
 - audio (Analista Audio): Gemini principal -> Gemini lite -> Gemini de audio. Solo Google.
 
@@ -29,7 +31,7 @@ ESPERA_MOTOR = "Optimizando conexión con el motor editorial..."
 MENSAJE_FALLA = ("No pudimos completar esto ahora. Probá de nuevo en un minuto; "
                  "lo que ya tenés en pantalla no se perdió.")
 
-PERFILES = ("redaccion", "auditor", "audio", "chat")
+PERFILES = ("redaccion", "auditor", "audio", "chat", "comercial")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 NEMOTRON = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_RESPALDO = "openrouter/free"
@@ -38,9 +40,9 @@ PAUSA_APAGADO = 900  # un modelo que dio 404 o agotó su cuota diaria se saltea 
 MAX_TOKENS_OPENROUTER = 16384
 
 # tiempo máximo por intento (segundos); el chat además tiene un tope por escalón (reintentos incluidos)
-TIMEOUTS = {"redaccion": 150, "audio": 300, "chat": 20, "auditor": 120}
+TIMEOUTS = {"redaccion": 150, "audio": 300, "chat": 20, "auditor": 120, "comercial": 150}
 TOPE_ESCALON = {"chat": 20}
-THINKING = {"redaccion": 1024, "audio": 2048, "auditor": 1024, "chat": None}  # tokens de razonamiento de Gemini
+THINKING = {"redaccion": 1024, "audio": 2048, "auditor": 1024, "chat": None, "comercial": 1024}  # tokens de razonamiento de Gemini
 
 _APAGADOS: dict[str, float] = {}  # "proveedor:modelo" -> cuándo se apagó
 _SIN_PENSAR: dict[str, bool] = {}  # modelo -> rechazó la config de razonamiento (se aprende en el primer pedido)
@@ -77,7 +79,9 @@ def _escalones(perfil: str) -> list[tuple[str, str, int]]:
         lista = [("openrouter", NEMOTRON, 0), ("gemini", principal, 2), ("gemini", lite, 0)]
     elif perfil == "audio":
         lista = [("gemini", principal, 2), ("gemini", lite, 0), ("gemini", audio3, 0)]
-    else:  # redaccion y chat
+    elif perfil in ("comercial", "chat"):  # privacidad: lo de Comercial (briefs de clientes) solo viaja a Google
+        lista = [("gemini", principal, 2), ("gemini", lite, 0)]
+    else:  # redaccion
         lista = [("gemini", principal, 2), ("gemini", lite, 0), ("openrouter", NEMOTRON, 0),
                  ("openrouter", OPENROUTER_RESPALDO, 0)]
     salida: list[tuple[str, str, int]] = []

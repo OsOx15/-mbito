@@ -83,6 +83,10 @@ TEMAS = {
 
 FONDO_COLOR = {"azul": AZUL, "profundo": AZUL_P, "sala": AZUL_P, "blanco": BLANCO, "hielo": HIELO}
 
+for _t in TEMAS.values():  # cronograma y tabla llevan el mismo fondo que las dos columnas de cada estética
+    _t["fondos"].setdefault("cronograma", _t["fondos"]["dos_columnas"])
+    _t["fondos"].setdefault("tabla", _t["fondos"]["dos_columnas"])
+
 
 def colores(fondo: str) -> dict:
     if fondo == "azul":
@@ -364,7 +368,7 @@ def construir(d: dict, clave_tema: str, n: int, total: int, logo_cli: bytes | No
         els.append(imagen(0, 0, W, H, _gesto("sala")))
     etiqueta = etiqueta and T["etiqueta"]
     tit_f = T["titulo"]
-    con_foto = bool(d.get("imagen")) and lay != "cierre"
+    con_foto = bool(d.get("imagen")) and lay not in ("cierre", "tabla", "cronograma")  # esas ocupan todo el ancho
 
     # columna de texto (si hay imagen de apoyo, la imagen ocupa la derecha)
     panel_x = 1152
@@ -436,6 +440,10 @@ def construir(d: dict, clave_tema: str, n: int, total: int, logo_cli: bytes | No
         _columnas(d, T, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
     elif lay == "dato_destacado":
         _dato(d, T, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
+    elif lay == "cronograma":
+        _cronograma(d, C, els, avisos, x0, y, ancho_txt, fondo_inferior, fondo)
+    elif lay == "tabla":
+        _tabla(d, C, els, avisos, x0, y, ancho_txt, fondo_inferior, fondo)
     return els, avisos
 
 
@@ -501,6 +509,132 @@ def _dato(d, T, C, els, avisos, x0, y, w, y_max):
               min_tam=24, avisos=avisos, campo="texto")
     if t:
         els.append(t)
+
+
+def _s(v) -> str:
+    return str(v if v is not None else "").strip()
+
+
+def _solo_dibujo(el):
+    """Marca un elemento que solo se dibuja en la vista previa y en el PDF: en el .pptx lo reemplaza un objeto real."""
+    if el:
+        el["solo_dibujo"] = True
+    return el
+
+
+PAD_TABLA = 20
+
+
+def _colores_tabla(fondo, C):
+    if C["oscuro"]:
+        if fondo == "azul":
+            return dict(enc=BLANCO, enc_txt=AZUL_P, fila=AZUL_P, txt=BLANCO)
+        return dict(enc=CEL_C, enc_txt=AZUL_P, fila=AZUL, txt=BLANCO)
+    return dict(enc=AZUL_P, enc_txt=BLANCO, fila=HIELO, txt=AZUL_P)
+
+
+def _tabla(d, C, els, avisos, x0, y, w, y_max, fondo):
+    """Tabla Formato | Cantidad: encabezado con color, filas alternadas, cantidad a la derecha. Si no entra, achica la
+    letra y el alto de fila hasta un mínimo legible y, si igual no entra, la parte en dos tablas lado a lado."""
+    filas = [(_s(f[0]), _s(f[1])) for f in (d.get("filas") or [])
+             if isinstance(f, (list, tuple)) and len(f) >= 2 and _s(f[0])]
+    if not filas:
+        return
+    col = _colores_tabla(fondo, C)
+    disp = y_max - y
+    gap = 64
+    elegido = None
+    for ncol in (1, 2):
+        cw = w if ncol == 1 else (w - gap) / 2
+        cant_w = 150 if ncol == 1 else 130
+        por = -(-len(filas) // ncol)
+        trozos = [t for t in (filas[i * por:(i + 1) * por] for i in range(ncol)) if t]
+        for tam, alto in ((28, 56), (26, 52), (24, 48), (22, 44), (20, 40)):
+            alturas = [[max(alto, len(cortar(f, "lato", tam, cw - cant_w - 2 * PAD_TABLA)) * tam * 1.2 + 20)
+                        for f, _c in t] for t in trozos]
+            elegido = (cw, cant_w, trozos, tam, alto, alturas)
+            if max(alto + sum(a) for a in alturas) <= disp:
+                break
+        else:
+            continue  # con esta cantidad de tablas no entra: se prueba con dos
+        break
+    else:
+        avisos.append("La tabla tiene demasiadas filas para una sola diapositiva: conviene dividirla.")
+    cw, cant_w, trozos, tam, alto, alturas = elegido
+    tablas, dib = [], []
+    for i, t in enumerate(trozos):
+        tx, yy = x0 + i * (cw + gap), y
+        dib.append(rect(tx, yy, cw, alto, col["enc"]))
+        dib.append(texto(tx + PAD_TABLA, yy + (alto - tam * 1.2) / 2, cw - cant_w - PAD_TABLA, "Formato", "lato_bold",
+                         tam - 2, col["enc_txt"], lead=1.2))
+        dib.append(texto(tx + cw - cant_w, yy + (alto - tam * 1.2) / 2, cant_w - PAD_TABLA, "Cantidad", "lato_bold",
+                         tam - 2, col["enc_txt"], lead=1.2, align="right"))
+        yy += alto
+        for j, (f, c) in enumerate(t):
+            h = alturas[i][j]
+            if j % 2 == 0:
+                dib.append(rect(tx, yy, cw, h, col["fila"]))
+            dib.append(rect(tx, yy + h - 1, cw, 1, C["linea"]))
+            n_lin = len(cortar(f, "lato", tam, cw - cant_w - 2 * PAD_TABLA))
+            dib.append(texto(tx + PAD_TABLA, yy + (h - n_lin * tam * 1.2) / 2, cw - cant_w - 2 * PAD_TABLA, f, "lato",
+                             tam, col["txt"], lead=1.2))
+            dib.append(texto(tx + cw - cant_w, yy + (h - tam * 1.2) / 2, cant_w - PAD_TABLA, c, "lato_bold", tam,
+                             col["txt"], lead=1.2, align="right"))
+            yy += h
+        tablas.append({"x": tx, "y": y, "w": cw, "cant_w": cant_w, "alto_enc": alto, "alturas": alturas[i],
+                       "filas": t, "tam": tam, "enc": col["enc"], "enc_txt": col["enc_txt"], "fila": col["fila"],
+                       "fondo": FONDO_COLOR[fondo], "txt": col["txt"], "linea": C["linea"]})
+    els += [_solo_dibujo(e) for e in dib if e]
+    alto_total = max(t["alto_enc"] + sum(t["alturas"]) for t in tablas)
+    els.append({"t": "tabla", "x": x0, "y": y, "w": w, "h": alto_total, "tablas": tablas})
+
+
+def _cronograma(d, C, els, avisos, x0, y, w, y_max, fondo):
+    """De una a tres columnas iguales, una por etapa: nombre, período y entregables. La letra se achica hasta que entra."""
+    etapas = [e for e in (d.get("etapas") or []) if isinstance(e, dict)][:3]
+    if not etapas:
+        return
+    n, gap, pad = len(etapas), 40, 32
+    cw = (w - gap * (n - 1)) / n
+    iw = cw - 2 * pad
+    disp = y_max - y
+
+    def columna(e, cx, tam):
+        sal, yy = [], y + pad
+        t = texto(cx + pad, yy, iw, _s(e.get("nombre")), "lato_black", 34, C["titulo"], lead=1.12, max_h=34 * 1.12 * 3,
+                  min_tam=26)
+        if t:
+            sal.append(t)
+            yy += t["h"] + 10
+        t = texto(cx + pad, yy, iw, _s(e.get("periodo")), "lato", 24, C["volanta"], lead=1.3, max_h=24 * 1.3 * 2,
+                  min_tam=18)
+        if t:
+            sal.append(t)
+            yy += t["h"] + 18
+        sal.append(rect(cx + pad, yy, 56, 3, C["filete"]))
+        yy += 3 + 22
+        for p in e.get("entregables") or []:
+            t = texto(cx + pad + 30, yy, iw - 30, _s(p), "lato", tam, C["cuerpo"], lead=1.35)
+            if not t:
+                continue
+            sal.append(rect(cx + pad, yy + tam * 1.35 / 2 - 5, 10, 10, C["acento"]))
+            sal.append(t)
+            yy += t["h"] + tam * 0.55
+        return sal, yy - y + pad - tam * 0.55
+
+    for tam in (26, 24, 22, 20):
+        cols = [columna(e, x0 + i * (cw + gap), tam) for i, e in enumerate(etapas)]
+        alto = max(h for _s_, h in cols)
+        if alto <= disp:
+            break
+    else:
+        avisos.append("Hay demasiado texto en las etapas para una sola diapositiva: conviene acortar los entregables.")
+    alto = min(alto, disp)
+    for i, (sal, _h) in enumerate(cols):
+        cx = x0 + i * (cw + gap)
+        els.append(rect(cx, y, cw, alto, C["filete"], 14))
+        els.append(rect(cx + 2, y + 2, cw - 4, alto - 4, FONDO_COLOR[fondo], 12))
+        els += sal
 
 
 def _cita(d, T, C, els, avisos, x0, y, w, y_max):
@@ -756,6 +890,51 @@ def a_pdf(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
 
 # ---------------------------------------------------------------- dibujo: PowerPoint
 
+def _tabla_pptx(sl, tb: dict, EMU: int, rgb) -> None:
+    """Tabla real y editable de PowerPoint (Formato | Cantidad) con los colores y la letra de la diapositiva."""
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.oxml.ns import qn
+    from pptx.util import Emu, Pt
+
+    filas = tb["filas"]
+    alto_total = tb["alto_enc"] + sum(tb["alturas"])
+    forma = sl.shapes.add_table(len(filas) + 1, 2, Emu(round(tb["x"] * EMU)), Emu(round(tb["y"] * EMU)),
+                                Emu(round(tb["w"] * EMU)), Emu(round(alto_total * EMU)))
+    tabla = forma.table
+    estilo = tabla._tbl.tblPr.find(qn("a:tableStyleId"))
+    if estilo is not None:
+        estilo.text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # «sin estilo, sin cuadrícula»: manda el color de cada celda
+    tabla.horz_banding = False
+    tabla.first_row = True
+    tabla.columns[0].width = Emu(round((tb["w"] - tb["cant_w"]) * EMU))
+    tabla.columns[1].width = Emu(round(tb["cant_w"] * EMU))
+    tabla.rows[0].height = Emu(round(tb["alto_enc"] * EMU))
+    for i, h in enumerate(tb["alturas"]):
+        tabla.rows[i + 1].height = Emu(round(h * EMU))
+
+    def celda(i, j, contenido, negrita, relleno, color, alinear):
+        c = tabla.cell(i, j)
+        c.fill.solid()
+        c.fill.fore_color.rgb = rgb(relleno)
+        c.vertical_anchor = MSO_ANCHOR.MIDDLE
+        c.margin_left = c.margin_right = Emu(round(PAD_TABLA * EMU))
+        c.margin_top = c.margin_bottom = Emu(round(4 * EMU))
+        p = c.text_frame.paragraphs[0]
+        p.alignment = alinear
+        r = p.add_run()
+        r.text = contenido
+        r.font.name, r.font.bold, r.font.italic = "Lato", negrita, False
+        r.font.size = Pt(round((tb["tam"] - (2 if i == 0 else 0)) * 0.5 * 2) / 2)
+        r.font.color.rgb = rgb(color)
+
+    celda(0, 0, "Formato", True, tb["enc"], tb["enc_txt"], PP_ALIGN.LEFT)
+    celda(0, 1, "Cantidad", True, tb["enc"], tb["enc_txt"], PP_ALIGN.RIGHT)
+    for i, (f, n) in enumerate(filas):
+        relleno = tb["fila"] if i % 2 == 0 else tb["fondo"]
+        celda(i + 1, 0, f, False, relleno, tb["txt"], PP_ALIGN.LEFT)
+        celda(i + 1, 1, n, True, relleno, tb["txt"], PP_ALIGN.RIGHT)
+
+
 def a_pptx(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
     from pptx import Presentation
     from pptx.dml.color import RGBColor
@@ -776,8 +955,13 @@ def a_pptx(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
     for els in paginas:
         sl = prs.slides.add_slide(vacia)
         for e in els:
+            if e.get("solo_dibujo"):  # lo dibujado a mano de la tabla: en PowerPoint va la tabla real
+                continue
             x, y, w, h = (Emu(round(v * EMU)) for v in (e["x"], e["y"], e["w"], max(e["h"], 1)))
-            if e["t"] == "rect":
+            if e["t"] == "tabla":
+                for tb in e["tablas"]:
+                    _tabla_pptx(sl, tb, EMU, rgb)
+            elif e["t"] == "rect":
                 if e["x"] == 0 and e["y"] == 0 and e["w"] == W and e["h"] == H:  # fondo de la diapositiva
                     sl.background.fill.solid()
                     sl.background.fill.fore_color.rgb = rgb(e["color"])
@@ -825,4 +1009,171 @@ def a_pptx(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
                         r._r.get_or_add_rPr().set("spc", str(round(e["track"] * e["tam"] * 0.5 * 100)))
     buf = io.BytesIO()
     prs.save(buf)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- dibujo: Word
+
+def a_docx(deck: list[dict], clave_tema: str = "comercial", logo_cli: bytes | None = None) -> bytes:
+    """Documento de propuesta en Word: portada, un encabezado numerado por bloque (0-10) con su contenido, tabla real
+    Formato | Cantidad, roles en tabla de dos columnas y cronograma por etapas. Lato si está disponible; si no, Calibri.
+    Sin imágenes obligatorias (solo el logo del cliente, si lo hay)."""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Cm, Pt, RGBColor
+
+    from generador_presentaciones import NOMBRES_BLOQUE
+
+    familia = "Lato" if (FUENTES_DIR / FUENTES["lato"]).exists() else "Calibri"
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Cm(21), Cm(29.7)
+    sec.left_margin = sec.right_margin = Cm(2.3)
+    sec.top_margin = sec.bottom_margin = Cm(2.2)
+    portada = next((d for d in deck if d.get("layout") == "portada"), {})
+    doc.core_properties.author = "Ámbito"
+    doc.core_properties.title = _s(portada.get("titulo")) or "Propuesta"
+
+    def azul(h):
+        return RGBColor.from_string(h.lstrip("#").upper())
+
+    def estilo(nombre, tam, color=AZUL_P, negrita=None, antes=None, despues=None):
+        e = doc.styles[nombre]
+        e.font.name, e.font.size = familia, Pt(tam)
+        if color:
+            e.font.color.rgb = azul(color)
+        if negrita is not None:
+            e.font.bold = negrita
+        rfonts = e.element.get_or_add_rPr().get_or_add_rFonts()
+        for a in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):  # el tema del Word pisaría la fuente
+            rfonts.attrib.pop(qn(f"w:{a}"), None)
+        for a in ("ascii", "hAnsi", "eastAsia", "cs"):
+            rfonts.set(qn(f"w:{a}"), familia)
+        if antes is not None:
+            e.paragraph_format.space_before = Pt(antes)
+        if despues is not None:
+            e.paragraph_format.space_after = Pt(despues)
+
+    estilo("Normal", 11, color="#1B2430", despues=6)
+    estilo("Title", 28, negrita=True, despues=6)
+    estilo("Subtitle", 14, color=AZUL, negrita=False, despues=4)
+    estilo("Heading 1", 18, negrita=True, antes=22, despues=8)
+    estilo("Heading 2", 14, negrita=True, antes=14, despues=6)
+    estilo("Heading 3", 12, negrita=True, antes=10, despues=4)
+    estilo("List Bullet", 11, color="#1B2430", despues=3)
+
+    def parrafos(texto, estilo_=None):
+        for linea in _s(texto).split("\n"):
+            if linea.strip():
+                doc.add_paragraph(linea.strip(), style=estilo_)
+
+    def celda_relleno(celda, hexa):
+        tc_pr = celda._tc.get_or_add_tcPr()
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), hexa.lstrip("#").upper())
+        tc_pr.append(shd)
+
+    def tabla(encabezados, filas, anchos, derecha=()):
+        t = doc.add_table(rows=1, cols=len(encabezados))
+        t.style = "Table Grid"
+        t.autofit = False
+        for j, h in enumerate(encabezados):
+            c = t.rows[0].cells[j]
+            c.width = Cm(anchos[j])
+            celda_relleno(c, AZUL_P)
+            p = c.paragraphs[0]
+            r = p.add_run(h)
+            r.bold = True
+            r.font.color.rgb = azul(BLANCO)
+            if j in derecha:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for fila in filas:
+            cs = t.add_row().cells
+            for j, valor in enumerate(fila):
+                cs[j].width = Cm(anchos[j])
+                lineas = [x.strip() for x in _s(valor).split("\n") if x.strip()] or [""]
+                for k, linea in enumerate(lineas):
+                    con_punto = linea.startswith("• ")
+                    texto_ = linea[2:] if con_punto else linea
+                    if k == 0 and not con_punto:
+                        p = cs[j].paragraphs[0]
+                        p.add_run(texto_)
+                    elif k == 0:
+                        p = cs[j].paragraphs[0]
+                        p.style = doc.styles["List Bullet"]
+                        p.add_run(texto_)
+                    else:
+                        p = cs[j].add_paragraph(texto_, style="List Bullet" if con_punto else None)
+                    if j in derecha:
+                        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        doc.add_paragraph()
+
+    hechos: set[int] = set()
+    for d in deck:
+        lay, b = d.get("layout"), d.get("bloque")
+        if lay == "cierre":
+            continue
+        if lay == "portada":
+            doc.add_heading(f"0. {NOMBRES_BLOQUE[0]}", 1)
+            doc.add_paragraph(_s(d.get("titulo")) or "Propuesta", style="Title")
+            if logo_cli:
+                try:
+                    from PIL import Image
+
+                    im = Image.open(io.BytesIO(logo_cli)).convert("RGBA")
+                    buf_logo = io.BytesIO()
+                    im.save(buf_logo, "PNG")
+                    buf_logo.seek(0)
+                    doc.add_picture(buf_logo, width=Cm(4.2))
+                except Exception:
+                    pass  # un logo ilegible no frena el documento
+            parrafos(d.get("texto"), "Subtitle")
+            hechos.add(0)
+            continue
+        if isinstance(b, int) and b in NOMBRES_BLOQUE:
+            if b not in hechos:
+                doc.add_heading(f"{b}. {NOMBRES_BLOQUE[b]}", 1)
+                hechos.add(b)
+            sub = _s(d.get("titulo"))
+            if sub and sub.lower() != NOMBRES_BLOQUE[b].lower():
+                doc.add_heading(sub, 2)
+        else:
+            doc.add_heading(_s(d.get("titulo")) or "Sección", 1)
+        if lay == "contenido_bullets":
+            parrafos(d.get("texto"))
+            for p in d.get("puntos") or []:
+                doc.add_paragraph(_s(p), style="List Bullet")
+        elif lay == "dos_columnas":
+            tabla([_s(d.get("col1_titulo")) or "Columna 1", _s(d.get("col2_titulo")) or "Columna 2"],
+                  [[d.get("col1_texto"), d.get("col2_texto")]], (7.2, 7.2))
+        elif lay == "dato_destacado":
+            p = doc.add_paragraph()
+            r = p.add_run(_s(d.get("cifra")))
+            r.bold, r.font.size = True, Pt(30)
+            r.font.color.rgb = azul(AZUL)
+            parrafos(d.get("texto"))
+        elif lay == "cita":
+            p = doc.add_paragraph()
+            r = p.add_run("“" + _s(d.get("cita") or d.get("texto")) + "”")
+            r.italic, r.font.size = True, Pt(14)
+            if _s(d.get("autor")):
+                doc.add_paragraph("— " + _s(d.get("autor")))
+        elif lay == "cronograma":
+            for e in d.get("etapas") or []:
+                if not isinstance(e, dict):
+                    continue
+                nombre = _s(e.get("nombre")) + (f" · {_s(e.get('periodo'))}" if _s(e.get("periodo")) else "")
+                doc.add_heading(nombre, 3)
+                for p in e.get("entregables") or []:
+                    doc.add_paragraph(_s(p), style="List Bullet")
+        elif lay == "tabla":
+            tabla(["Formato", "Cantidad"],
+                  [[f[0], f[1]] for f in d.get("filas") or [] if isinstance(f, (list, tuple)) and len(f) >= 2],
+                  (11.6, 2.8), derecha=(1,))
+    buf = io.BytesIO()
+    doc.save(buf)
     return buf.getvalue()
