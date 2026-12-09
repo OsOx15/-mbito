@@ -24,3 +24,10 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Imagen generada para las placas de Contenidos (Cloudflare Workers AI hoy; nano_banana cuando haya cupo).
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: IMAGE_PROVIDER
+        value: cloudflare

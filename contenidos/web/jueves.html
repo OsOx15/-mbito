@@ -63,6 +63,27 @@ input[type=range]{width:100%}
 .note{font-size:12.5px;color:var(--gris);text-align:center;max-width:560px}
 .msg{font-size:12.5px;color:#0E6B4A;margin-top:6px;min-height:1em}
 @media(max-width:1200px){.wrap{grid-template-columns:360px 1fr;height:auto}.pan.r{grid-column:1/-1}}
+/* ---- generar imagen con IA (placas de contexto y cierre) ---- */
+.ai{margin-top:12px;border:1px solid var(--borde);border-radius:10px;background:#fff}
+.ai>summary{list-style:none;cursor:pointer;padding:9px 12px;min-height:40px;box-sizing:border-box;font-weight:700;font-size:12.5px;line-height:1.3;font-family:inherit;color:var(--oscuro);display:flex;align-items:center;gap:8px}
+.ai>summary::-webkit-details-marker{display:none}
+.ai>summary::before{content:"";width:6px;height:6px;border-right:2px solid var(--azul);border-bottom:2px solid var(--azul);transform:rotate(-45deg);transition:transform .15s;flex:none}
+.ai[open]>summary::before{transform:rotate(45deg)}
+.ai>summary:focus-visible{outline:2px solid var(--azul);outline-offset:2px;border-radius:10px}
+.ai-b{padding:2px 12px 12px;display:flex;flex-direction:column;gap:9px}
+.ai .ai-nota{color:var(--gris);font-size:12px;line-height:1.35;margin:0!important}
+.ai .seg button{padding:5px 11px;font-size:12.5px}
+.ai input[type=text]{font-size:13.5px;padding:8px 10px;text-overflow:ellipsis;margin:0;width:100%;box-sizing:border-box}
+.ai-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;font-family:inherit;min-height:40px}
+.ai-btn:disabled{opacity:.7;cursor:wait}
+.ai-dots{display:none;gap:4px}.ai-btn.busy .ai-dots{display:inline-flex}
+.ai-dots i{width:5px;height:5px;border-radius:50%;background:#7fcde5;animation:aid 1s infinite ease-in-out}
+.ai-dots i:nth-child(2){animation-delay:.15s}.ai-dots i:nth-child(3){animation-delay:.3s}
+@keyframes aid{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+.ai .ai-msg{margin:0!important;font-size:12.5px;line-height:1.35;color:var(--gris)}
+.ai .ai-msg:empty{display:none}.ai .ai-msg.ok{color:#0E6B4A}
+.ai .ai-msg.warn{background:#fff4d6;color:#7a5800;border-radius:8px;padding:7px 10px}
+@media(prefers-reduced-motion:reduce){.ai-dots i{animation:none;opacity:.8}.ai>summary::before{transition:none}}
 </style></head><body>
 <div class="wrap">
 <div class="pan">
@@ -292,6 +313,7 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
  if(p.tipo==='cierre')body=`<div class="lab">Título</div><textarea data-f="cita" rows="2">${esc(p.cita)}</textarea><div class="lab">Bajada</div><textarea data-f="texto" rows="2">${esc(p.texto)}</textarea><small>El #hashtag va solo en azul y negrita.</small>`;
  if(p.tipo==='portada'||p.tipo==='contexto'||p.tipo==='cierre')body+=`<div class="lab">Foto</div><div class="file"><label>${p.foto?'Cambiar foto':'Subir foto'}<input type="file" accept="image/*" hidden></label>${p.foto?'<button class="btn g" data-q style="padding:9px 12px">Quitar</button>':''}</div>`+
   (p.foto?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
+  (p.tipo!=='portada'?bloqueIA(p):'')+
   `<label class="chkbox"><input type="checkbox" data-c="bn" ${p.bn?'checked':''}> Blanco y negro</label>`+
   rango('Zoom','zoom',50,200,Math.round((p.zoom||1)*100))+`<div class="row"><div>${rango('Horizontal','dx',-400,400,p.dx||0)}</div><div>${rango('Vertical','dy',-400,400,p.dy||0)}</div></div>`;
  if(p.tipo!=='cierre')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
@@ -299,16 +321,64 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
  const sel=()=>{if(car&&st.page!==i){st.page=i;document.querySelectorAll('.pg').forEach((x,j)=>x.classList.toggle('on',j===i));}};
  d.addEventListener('focusin',()=>{sel();draw();});
  if(car){d.querySelector('b').onclick=()=>{sel();draw();};
-  d.querySelector('select').onchange=e=>{const n=placa(e.target.value,{cita:p.cita,texto:p.texto,foto:p.foto});st.placas[i]=n;st.page=i;ui();draw();};
+  d.querySelector('select').onchange=e=>{const n=placa(e.target.value,{cita:p.cita,texto:p.texto,foto:p.foto,gen:p.gen&&{ok:p.gen.ok,open:p.gen.open,est:p.gen.est,det:p.gen.det}});st.placas[i]=n;st.page=i;ui();draw();};
   d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const j=i+ +b.dataset.m;if(j<0||j>=st.placas.length)return;[st.placas[i],st.placas[j]]=[st.placas[j],st.placas[i]];st.page=j;ui();draw();});
   d.querySelector('.x').onclick=()=>{st.placas.splice(i,1);st.page=Math.max(0,i-1);ui();draw();};}
  d.querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{p[el.dataset.f]=el.value;sel();draw();});
  d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value;p[el.dataset.r]=(el.dataset.r==='zoom'||el.dataset.r==='escala')?v/100:v;sel();draw();});
  d.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{p[el.dataset.c]=el.checked;sel();draw();});
  d.querySelectorAll('[data-s]').forEach(el=>{const k=el.dataset.s;const o=k==='fondo'?{celeste:'Celeste',gris:'Gris'}:{gris:'Gris oscuro',azul:'Azul'};seg(el,o,p[k],v=>{p[k]=v;sel();ui();draw();});});
- const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;p.foto=await prepararFoto(await leerArchivo(f));sel();ui();draw();};
- const q=d.querySelector('[data-q]');if(q)q.onclick=()=>{p.foto=null;ui();draw();};
+ const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;genReset(p);p.foto=await prepararFoto(await leerArchivo(f));sel();ui();draw();};
+ const q=d.querySelector('[data-q]');if(q)q.onclick=()=>{genReset(p);p.foto=null;ui();draw();};
+ const ai=d.querySelector('.ai');if(ai)cablearIA(d,ai,p,i);
  return d;}
+
+/* ---------- generar imagen con IA (solo placas contexto y cierre: la portada es una persona real) ---------- */
+// El estado vive en la placa (p.gen) porque las tarjetas se reconstruyen con ui(). Nunca se guarda en los borradores salvo {ok}.
+const AI_ERR={sin_claves:'La generación de imágenes no está disponible por ahora. Subí una foto con «Subir foto».',
+ cupo:'Se agotó el cupo diario de imágenes. Probá mañana o subí una foto con «Subir foto».',
+ rechazado:'No se pudo armar una imagen con este tema. Probá con otro detalle o subí una foto.',
+ sesion:'La sesión venció. Volvé a entrar y probá de nuevo.'};
+const AI_ERR_RED='No pudimos generar la imagen. Revisá la conexión y probá de nuevo, o subí una foto.';
+const AI_EST=[['editorial','Foto editorial'],['ilustracion','Ilustración conceptual'],['collage','Collage / Escena limpia']];
+function genDe(p){p.gen=Object.assign({open:false,est:'editorial',det:'',busy:false,msg:'',cl:'',ok:false,seq:0},p.gen);return p.gen;}
+function genReset(p){if(!p.gen)return;const g=genDe(p);g.seq++;g.busy=false;g.msg='';g.cl='';g.ok=false;} // foto nueva o quitada: gana la última acción
+function bloqueIA(p){const g=genDe(p);
+ return `<details class="ai"${g.open?' open':''}><summary>¿Querés generar una imagen para esta placa?</summary><div class="ai-b">`+
+  `<small class="ai-nota">Se arma a partir del titular y el texto que ya escribiste. Sin personas reconocibles ni logos.</small>`+
+  `<div class="seg ai-est" role="radiogroup" aria-label="Estética de la imagen">${AI_EST.map(([k,t])=>`<button type="button" role="radio" aria-checked="${g.est===k}" data-v="${k}" class="${g.est===k?'on':''}">${t}</button>`).join('')}</div>`+
+  `<input type="text" class="ai-det" maxlength="140" autocomplete="off" value="${esc(g.det)}" title="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" placeholder="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" aria-label="Detalle opcional de la imagen">`+
+  `<button type="button" class="btn ai-btn${g.busy?' busy':''}"${g.busy?' disabled aria-busy="true"':''}><span class="ai-t">${g.busy?'Generando imagen…':g.ok?'🔄 Generar otra variante':'✨ Generar imagen'}</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`+
+  `<small class="ai-msg${g.cl?' '+g.cl:''}" role="status" aria-live="polite">${esc(g.msg)}</small></div></details>`;}
+function contextoIA(p,g){const f=ficha();const limpio=t=>(t||'').replace(/\*\*/g,'').replace(/[()\[\]]/g,'').trim();
+ let titular=limpio(p.cita)||limpio(p.texto);
+ if(p.tipo==='cierre'&&(!limpio(p.cita)||limpio(p.cita)===CIE_T)){const por=st.placas.find(x=>x.tipo==='portada');titular=limpio(por&&por.cita);} // el título del cierre es un aviso fijo: ilustra la idea de la entrevista
+ const quien=[f.cargo,f.empresa].filter(Boolean).join(', ');
+ return {titular:titular.slice(0,500),body:{plantilla:'Jueves de CEOs',tematica:'',formato:PRE[st.pre].n,cintillo:TIPOS[p.tipo],titular:titular.slice(0,500),
+  texto:('Contexto de la entrevista: '+quien+(p.tipo==='contexto'?'. '+limpio(p.texto):'')).slice(0,500),estetica:g.est,detalle:g.det.trim()}};}
+function cablearIA(d,ai,p,i){const g=genDe(p);
+ ai.addEventListener('toggle',()=>{g.open=ai.open;});
+ ai.querySelectorAll('.ai-est button').forEach(b=>b.onclick=()=>{g.est=b.dataset.v;ai.querySelectorAll('.ai-est button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on?'true':'false');});});
+ const det=ai.querySelector('.ai-det');det.oninput=()=>{g.det=det.value;};
+ det.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();iaGenerar(d,p);}};
+ ai.querySelector('.ai-btn').onclick=()=>iaGenerar(d,p);}
+async function iaGenerar(d,p){const g=genDe(p);if(g.busy)return;
+ const c=contextoIA(p,g);
+ if(!c.titular){g.msg='Escribí primero el texto de la placa para que la imagen tenga de qué hablar.';g.cl='warn';ui();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const campo=t&&t.querySelector('[data-f]');if(campo)campo.focus();return;}
+ const mi=++g.seq,ctl=new AbortController();g.busy=true;g.msg='Esto tarda entre 10 y 30 segundos. Mientras tanto podés seguir editando.';g.cl='';ui();
+ const corte=setTimeout(()=>ctl.abort(),45000);
+ let r=null;
+ try{const resp=await fetch('/ambito/api/imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(c.body),signal:ctl.signal});r=await resp.json();}catch(e){r=null;}
+ clearTimeout(corte);
+ const vigente=()=>st.placas.includes(p)&&g.seq===mi; // la placa se quitó, cambió de tipo, o se subió/quitó la foto: se descarta
+ if(!vigente())return;
+ const falla=t=>{g.busy=false;g.msg=t;g.cl='warn';ui();};
+ if(!r||!r.ok||!r.imagen){falla(r&&AI_ERR[r.codigo]||AI_ERR_RED);return;}
+ const foto=await prepararFoto(r.imagen); // misma preparación que una foto subida, sin forzar blanco y negro
+ if(!vigente())return;
+ if(!foto){falla(AI_ERR_RED);return;}
+ p.foto=foto;g.busy=false;g.ok=true;g.msg='Imagen generada · podés ajustar zoom y encuadre.';g.cl='ok';
+ ui();draw();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const b=t&&t.querySelector('.ai-btn');if(b)b.focus();}
 function ui(){const car=st.pre==='carrusel';
  seg($('pre'),Object.fromEntries(Object.entries(PRE).map(([k,v])=>[k,v.n])),st.pre,k=>{st.pre=k;st.page=0;ui();draw();});
  $('preHelp').textContent=PRE[st.pre].help;
@@ -337,6 +407,7 @@ function check(){const L=[];const add=(lv,t)=>L.push([lv,t]);const f=ficha();
    if(!st.logo)add('w','Falta el logo de la empresa (va en la portada).');}
   if(p.tipo==='contexto'){if(!p.texto.trim())add('e',n+'falta el texto de contexto.');if(!p.foto)add('w',n+'falta la foto.');if(r.entra===false)add('e',n+'el texto no entra: acortalo.');}
   if(p.tipo==='cierre'){if(!p.foto)add('w',n+'falta la foto del cierre (va abajo, sobre el fondo gris).');if(!p.cita.trim())add('e',n+'falta el título del cierre.');if(r.choca)add('e',n+'el texto del cierre es muy largo: pisa la foto.');}
+  if(p.gen&&p.gen.ok&&p.foto&&p.tipo!=='portada'&&p.tipo!=='cita')add('w',n+'imagen generada: revisá que no tenga texto, personas ni logos antes de publicar.');
   if(p.tipo==='cita'){if(!p.cita.trim())add('e',n+'falta la cita.');if(r.entra===false)add('e',n+'el texto no entra: acortalo.');if(r.kws>1)add('e',n+'hay más de una palabra clave entre corchetes: dejá una sola.');
    if(st.tool!=='color'&&r.kws===0)add('w',n+`${TOOLS[st.tool]}: marcá la palabra clave [entre corchetes].`);}});
  if(st.pre==='carrusel'){if(!portadas)add('e','El carrusel no tiene portada.');if(!st.placas.some(p=>p.tipo==='cierre'))add('w','Falta la placa de cierre.');
@@ -376,7 +447,7 @@ function interpretar(texto){const fi={};const bloques=[];let actual=null,hubo=fa
  return [fi,placas];}
 $('armar').onclick=()=>{const [fi,pl]=interpretar($('doc').value);if(!pl.length){alert('No encontré placas en el texto. Revisá las etiquetas (PORTADA, CONTEXTO, PLACA 3, CIERRE).');return;}
  if(!confirm(`Se arman ${pl.length} placas y reemplazan las actuales. ¿Seguimos?`))return;
- const fotos=st.placas.filter(p=>p.foto);pl.forEach(p=>{const v=fotos.find(f=>f.tipo===p.tipo);if(v&&(p.tipo==='portada'||p.tipo==='contexto')){p.foto=v.foto;p.zoom=v.zoom;p.dx=v.dx;p.dy=v.dy;}});
+ const fotos=st.placas.filter(p=>p.foto);pl.forEach(p=>{const v=fotos.find(f=>f.tipo===p.tipo);if(v&&(p.tipo==='portada'||p.tipo==='contexto')){p.foto=v.foto;p.zoom=v.zoom;p.dx=v.dx;p.dy=v.dy;if(v.gen&&v.gen.ok)p.gen={ok:true};}});
  st.placas=pl;if(fi.nombre)$('fNom').value=fi.nombre;if(fi.cargo)$('fCar').value=fi.cargo;if(fi.empresa)$('fEmp').value=fi.empresa;st.page=0;ui();draw();};
 
 /* ---------- descargas ---------- */
@@ -421,7 +492,7 @@ const BK='ambito_jueves_borradores';
 function borradores(){try{return JSON.parse(localStorage.getItem(BK)||'{}');}catch(e){return {};}}
 function listar(){const b=borradores();const ks=Object.keys(b).sort((x,y)=>(b[y].fecha||'').localeCompare(b[x].fecha||''));
  $('bList').innerHTML=ks.length?ks.map(k=>`<option value="${esc(k)}">${esc(k)} · ${esc((b[k].fecha||'').slice(0,16).replace('T',' '))}</option>`).join(''):'<option value="">(sin borradores)</option>';}
-const empacar=p=>Object.assign({},p,{foto:p.foto?p.foto.src:null});
+const empacar=p=>Object.assign({},p,{foto:p.foto?p.foto.src:null,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
 async function desempacar(p){const n=Object.assign(placa(p.tipo),p);n.foto=p.foto?await prepararFoto(p.foto):null;return n;}
 $('bSave').onclick=()=>{const t=$('bTit').value.trim()||ficha().empresa||'Borrador';const b=borradores();
  b[t]={fecha:new Date().toISOString(),pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,placas:st.placas.map(empacar),unica:empacar(st.unica)};

@@ -95,6 +95,28 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
 .step.hi{background:#eef8fc;border-left-color:#7fcde5}
 #cv{max-height:calc(100vh - 170px);box-shadow:0 8px 30px rgba(2,42,170,.14)}
 @media(max-width:1200px){.wrap{height:auto}}
+
+/* ---- generar imagen con IA (bloque dentro de "Foto") ---- */
+.ai{margin-top:12px;border:1px solid var(--borde);border-radius:10px;background:#fff}
+.ai>summary{list-style:none;cursor:pointer;padding:9px 12px;min-height:40px;box-sizing:border-box;font-weight:700;font-size:12.5px;line-height:1.3;font-family:inherit;color:var(--oscuro);display:flex;align-items:center;gap:8px}
+.ai>summary::-webkit-details-marker{display:none}
+.ai>summary::before{content:"";width:6px;height:6px;border-right:2px solid var(--azul);border-bottom:2px solid var(--azul);transform:rotate(-45deg);transition:transform .15s;flex:none}
+.ai[open]>summary::before{transform:rotate(45deg)}
+.ai>summary:focus-visible{outline:2px solid var(--azul);outline-offset:2px;border-radius:10px}
+.ai-b{padding:2px 12px 12px;display:flex;flex-direction:column;gap:9px}
+.ai-nota{color:var(--gris);font-size:12px;line-height:1.35;margin:0!important}
+.ai .seg button{padding:5px 11px;font-size:12.5px}
+.ai input[type=text]{font-size:13.5px;padding:8px 10px;text-overflow:ellipsis;margin:0;width:100%;box-sizing:border-box}
+.ai-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;font-family:inherit;min-height:40px}
+.ai-btn:disabled{opacity:.7;cursor:wait}
+.ai-dots{display:none;gap:4px}.ai-btn.busy .ai-dots{display:inline-flex}
+.ai-dots i{width:5px;height:5px;border-radius:50%;background:#7fcde5;animation:aid 1s infinite ease-in-out}
+.ai-dots i:nth-child(2){animation-delay:.15s}.ai-dots i:nth-child(3){animation-delay:.3s}
+@keyframes aid{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+.ai-msg{margin:0!important;font-size:12.5px;line-height:1.35;color:var(--gris)}
+.ai-msg:empty{display:none}.ai-msg.ok{color:#0E6B4A}
+.ai-msg.warn{background:#fff4d6;color:#7a5800;border-radius:8px;padding:7px 10px}
+@media(prefers-reduced-motion:reduce){.ai-dots i{animation:none;opacity:.8}.ai>summary::before{transition:none}}
 </style></head><body>
 <header><img src="{{G:redes_logo_blanco.png}}" alt="ámbito"><h1>Plantillas para redes</h1><p>Elegí, escribí y descargá. Las medidas, colores y márgenes ya están fijos.</p></header>
 <div class="wrap">
@@ -108,6 +130,20 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
   <div class="file"><label for="ph">Subir foto</label><input type="file" id="ph" accept="image/*" hidden><button class="btn g" id="phClear" style="padding:9px 12px">Quitar</button></div>
   <div class="lab" style="margin-top:10px">Encuadre vertical</div><input type="range" id="phY" min="0" max="100" value="35">
   <div class="lab">Zoom</div><input type="range" id="phZ" min="100" max="200" value="100">
+  <details class="ai" id="aiBox">
+   <summary id="aiSum">¿Querés generar una imagen para esta placa?</summary>
+   <div class="ai-b">
+    <small class="ai-nota">Se arma a partir del titular y el texto que ya escribiste. Sin personas reconocibles ni logos.</small>
+    <div class="seg" id="aiEst" role="radiogroup" aria-label="Estética de la imagen">
+     <button type="button" role="radio" aria-checked="true" data-v="editorial" class="on">Foto editorial</button>
+     <button type="button" role="radio" aria-checked="false" data-v="ilustracion">Ilustración conceptual</button>
+     <button type="button" role="radio" aria-checked="false" data-v="collage">Collage / Escena limpia</button>
+    </div>
+    <input type="text" id="aiDet" maxlength="140" autocomplete="off" title="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" placeholder="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" aria-label="Detalle opcional de la imagen">
+    <button type="button" class="btn ai-btn" id="aiBtn"><span class="ai-t">✨ Generar imagen</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
+    <small class="ai-msg" id="aiMsg" role="status" aria-live="polite"></small>
+   </div>
+  </details>
   <small id="phHelp">Usá fotos limpias: sin logos, zócalos ni el "50" de otras piezas. Una sola marca de Ámbito por pieza.</small></div>
  <div class="step"><label data-t="Cintillo"></label><input type="text" id="cin2" placeholder="Lugar · hora (ej.: Casa Rosada · 10:15)"><small id="cinHelp"></small></div>
  <div class="step"><label data-t="Titular" id="titLab"></label><textarea id="tit" rows="3"></textarea><small id="titHelp"></small></div>
@@ -235,6 +271,7 @@ function ui(){
  show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',true);
  show('phBox',!s.efe&&!(s.quote&&car));
  show('pagesBox',car);
+ aiUI(s,car);
  show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
  $('titLab').dataset.t=s.quote?(car?'Título de la portada':'La frase'):s.efe?'Título':'Titular';
  $('bajLab').dataset.t=s.efe?'Texto':(s.quote?'Bajada de la portada':'Bajada');
@@ -283,8 +320,49 @@ function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').repl
 $('addPg').onclick=()=>{P().push(SEC[st.sec].quote?{tg:'',q:'',n:'',c:'',ctx:'',fy:.35}:{type:'texto',a:'',c:''});ui();st.page=P().length;draw();};
 ['tit','baj','cin2','cifra','viejo','cieT','cieB','qNom','qCar','qCtx','efeDate','efeYear'].forEach(id=>$(id).addEventListener('input',()=>{if(['tit','baj','cin2','qNom','qCar','qCtx'].includes(id))st.custom=true;if(id==='cieT'||id==='cieB')st.cie[st.cieMode]={t:$('cieT').value,b:$('cieB').value};pedirDraw();}));
 ['phY','phZ'].forEach(id=>$(id).addEventListener('input',pedirDraw));
-$('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;draw();};im.src=r.result;};r.readAsDataURL(f);};
-$('phClear').onclick=()=>{photoImg=null;st.demo=false;$('ph').value='';draw();};
+$('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;aiCancel();const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;aiGen=false;aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};im.src=r.result;};r.readAsDataURL(f);};
+$('phClear').onclick=()=>{aiCancel();photoImg=null;st.demo=false;aiGen=false;$('ph').value='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};
+/* ---------- generar imagen con IA ---------- */
+// Solo donde la foto no es de una persona: placa, historia, portada de reel y portada del carrusel de noticias.
+let aiSeq=0,aiCtl=null,aiBusy=false,aiGen=false,aiEst='editorial',aiAutoPrev=null,aiVis=true;
+const AI_ERR={sin_claves:'La generación de imágenes no está disponible por ahora. Subí una foto con «Subir foto».',
+ cupo:'Se agotó el cupo diario de imágenes. Probá mañana o subí una foto con «Subir foto».',
+ rechazado:'No se pudo armar una imagen con este tema. Probá con otro detalle o subí una foto.',
+ sesion:'La sesión venció. Volvé a entrar y probá de nuevo.'};
+const AI_ERR_RED='No pudimos generar la imagen. Revisá la conexión y probá de nuevo, o subí una foto.';
+function aiMsg(t,cl){const m=$('aiMsg');m.textContent=t||'';m.className='ai-msg'+(cl?' '+cl:'');}
+function aiBtnUI(){const b=$('aiBtn');b.disabled=aiBusy;b.classList.toggle('busy',aiBusy);b.setAttribute('aria-busy',aiBusy?'true':'false');
+ b.querySelector('.ai-t').textContent=aiBusy?'Generando imagen…':(aiGen?'🔄 Generar otra variante':'✨ Generar imagen');}
+function aiCancel(){aiSeq++;if(aiCtl){aiCtl.abort();aiCtl=null;}if(aiBusy){aiBusy=false;aiMsg('');}aiBtnUI();} // la última acción gana
+function aiUI(s,car){const vis=!s.efe&&!s.quote;
+ if(aiVis&&!vis)aiCancel();aiVis=vis;show('aiBox',vis);
+ $('aiSum').textContent=car?'¿Querés generar una imagen para esta portada?':'¿Querés generar una imagen para esta placa?';
+ const abrir=!photoImg||st.demo||aiGen;if(abrir!==aiAutoPrev){aiAutoPrev=abrir;$('aiBox').open=abrir;}
+ aiBtnUI();}
+$('aiEst').querySelectorAll('button').forEach(b=>b.onclick=()=>{aiEst=b.dataset.v;$('aiEst').querySelectorAll('button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on?'true':'false');});});
+$('aiDet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();aiGenerar();}});
+$('aiBtn').onclick=aiGenerar;
+async function aiGenerar(){
+ if(aiBusy)return;
+ const titular=$('tit').value.trim();
+ if(!titular){aiMsg('Escribí primero el titular para que la imagen tenga de qué hablar.','warn');$('tit').focus();return;}
+ const body=JSON.stringify({plantilla:'General redes',tematica:SEC[st.sec].n,formato:FMT[st.fmt].n,cintillo:$('cin2').value.trim().slice(0,500),titular:titular.slice(0,500),texto:$('baj').value.trim().slice(0,500),estetica:aiEst,detalle:$('aiDet').value.trim()});
+ const mi=++aiSeq,ctl=new AbortController();aiCtl=ctl;aiBusy=true;aiBtnUI();aiMsg('Esto tarda entre 10 y 30 segundos. Mientras tanto podés seguir editando.');
+ const corte=setTimeout(()=>ctl.abort(),45000);
+ let r=null;
+ try{const resp=await fetch('/ambito/api/imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body,signal:ctl.signal});
+  r=await resp.json();}catch(e){r=null;}
+ clearTimeout(corte);
+ if(mi!==aiSeq)return; // cambió la foto o se ocultó el bloque mientras tanto: se descarta
+ const fin=(t,cl)=>{aiCtl=null;aiBusy=false;aiBtnUI();aiMsg(t,cl);};
+ if(!r||!r.ok||!r.imagen){fin(r&&AI_ERR[r.codigo]||AI_ERR_RED,'warn');return;}
+ const im=new Image();
+ const cargada=await new Promise(res=>{im.onload=()=>res(true);im.onerror=()=>res(false);im.src=r.imagen;});
+ if(mi!==aiSeq)return;
+ if(!cargada){fin(AI_ERR_RED,'warn');return;}
+ photoImg=im;st.demo=false;aiGen=true; // zoom y encuadre se conservan; si falló, queda la imagen anterior
+ fin('Imagen generada · podés ajustar zoom y encuadre.','ok');
+ aiUI(SEC[st.sec],st.fmt==='carrusel');draw();$('aiBtn').focus();}
 function loadDemo(){if(!DEMO[st.sec])return;const sec=st.sec,im=new Image();im.onload=()=>{if(sec!==st.sec||!st.demo)return;photoImg=im;draw();};im.src=DEMO[st.sec];} // si mientras cargaba cambió la sección o se subió una foto, no la pisa
 function loadTDemo(){st.tpages.forEach((p,i)=>{if(!TDEMO[i])return;const im=new Image();im.onload=()=>{p.img=im;p.demo=true;draw();};im.src=TDEMO[i];});}
 
@@ -617,6 +695,7 @@ function check(){const s=SEC[st.sec];const L=[];const add=(lv,t)=>L.push([lv,t])
   if(st.efe!=='fecha')add('w','Los recursos (mes, semana, línea) van cuando suman. La pieza de todos los días es la fecha en serif.');}
  if(!s.efe&&!(s.quote&&car)){if(!photoImg&&!car)add('e','Falta la foto.');
   if(st.demo&&photoImg&&!car)add('w','Es la foto de ejemplo: subí la de la nota.');
+  if(aiGen&&photoImg)add('w','Imagen generada: revisá que no tenga texto, personas ni logos antes de publicar.');
   add('w','Foto limpia: sin logos ni el "50" de otras piezas.');}
  if(!$('cin2').value.trim())add('w',s.quote?'Falta el tema en el cintillo.':s.efe?'Falta el texto del cintillo (ej.: Hoy).':'Falta el lugar u hora en el cintillo.');
  if(car){const N=P().length+2;if(N<3)add('e','El carrusel necesita al menos una página interior.');else add('ok',`Carrusel de ${N} páginas, doblada automática.`);

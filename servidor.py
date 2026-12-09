@@ -6,6 +6,7 @@ Servidor de la app (lo que corre Render): la app de Streamlit (app.py) más unas
 - GET /sw.js         Service Worker: guarda la pantalla de carga de Ámbito y la muestra si el
                      servidor está despertando, en vez de la pantalla genérica de Render.
 - GET /ambito/...    pantalla de carga, logo e íconos, con caché larga en el navegador.
+- POST /ambito/api/imagen  genera una imagen para una placa de Contenidos (services/image_generator.py).
 - POST /api/sesion   guarda la sesión de 24 h (cookie firmada `ambito_auth`, ver sesion.py).
 - POST /api/salir    cierra la sesión (borra la cookie).
 - El HTML inicial de la app sale con lang="es" y la pantalla de carga de Ámbito (estaticos/portada.html)
@@ -24,6 +25,7 @@ import json
 import mimetypes
 import re
 import threading
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -194,6 +196,75 @@ async def asset(request):
     return FileResponse(ruta, media_type=tipo, headers={"Cache-Control": "public, max-age=604800, immutable"})
 
 
+# ---------------------------------------------------------------- imagen generada para una placa (Contenidos)
+
+CAMPOS_IMAGEN = ("plantilla", "tematica", "formato", "cintillo", "titular", "texto", "estetica", "detalle")
+ESTETICAS_IMAGEN = ("editorial", "ilustracion", "collage")
+MAXIMO_CAMPO_IMAGEN = 600
+MAXIMO_CUERPO_IMAGEN = 20_000
+MAX_IMAGENES_POR_HORA = 30
+_imagenes_por_sesion: dict[str, list[float]] = {}  # firma de la cookie -> momentos de cada generación (en memoria)
+_candado_imagenes = threading.Lock()
+
+
+def _cupo_imagenes(request) -> bool:
+    """True si esta sesión todavía puede generar (máx. 30 por hora); registra el intento."""
+    import sesion
+
+    clave = request.cookies.get(sesion.COOKIE, "")
+    ahora = time.time()
+    with _candado_imagenes:
+        vigentes = [t for t in _imagenes_por_sesion.get(clave, []) if ahora - t < 3600]
+        if len(vigentes) >= MAX_IMAGENES_POR_HORA:
+            _imagenes_por_sesion[clave] = vigentes
+            return False
+        vigentes.append(ahora)
+        _imagenes_por_sesion[clave] = vigentes
+        if len(_imagenes_por_sesion) > 500:  # limpieza de sesiones viejas
+            for k in [k for k, v in _imagenes_por_sesion.items() if not v or ahora - v[-1] >= 3600]:
+                _imagenes_por_sesion.pop(k, None)
+    return True
+
+
+def _generar_imagen(ctx: dict) -> dict:
+    from dotenv import load_dotenv
+
+    load_dotenv(CARPETA / ".env")  # igual que app.py: en local las claves vienen del .env
+    from services import image_generator
+
+    return image_generator.generar_para_pieza(ctx)
+
+
+async def imagen(request):
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    try:
+        cuerpo = await request.body()
+        if len(cuerpo) > MAXIMO_CUERPO_IMAGEN:
+            return JSONResponse({"ok": False, "codigo": "rechazado"}, headers=sin_cache)
+        ctx = json.loads(cuerpo)
+        if not isinstance(ctx, dict):
+            raise ValueError("formato")
+        ctx = {k: ctx.get(k, "") for k in CAMPOS_IMAGEN}
+        if any(not isinstance(v, str) or len(v) > MAXIMO_CAMPO_IMAGEN for v in ctx.values()):
+            raise ValueError("campos")
+        if ctx["estetica"] not in ESTETICAS_IMAGEN or not ctx["titular"].strip():
+            raise ValueError("estetica o titular")
+    except Exception:
+        return JSONResponse({"ok": False, "codigo": "rechazado"}, headers=sin_cache)
+    if not _cupo_imagenes(request):
+        return JSONResponse({"ok": False, "codigo": "cupo"}, headers=sin_cache)
+    try:
+        r = await run_in_threadpool(_generar_imagen, ctx)  # fuera del event loop: tarda varios segundos
+    except Exception as error:
+        print(f"imagen: {type(error).__name__}")
+        return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
+    if not r.get("ok"):
+        return JSONResponse({"ok": False, "codigo": r.get("codigo", "red")}, headers=sin_cache)
+    return JSONResponse({"ok": True, "imagen": r["data_url"], "proveedor": r["proveedor"]}, headers=sin_cache)
+
+
 # ---------------------------------------------------------------- HTML inicial con la pantalla de Ámbito
 
 RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js")
@@ -305,6 +376,7 @@ app = st.App(
         Route("/ambito/h/{nombre}", herramienta, methods=["GET"]),
         Route("/ambito/a/{tipo}/{nombre}", asset, methods=["GET"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
+        Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),
