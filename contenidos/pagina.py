@@ -33,9 +33,9 @@ TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
 
 
 # el cuadro toma el alto de la herramienta (se baja con la página) y la vista previa acompaña al bajar
-DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=window.parent,D=document;"
+DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=window.parent,D=document,U=0,R=0;"
               "function w(){return D.querySelector('.wrap')}"
-              "function seguir(){if(!f.isConnected){P.document.removeEventListener('scroll',seguir,true);return}"
+              "function seguir(){if(!f.isConnected){P.document.removeEventListener('scroll',pedir,true);return}"
               "var m=D.querySelector('.mid'),W=w();if(!m||!W)return;"
               "if(P.innerWidth<=960){m.style.transform='';m.dataset.d=0;return}"
               "var d0=parseFloat(m.dataset.d)||0,libre=W.getBoundingClientRect().bottom-(m.getBoundingClientRect().top-d0)-m.offsetHeight;"
@@ -43,9 +43,10 @@ DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=
               "m.dataset.d=d;m.style.transform=d?'translateY('+d+'px)':''}"
               "function alto(){D.documentElement.style.setProperty('--alto-vista',P.innerHeight+'px');var W=w();if(!W)return;"
               "var h=Math.ceil(W.getBoundingClientRect().bottom+scrollY)+6;"
-              "f.style.setProperty('height',h+'px','important');seguir()}"
+              "if(Math.abs(h-U)>1){U=h;f.style.setProperty('height',h+'px','important')}seguir()}"
+              "function pedir(){if(R)return;R=P.requestAnimationFrame(function(){R=0;seguir()})}"
               "addEventListener('load',function(){var W=w();if(W)new ResizeObserver(alto).observe(W);alto()});"
-              "P.addEventListener('resize',alto);P.document.addEventListener('scroll',seguir,true)})()</script>")
+              "P.addEventListener('resize',alto);P.document.addEventListener('scroll',pedir,{capture:true,passive:true})})()</script>")
 
 
 def version_herramienta(nombre: str) -> float:

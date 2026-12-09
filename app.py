@@ -113,6 +113,15 @@ const _ps=history.pushState;
 history.pushState=function(){const r=_ps.apply(this,arguments);fade();return r;};
 addEventListener('popstate',fade);
 window.ambTemaAplicar=aplicar;aplicar();
+// Mr. Ámbito: abrir y cerrar sin viaje al servidor (data-mr="1" en <html>; el panel y el lanzador siempre están en la página).
+// El clic se atiende en captura y no le llega a Streamlit, así no hay rerun. Queda guardado para volver a abrirlo al navegar o recargar.
+const KM='ambito-mr',R=document.documentElement;
+const mr=(abrir)=>{if(abrir)R.dataset.mr='1';else delete R.dataset.mr;try{sessionStorage.setItem(KM,abrir?'1':'0')}catch(e){}
+ if(abrir)setTimeout(()=>{const i=document.querySelector('.st-key-mr_panel [data-testid="stTextInput"] input');if(i)i.focus()},60);};
+try{if(sessionStorage.getItem(KM)==='1')R.dataset.mr='1'}catch(e){}
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+ if(t.closest('.st-key-mr_lanzador button')){e.stopPropagation();e.preventDefault();mr(true);}
+ else if(t.closest('.st-key-mr_cerrar button')){e.stopPropagation();e.preventDefault();mr(false);}},true);
 // pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
 if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}
@@ -202,7 +211,6 @@ def mostrar_error(titulo: str, error: Exception) -> None:
 
 
 def guardar(base: Path) -> None:
-    analisis_anteriores.clear()  # el análisis nuevo aparece enseguida en «Análisis anteriores»
     """Persiste el análisis actual (JSON con el chat, Markdown y Word)."""
     s = st.session_state
     datos = {"audio": s.nombre, "chat": s.chat, **s.resultado}
@@ -210,6 +218,7 @@ def guardar(base: Path) -> None:
         json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
     me.escribir_md(base.with_name(base.name + "_momentos.md"), s.nombre, s.resultado)
     me.escribir_docx(base.with_name(base.name + "_momentos.docx"), s.nombre, s.resultado)
+    analisis_anteriores.clear()  # el análisis nuevo aparece enseguida en «Análisis anteriores»
 
 
 def cargar(base: Path) -> None:
@@ -226,7 +235,7 @@ def cargar(base: Path) -> None:
     s.base = base
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def analisis_anteriores() -> dict[str, Path]:
     opciones = {}
     for j in sorted(me.SALIDAS.glob("*_momentos.json"), key=lambda p: p.stat().st_mtime, reverse=True):

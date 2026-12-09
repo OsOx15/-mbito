@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{background:#F8FAFC}</style>
 <title>Plantillas Ámbito · redes</title>
 <style>
 @font-face{font-family:Lato;font-weight:400;src:url({{F:Lato-Regular.ttf}})}
@@ -192,10 +193,14 @@ const st={fmt:'placa',sec:'mundo',tool:'solapa',dir:'up',photo:null,demo:true,pa
 const $=id=>document.getElementById(id);
 function P(){return SEC[st.sec].quote?st.tpages:st.pages;}
 const cv=$('cv'),ctx=cv.getContext('2d');
-let photoImg=null;
+let photoImg=null,pgFirma='';
 
 /* ---------- UI ---------- */
-function seg(el,opts,cur,on){el.innerHTML='';for(const [k,v] of Object.entries(opts)){const b=document.createElement('button');b.innerHTML=v.html||v;b.className=k===cur?'on':'';b.dataset.k=k;if(v.dis)b.disabled=true;b.onclick=()=>on(k);el.appendChild(b);}}
+function seg(el,opts,cur,on){const ks=Object.keys(opts);
+ // si ya están los mismos botones (mismas claves, mismo orden) no se vacía el contenedor: solo se actualiza estado y handler
+ const igual=el.children.length===ks.length&&ks.every((k,i)=>el.children[i].dataset.k===k);
+ if(!igual){el.innerHTML='';for(const k of ks){const v=opts[k];const b=document.createElement('button');b.innerHTML=v.html||v;b.dataset.k=k;el.appendChild(b);}}
+ ks.forEach((k,i)=>{const v=opts[k],b=el.children[i];b.className=k===cur?'on':'';b.disabled=!!v.dis;b.onclick=()=>on(k);});}
 function defaults(){if(st.custom)return;const s=SEC[st.sec];let h=s.h,b=s.b||'',c=s.ej;
  if(s.quote&&st.fmt==='carrusel'){h='Las frases de la [semana]';b='Lo que dijeron esta semana los protagonistas de la política y la economía.';c='Semana del 16 al 20 de noviembre';}
  if(s.efe){const E=EFER[st.efe];h=E.h;b=E.b;c=E.c;}
@@ -246,6 +251,9 @@ function ui(){
  // numerar los pasos visibles
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
  // páginas
+ // solo se reconstruyen si cambia su firma (cantidad, tipo, foto): al escribir o cambiar de pestaña no se tocan
+ const sigPg=JSON.stringify([s.quote,st.fmt,P().map(p=>[p.type,!!p.img,p.demo])]);
+ if(sigPg!==pgFirma){pgFirma=sigPg;
  const PG=$('pages');PG.innerHTML='';
  P().forEach((p,i)=>{const d=document.createElement('div');d.className='pg';
   if(s.quote){
@@ -256,7 +264,7 @@ function ui(){
     `<div class="file"><label>${p.img?(p.demo?'Cambiar la foto de ejemplo':'Cambiar foto'):'Subir foto'}<input type="file" accept="image/*" hidden></label></div>`+
     `<div class="lab" style="margin-top:8px">Encuadre</div><input type="range" data-r="fy" min="0" max="100" value="${Math.round((p.fy==null?.35:p.fy)*100)}">`;
    d.querySelector('input[type=file]').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{p.img=im;p.demo=false;st.page=i+1;ui();draw();};im.src=r.result;};r.readAsDataURL(f);};
-   d.querySelector('[data-r]').oninput=e=>{p.fy=e.target.value/100;st.page=i+1;draw();};
+   d.querySelector('[data-r]').oninput=e=>{p.fy=e.target.value/100;st.page=i+1;pedirDraw();};
   }else{
   d.innerHTML=`<div class="top"><b>Página ${i+2}</b><select>${['cifra','lista','texto'].map(t=>`<option value="${t}" ${p.type===t?'selected':''}>${{cifra:'Una cifra',lista:'Lista de 3',texto:'Título y texto'}[t]}</option>`).join('')}</select><button class="x">Quitar</button></div>`+
    (p.type==='cifra'?`<input type="text" data-f="a" placeholder="Cifra (ej.: 14)" value="${esc(p.a)}"><input type="text" data-f="b" placeholder="Qué es la cifra" value="${esc(p.b)}"><textarea data-f="c" rows="2" placeholder="Contexto">${esc(p.c)}</textarea>`:
@@ -265,16 +273,16 @@ function ui(){
    `<input type="text" data-f="src" placeholder="Fuente (opcional)" value="${esc(p.src||'')}">`;
   d.querySelector('select').onchange=e=>{p.type=e.target.value;ui();st.page=i+1;draw();};}
   d.querySelector('.x').onclick=()=>{P().splice(i,1);st.page=0;ui();draw();};
-  d.querySelectorAll('[data-f]').forEach(inp=>inp.oninput=()=>{p[inp.dataset.f]=inp.value;st.page=i+1;draw();});
-  PG.appendChild(d);});
+  d.querySelectorAll('[data-f]').forEach(inp=>inp.oninput=()=>{p[inp.dataset.f]=inp.value;st.page=i+1;pedirDraw();});
+  PG.appendChild(d);});}
  $('addPg').disabled=P().length>=8;$('addPg').textContent=s.quote?'+ Agregar frase':'+ Agregar página interior';
  show('dlAllVid',car);
  show('dlAll',car);
 }
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 $('addPg').onclick=()=>{P().push(SEC[st.sec].quote?{tg:'',q:'',n:'',c:'',ctx:'',fy:.35}:{type:'texto',a:'',c:''});ui();st.page=P().length;draw();};
-['tit','baj','cin2','cifra','viejo','cieT','cieB','qNom','qCar','qCtx','efeDate','efeYear'].forEach(id=>$(id).addEventListener('input',()=>{if(['tit','baj','cin2','qNom','qCar','qCtx'].includes(id))st.custom=true;if(id==='cieT'||id==='cieB')st.cie[st.cieMode]={t:$('cieT').value,b:$('cieB').value};draw();}));
-['phY','phZ'].forEach(id=>$(id).addEventListener('input',draw));
+['tit','baj','cin2','cifra','viejo','cieT','cieB','qNom','qCar','qCtx','efeDate','efeYear'].forEach(id=>$(id).addEventListener('input',()=>{if(['tit','baj','cin2','qNom','qCar','qCtx'].includes(id))st.custom=true;if(id==='cieT'||id==='cieB')st.cie[st.cieMode]={t:$('cieT').value,b:$('cieB').value};pedirDraw();}));
+['phY','phZ'].forEach(id=>$(id).addEventListener('input',pedirDraw));
 $('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;draw();};im.src=r.result;};r.readAsDataURL(f);};
 $('phClear').onclick=()=>{photoImg=null;st.demo=false;$('ph').value='';draw();};
 function loadDemo(){if(!DEMO[st.sec])return;const im=new Image();im.onload=()=>{photoImg=im;draw();};im.src=DEMO[st.sec];}
@@ -546,7 +554,17 @@ function hex(c){c=c.replace('#','');return [0,2,4].map(i=>parseInt(c.substr(i,2)
 /* ---------- dibujar y controlar ---------- */
 let last={};
 function pageList(){if(st.fmt!=='carrusel')return [FMT[st.fmt].n];const N=P().length+2;return ['Portada',...P().map((p,i)=>`${i+2}`),'Cierre'];}
-function draw(A,pageIdx){const f=FMT[st.fmt];if(cv.width!==f.w||cv.height!==f.h){cv.width=f.w;cv.height=f.h;}
+// un solo draw por cuadro, aunque lleguen varios eventos de entrada seguidos
+let drawPend=0;
+function pedirDraw(){if(drawPend)return;drawPend=requestAnimationFrame(()=>{drawPend=0;draw();});}
+// un error al dibujar nunca deja el canvas vacío: se registra y se restaura el cuadro anterior
+function draw(A,pageIdx){const f=FMT[st.fmt];let prev=null;
+ if(!A&&pageIdx==null&&cv.width===f.w&&cv.height===f.h){try{prev=ctx.getImageData(0,0,cv.width,cv.height);}catch(e){}}
+ try{return dibujar(A,pageIdx);}
+ catch(e){console.error(e);
+  if(prev){cv.width=cv.width;ctx.putImageData(prev,0,0);} // reinicia el estado del contexto (clip, alfa) y deja el cuadro anterior
+  return last&&last.limit?last:{lines:1,bottom:0,limit:1,bj:true};}}
+function dibujar(A,pageIdx){const f=FMT[st.fmt];if(cv.width!==f.w||cv.height!==f.h){cv.width=f.w;cv.height=f.h;}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
  const pi=pageIdx==null?st.page:pageIdx;let r;
  const s=SEC[st.sec];

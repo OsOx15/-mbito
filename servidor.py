@@ -172,7 +172,8 @@ async def herramienta(request):
         cuerpo = await run_in_threadpool(_armar_planilla)
         return Response(cuerpo, media_type=tipo, headers={"Cache-Control": "no-store"})
     cuerpo, etag = await run_in_threadpool(_armar_herramienta, nombre)
-    cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    # la URL ya lleva ?v=<fecha del archivo>: al volver a la pestaña el navegador no revalida contra el servidor
+    cabeceras = {"ETag": etag, "Cache-Control": "private, max-age=86400"}
     if etag in [e.strip() for e in request.headers.get("if-none-match", "").split(",")]:
         return Response(status_code=304, headers=cabeceras)
     return Response(cuerpo, media_type=tipo, headers=cabeceras)
@@ -200,7 +201,7 @@ RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/a
 
 # Fondo de página (claro u oscuro según el tema guardado) antes de que llegue el CSS de la app: sin pantallazo blanco
 FONDO_INICIAL = (b"<script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'"
-                 b"?'dark':'light'}catch(e){}</script><style>html,body{background:#F5F8FB}"
+                 b"?'dark':'light'}catch(e){}try{if(sessionStorage.getItem('ambito-mr')==='1')document.documentElement.dataset.mr='1'}catch(e){}</script><style>html,body{background:#F5F8FB}"
                  b"html[data-modo=dark],html[data-modo=dark] body,html[data-modo=dark] .stApp,"
                  b"html[data-modo=dark] [data-testid=stAppViewContainer],html[data-modo=dark] [data-testid=stHeader],"
                  b"html[data-modo=dark] [data-testid=stMain],html[data-modo=dark] [data-testid=stBottomBlockContainer]"

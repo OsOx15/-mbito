@@ -169,7 +169,6 @@ artificial, modelos ni quién armó una pieza."""
 def _s():
     s = st.session_state
     s.setdefault("mr_chat", [])
-    s.setdefault("mr_abierto", False)
     return s
 
 
@@ -564,45 +563,42 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
 
 @st.fragment
 def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
-    """Lanzador flotante + panel. Es un fragmento: abrirlo, cerrarlo o charlar no vuelve a dibujar la página;
-    la app entera se vuelve a dibujar solo cuando Mr. Ámbito cambia algo en otra pestaña o carga slides."""
+    """Lanzador flotante + panel. Es un fragmento: charlar no vuelve a dibujar la página; la app entera se vuelve
+    a dibujar solo cuando Mr. Ámbito cambia algo en otra pestaña o carga slides. El panel está siempre dibujado:
+    abrirlo y cerrarlo es del lado del navegador (data-mr="1" en <html>, ver TEMA_JS y estilos_ambito.css)."""
     s = _s()
     with st.container(key="mr_ambito"):
-        if s.mr_abierto:
-            with st.container(key="mr_panel"):
-                cab, limpiar, cerrar = st.columns([6, 1, 1], vertical_alignment="center", gap="small")
-                cab.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono">á</span><div><b>Mr. Ámbito</b>'
-                             '<small>Copiloto editorial y comercial · Ámbito</small></div></div>',
-                             unsafe_allow_html=True)
-                if limpiar.button("↺", key="mr_limpiar", help="Empezar una conversación nueva"):
-                    s.mr_chat = []
-                    st.rerun(scope="fragment")
-                if cerrar.button("✕", key="mr_cerrar", help="Cerrar"):
-                    s.mr_abierto = False
-                    st.rerun(scope="fragment")
-                with st.container(key="mr_mensajes"):  # en columna invertida: queda pegado al último mensaje
-                    estado = st.empty()  # primero en el código = abajo de todo en pantalla (los tres puntos)
-                    historial = s.mr_chat[-30:] or [{"rol": "assistant", "texto": SALUDO}]
-                    st.markdown("".join(_burbuja(m) for m in historial), unsafe_allow_html=True)
-                elegido = None
-                with st.container(key="mr_chips", horizontal=True, gap="small"):
-                    for i, texto in enumerate(SUGERENCIAS.get(pagina, SUGERENCIAS["guionado"])):
-                        if st.button(texto, key=f"mr_chip_{pagina}_{i}"):
-                            elegido = texto
-                    deshacer = bool(s.get("mr_deshacer")) and st.button("↶ Deshacer último cambio",
-                                                                        key="mr_deshacer_btn")
-                with st.form("mr_form", clear_on_submit=True, border=False):
-                    c1, c2 = st.columns([6, 1], vertical_alignment="center", gap="small")
-                    escrito = c1.text_input("Escribile a Mr. Ámbito", placeholder="Escribile a Mr. Ámbito…",
-                                            label_visibility="collapsed")
-                    enviar = c2.form_submit_button("↑", help="Enviar")
-                pedido = elegido or (escrito if enviar else "")
-                if deshacer:
-                    pedido = "Deshacé el último cambio"
-                if pedido:
-                    with estado.container():
-                        _procesar(pedido, pagina, contexto_app, paginas, deshacer_directo=deshacer)
-                    st.rerun(scope="fragment")
-        if not s.mr_abierto and st.button("Mr. Ámbito", key="mr_lanzador"):
-            s.mr_abierto = True
-            st.rerun(scope="fragment")
+        with st.container(key="mr_panel"):
+            cab, limpiar, cerrar = st.columns([6, 1, 1], vertical_alignment="center", gap="small")
+            cab.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono">á</span><div><b>Mr. Ámbito</b>'
+                         '<small>Copiloto editorial y comercial · Ámbito</small></div></div>',
+                         unsafe_allow_html=True)
+            if limpiar.button("↺", key="mr_limpiar", help="Empezar una conversación nueva"):
+                s.mr_chat = []
+                st.rerun(scope="fragment")
+            cerrar.button("✕", key="mr_cerrar", help="Cerrar")  # lo atiende el navegador (sin viaje al servidor)
+            with st.container(key="mr_mensajes"):  # en columna invertida: queda pegado al último mensaje
+                estado = st.empty()  # primero en el código = abajo de todo en pantalla (los tres puntos)
+                historial = s.mr_chat[-30:] or [{"rol": "assistant", "texto": SALUDO}]
+                st.markdown("".join(_burbuja(m) for m in historial), unsafe_allow_html=True)
+            elegido = None
+            with st.container(key="mr_chips", horizontal=True, gap="small"):
+                for i, texto in enumerate(SUGERENCIAS.get(pagina, SUGERENCIAS["guionado"])):
+                    if st.button(texto, key=f"mr_chip_{pagina}_{i}"):
+                        elegido = texto
+                deshacer = bool(s.get("mr_deshacer")) and st.button("↶ Deshacer último cambio",
+                                                                    key="mr_deshacer_btn")
+            with st.form("mr_form", clear_on_submit=True, border=False):
+                c1, c2 = st.columns([6, 1], vertical_alignment="center", gap="small")
+                escrito = c1.text_input("Escribile a Mr. Ámbito", placeholder="Escribile a Mr. Ámbito…",
+                                        label_visibility="collapsed")
+                enviar = c2.form_submit_button("↑", help="Enviar")
+            pedido = elegido or (escrito if enviar else "")
+            if deshacer:
+                pedido = "Deshacé el último cambio"
+            if pedido:
+                with estado.container():
+                    _procesar(pedido, pagina, contexto_app, paginas, deshacer_directo=deshacer)
+                st.rerun(scope="fragment")
+        # el lanzador y el ✕ no hacen rerun: los atiende el navegador (TEMA_JS en app.py) y solo cambian data-mr en <html>
+        st.button("Mr. Ámbito", key="mr_lanzador")

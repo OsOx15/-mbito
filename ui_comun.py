@@ -119,9 +119,13 @@ def expander_reglas(herramienta: str) -> None:
     """«Reglas y criterio Ámbito»: el texto que el equipo edita y que se suma a cada análisis (al pie de la vista)."""
     import hashlib
 
+    # con el panel cerrado no se lee la base ni se dibuja el editor: abrir/cerrar es solo un rerun del fragmento
+    panel = st.expander("⚙️ Reglas y criterio Ámbito", key=f"reglas_{herramienta}", on_change="rerun")
+    if not panel.open:
+        return
     import memoria_ia
 
-    with st.expander("⚙️ Reglas y criterio Ámbito"):
+    with panel:
         actuales = reglas_cache(herramienta)
         st.caption("Estas reglas se suman a cada análisis. Los cambios guardados se aplican desde el próximo análisis; "
                    "queda el historial de versiones.")

@@ -268,6 +268,9 @@ html[data-modo="dark"] [data-testid="stAlertContentWarning"] { color:#f3d58a; }
   display:flex; flex-direction:column; align-items:flex-end; gap:12px; pointer-events:none; }
 .st-key-mr_ambito > div, .st-key-mr_ambito [data-testid="stElementContainer"] { width:auto !important; }
 .st-key-mr_ambito .stButton, .st-key-mr_panel { pointer-events:auto; }
+/* abrir/cerrar es del lado del navegador: data-mr="1" en <html> (lo cambia TEMA_JS en app.py, sin viaje al servidor) */
+html:not([data-mr="1"]) .st-key-mr_panel { display:none !important; }
+html[data-mr="1"] .st-key-mr_lanzador { display:none !important; }
 /* lanzador: pill con gradiente azul Ámbito, monograma y punto de estado */
 .st-key-mr_lanzador button { height:48px; padding:0 22px 0 56px !important; border-radius:999px !important; border:none !important;
   background:linear-gradient(135deg,#022AAA 0%,#0088CD 100%) !important; color:#fff !important; position:relative;
@@ -343,6 +346,8 @@ html[data-modo="dark"] .st-key-mr_chips button { border-color:var(--borde-f) !im
 /* Planilla y Contenidos estiran su cuadro al alto de la herramienta: el contenedor lo acompaña, así el margen de
    abajo (84px) queda libre y Mr. Ámbito nunca tapa las últimas filas ni los controles */
 .st-key-amb_herramienta [data-testid="stElementContainer"]:has(> iframe) { height:auto !important; }
+/* el cuadro de la herramienta no pinta fondo propio: sin destello blanco/negro antes de que cargue */
+.st-key-amb_herramienta iframe { background:transparent; color-scheme:normal; }
 /* esqueleto mientras carga el iframe de la herramienta */
 .st-key-amb_herramienta { min-height:520px; border-radius:12px;
   background:
@@ -398,45 +403,62 @@ html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"]:h
 .st-key-pp_esteticas label[data-testid="stRadioOption"] > div > div:first-child { display:none; }
 .st-key-pp_esteticas label[data-testid="stRadioOption"] [data-testid="stMarkdownContainer"] { margin:0; }
 .st-key-pp_esteticas label[data-testid="stRadioOption"] [data-testid="stMarkdownContainer"] p { font:700 14px/1.25 'Lato',sans-serif; color:var(--tx); margin:0; }
-.st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(1) p, .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(5) p { font:600 14px/1.25 'Source Serif 4',Georgia,serif; }
-/* muestra de la estética: mini-banner con su tipografía */
+.st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(1) p { font:600 14px/1.25 'Source Serif 4',Georgia,serif; }
+/* muestra de la estética: mini-banner 100 % gráfico (sin texto) */
 .st-key-pp_esteticas label[data-testid="stRadioOption"]::before {
-  content:''; display:flex; flex:none; width:100%; height:52px; border-radius:8px; box-sizing:border-box;
-  overflow:hidden; white-space:nowrap; align-items:flex-start;
+  content:''; display:block; flex:none; width:100%; height:52px; border-radius:8px; box-sizing:border-box; overflow:hidden;
 }
 /* 1 · Ámbito / Comercial */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(1) label::before {
-  content:"ÁMBITO"; padding:10px 0 0 16px; font:900 9px/16px 'Lato',sans-serif; letter-spacing:.08em; color:#022AAA;
+  content:'';
   background:linear-gradient(#FFFFFF,#FFFFFF) 10px 10px/54px 16px no-repeat,
+             linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)) 10px 34px/34% 3px no-repeat,
              linear-gradient(115deg,#022AAA 0 68%,#0088CD 68%);
 }
 /* 2 · Financiero General */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(2) label::before {
-  content:"Titular"; padding:12px 0 0 10px; font:900 19px/1 'Lato',sans-serif; letter-spacing:-.01em; color:#0E1A3A;
+  content:'';
   background:linear-gradient(#022AAA,#022AAA) 0 0/100% 4px no-repeat,
-             linear-gradient(#C5D3E2,#C5D3E2) 10px 38px/62% 2px no-repeat,
-             linear-gradient(#C5D3E2,#C5D3E2) 10px 43px/38% 2px no-repeat,
+             linear-gradient(#0E1A3A,#0E1A3A) 10px 11px/62% 9px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) 10px 26px/calc(50% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) 10px 31px/calc(40% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) 10px 36px/calc(50% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) 10px 41px/calc(30% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) calc(50% + 4px) 26px/calc(50% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) calc(50% + 4px) 31px/calc(36% - 14px) 2px no-repeat,
+             linear-gradient(#C5D3E2,#C5D3E2) calc(50% + 4px) 36px/calc(50% - 14px) 2px no-repeat,
              #F8FAFC;
   border:1px solid rgba(2,42,170,.15);
 }
-/* 3 · Conecta (Lato 300 no existe: 400 aireado) */
+/* 3 · Conecta */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(3) label::before {
-  content:"Conecta"; align-items:center; padding:0 0 0 12px; font:400 19px/1 'Lato',sans-serif; letter-spacing:.02em; color:#022AAA;
+  content:'';
   background:radial-gradient(circle at 88% 22%,rgba(255,255,255,.65) 0 14px,transparent 15px),
+             radial-gradient(circle at 52% 40%,transparent 0 7px,rgba(255,255,255,.75) 7px 8.5px,transparent 9.5px),
+             radial-gradient(circle at 16% 76%,rgba(255,255,255,.38) 0 11px,transparent 12px),
              radial-gradient(ellipse 46px 30px at 100% 105%,#7FCDE5 0 98%,transparent 100%),
+             radial-gradient(ellipse 60px 22px at 30% 112%,rgba(2,42,170,.16) 0 98%,transparent 100%),
              linear-gradient(135deg,#55B3D8,#BFE6EF);
 }
 /* 4 · Impulsa */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(4) label::before {
-  content:"IMPULSA"; align-items:center; padding:0 0 0 16px; font:400 11px/1 'Lato',sans-serif; letter-spacing:.16em; color:#FFFFFF;
+  content:'';
   background:linear-gradient(#7FCDE5,#7FCDE5) 0 0/4px 100% no-repeat,
+             linear-gradient(rgba(255,255,255,.92),rgba(255,255,255,.92)) 16px 14px/32% 5px no-repeat,
+             linear-gradient(rgba(127,205,229,.55),rgba(127,205,229,.55)) 16px 26px/22% 2px no-repeat,
+             linear-gradient(rgba(127,205,229,.35),rgba(127,205,229,.35)) 16px 32px/28% 2px no-repeat,
              linear-gradient(105deg,#0B132B 0 62%,#0088CD 62%);
 }
-/* 5 · Enfoques (itálica sintetizada sobre serif-600) */
+/* 5 · Enfoques (Lato principal) */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(5) label::before {
-  content:"Análisis"; align-items:center; padding:8px 0 0 12px; font:italic 600 18px/1 'Source Serif 4',Georgia,serif; color:#E8F1F8;
-  background:linear-gradient(#7FCDE5,#7FCDE5) 0 6px/100% 1px no-repeat,
-             linear-gradient(#55B3D8,#55B3D8) 0 10px/100% 1px no-repeat,
+  content:'';
+  background:linear-gradient(#7FCDE5,#7FCDE5) 0 4px/100% 1px no-repeat,
+             linear-gradient(#55B3D8,#55B3D8) 0 8px/100% 1px no-repeat,
+             linear-gradient(#E8F1F8,#E8F1F8) 12px 18px/56% 7px no-repeat,
+             linear-gradient(rgba(232,241,248,.38),rgba(232,241,248,.38)) 12px 31px/46% 2px no-repeat,
+             linear-gradient(rgba(232,241,248,.38),rgba(232,241,248,.38)) 12px 37px/38% 2px no-repeat,
+             linear-gradient(rgba(232,241,248,.38),rgba(232,241,248,.38)) 12px 43px/44% 2px no-repeat,
+             linear-gradient(#55B3D8,#55B3D8) calc(100% - 14px) 18px/3px 27px no-repeat,
              #0B132B;
 }
 /* línea de estilo tipográfico */
@@ -445,7 +467,7 @@ html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"]:h
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(2) label::after { content:"Lato Black · titulares de diario"; }
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(3) label::after { content:"Lato Light · cercana"; }
 .st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(4) label::after { content:"Lato Light · institucional"; }
-.st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(5) label::after { content:"Source Serif 4 · análisis"; }
+.st-key-pp_esteticas [data-testid="stRadioGroup"] > div:nth-child(5) label::after { content:"Lato + Serif secundaria · análisis"; }
 /* seleccionada: borde 2px sin saltos (padding 11px), halo y check */
 .st-key-pp_esteticas label[data-testid="stRadioOption"]:has(input:checked) {
   border:2px solid #0088CD; padding:11px; box-shadow:0 0 0 4px rgba(0,136,205,.18);
