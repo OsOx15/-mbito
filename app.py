@@ -260,10 +260,12 @@ def limpiar_subidas(horas: float = 2) -> None:
 def analizar_audio(archivo) -> bool:
     datos = archivo.getvalue()
     huella = hashlib.sha1(datos).hexdigest()[:10]
-    nombre = Path(archivo.name)
-    tallo = re.sub(r"[^\w\-]+", "_", nombre.stem).strip("_") or "audio"
+    limpio = me.nombre_limpio(archivo.name)  # «nota.mp3.mpeg» → «nota»
+    tipo = me.detect_audio_mime(datos[:16], getattr(archivo, "type", "") or "", archivo.name)  # formato real
+    tallo = re.sub(r"[^\w\-]+", "_", limpio).strip("_") or "audio"
     base = me.SALIDAS / f"{tallo}_{huella}"
-    audio = SUBIDAS / f"{tallo}_{huella}{nombre.suffix.lower()}"
+    audio = SUBIDAS / f"{tallo}_{huella}{me.EXT_POR_MIME.get(tipo, '.mp3')}"
+    logging.info("Analista Audio: %s → %s (%s)", archivo.name, f"{limpio}{me.EXT_POR_MIME.get(tipo, '')}", tipo)
 
     barra = st.progress(0, text="Preparando el audio…")
     try:
@@ -281,7 +283,7 @@ def analizar_audio(archivo) -> bool:
                 raise RuntimeError("Falta configurar DEEPGRAM_API_KEY (variable de entorno o archivo .env)")
             barra.progress(10, text="Paso 1 de 2 · Transcribiendo con Deepgram (nova-3, con hablantes)…")
             audio.write_bytes(datos)
-            dg = me.transcribir(audio, clave)
+            dg = me.transcribir(audio, clave, tipo)
             json_dg.write_text(json.dumps(dg, ensure_ascii=False, indent=1), encoding="utf-8")
 
         bloques = me.intervenciones(dg)
@@ -296,7 +298,8 @@ def analizar_audio(archivo) -> bool:
 
         s = st.session_state
         s.update(resultado=resultado, bloques=bloques, transcripcion=texto,
-                 nombre=archivo.name, base=base, chat=[], rev=s.rev + 1, enfoque=enfoque)
+                 nombre=f"{limpio}{me.EXT_POR_MIME.get(tipo, '')}", base=base, chat=[], rev=s.rev + 1,
+                 enfoque=enfoque)
         s.audio_chat_history[base.name] = []  # análisis nuevo: la charla de acotaciones arranca de cero
         s.bajada_activa.pop(base.name, None)
         guardar(base)
@@ -732,8 +735,11 @@ def panel_analisis() -> None:
         st.markdown('<div class="amb-paso">Nueva entrevista</div>', unsafe_allow_html=True)
         col_subir, col_boton = st.columns([3, 1], vertical_alignment="center")
         with col_subir:
-            archivo = st.file_uploader("Audio de la entrevista (.mp3, .wav, .m4a u .ogg, hasta 200 MB)",
-                                       type=["mp3", "wav", "m4a", "ogg"], key=f"audio_{st.session_state.subida}")
+            archivo = st.file_uploader(
+                "Audio de la entrevista (.mp3, .wav, .m4a, .ogg, .aac o .webm, hasta 200 MB)",
+                type=["mp3", "wav", "m4a", "ogg", "mpeg", "mp4", "aac", "webm"], key=f"audio_{st.session_state.subida}",
+                help="También acepta audios de WhatsApp (.mpeg / .mp4) y archivos con doble extensión "
+                     "(nota.mp3.mpeg): el formato real se detecta solo, no hace falta renombrarlos.")
         with col_boton:
             analizar = st.button("Analizar entrevista", type="primary", use_container_width=True,
                                  disabled=archivo is None)

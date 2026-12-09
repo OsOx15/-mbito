@@ -74,7 +74,52 @@ TIPOS_AUDIO = {
     ".aac": "audio/aac",
     ".ogg": "audio/ogg",
     ".flac": "audio/flac",
+    ".mpeg": "audio/mpeg",
+    ".mpga": "audio/mpeg",
+    ".webm": "audio/webm",
+    ".opus": "audio/ogg",
 }
+# extensión con la que se guarda el temporal según el formato real
+EXT_POR_MIME = {"audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/ogg": ".ogg", "audio/wav": ".wav",
+                "audio/webm": ".webm", "audio/aac": ".aac", "audio/flac": ".flac"}
+_MIME_NORMAL = {"video/mpeg": "audio/mpeg", "video/mp4": "audio/mp4", "audio/mp3": "audio/mpeg",
+                "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/x-wav": "audio/wav",
+                "audio/wave": "audio/wav", "audio/vnd.wave": "audio/wav", "video/webm": "audio/webm",
+                "audio/x-aac": "audio/aac", "video/ogg": "audio/ogg", "application/ogg": "audio/ogg"}
+
+
+def detect_audio_mime(cabecera: bytes, mime_declarado: str = "", nombre: str = "") -> str:
+    """El formato REAL del audio según sus primeros bytes (16 alcanzan), más allá de la extensión: los audios de
+    WhatsApp llegan como `.mpeg`, `.mp4` o con doble extensión (`nota.mp3.mpeg`). Si no reconoce la firma, usa el
+    MIME declarado normalizado (video/mpeg → audio/mpeg, video/mp4 → audio/mp4) y, por último, la extensión."""
+    c = bytes(cabecera[:16])
+    if c[:3] == b"ID3" or (len(c) > 1 and c[0] == 0xFF and c[1] in (0xFB, 0xF3, 0xF2, 0xFA, 0xE3)):
+        return "audio/mpeg"
+    if c[4:8] == b"ftyp":  # M4A / MP4 / AAC en contenedor MPEG-4
+        return "audio/mp4"
+    if c[:4] == b"OggS":
+        return "audio/ogg"
+    if c[:4] == b"RIFF" and c[8:12] == b"WAVE":
+        return "audio/wav"
+    if c[:4] == b"\x1a\x45\xdf\xa3":  # EBML (WebM / Matroska)
+        return "audio/webm"
+    if c[:4] == b"fLaC":
+        return "audio/flac"
+    if len(c) > 1 and c[0] == 0xFF and c[1] in (0xF1, 0xF9):  # AAC suelto (ADTS)
+        return "audio/aac"
+    declarado = (mime_declarado or "").split(";")[0].strip().lower()
+    declarado = _MIME_NORMAL.get(declarado, declarado)
+    if declarado.startswith("audio/"):
+        return declarado
+    return TIPOS_AUDIO.get(Path(nombre or "").suffix.lower(), "audio/mpeg")
+
+
+def nombre_limpio(nombre: str) -> str:
+    """Saca las extensiones de audio repetidas (`nota.mp3.mpeg` → `nota`), para nombres de archivo y registros."""
+    tallo = Path(nombre or "").name
+    while Path(tallo).suffix.lower() in TIPOS_AUDIO and Path(tallo).stem:
+        tallo = Path(tallo).stem
+    return tallo
 
 
 # ---------------------------------------------------------------- utilidades
@@ -304,11 +349,14 @@ def limite_gancho(reglas: str | None = None) -> int:
 
 # ---------------------------------------------------------------- Deepgram
 
-def transcribir(audio: Path, api_key: str) -> dict:
+def transcribir(audio: Path, api_key: str, tipo: str | None = None) -> dict:
+    """`tipo`: el Content-Type real (detect_audio_mime). Si no viene, se detecta leyendo la cabecera del archivo."""
     import requests
 
-    tipo = TIPOS_AUDIO.get(audio.suffix.lower(), "audio/mpeg")
-    print(f"Transcribiendo {audio.name} con Deepgram nova-3...")
+    if not tipo:
+        with audio.open("rb") as f:
+            tipo = detect_audio_mime(f.read(16), nombre=audio.name)
+    print(f"Transcribiendo {nombre_limpio(audio.name)} ({tipo}) con Deepgram nova-3...")
     with audio.open("rb") as f:
         r = requests.post(
             DEEPGRAM_URL,
