@@ -382,8 +382,56 @@ html:not([data-modo="dark"]) .st-key-amb_herramienta {
   .amb-salir { top:8px; right:8px; }
   .st-key-amb_menu [data-testid="stPageLink"] a, .amb-menu-activo { padding:0 10px; }
 }
+/* ---------- Auditor de calidad editorial (Analista Editorial) ---------- */
+.amb-aud-card { --aud-c:#10B981; box-sizing:border-box; width:100%; max-width:100%; background:var(--sup);
+  border:1px solid var(--borde); border-left:4px solid var(--aud-c); border-radius:var(--r-grande);
+  box-shadow:var(--sombra); padding:18px 22px 16px; font-family:var(--sans); color:var(--tx); margin:0 0 14px; }
+.amb-aud-top { display:flex; align-items:center; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; }
+.amb-aud-tit { font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--tenue); }
+.amb-aud-badge { display:inline-block; background:var(--aud-c); color:#0B1220; font-weight:900; font-size:13px;
+  line-height:1; padding:7px 12px; border-radius:999px; white-space:nowrap; }
+.amb-aud-score { margin:6px 0 4px; line-height:1; color:var(--tx); }
+.amb-aud-score b { font-weight:900; font-size:56px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.amb-aud-score span { font-weight:700; font-size:22px; color:var(--tenue); margin-left:4px; }
+.amb-aud-bar { position:relative; height:12px; margin:26px 0 12px; background:var(--sup2); border:1px solid var(--borde-f); border-radius:999px; }
+.amb-aud-fill { position:absolute; left:0; top:0; bottom:0; display:block; background:var(--aud-c); border-radius:999px; transition:width .4s ease; }
+.amb-aud-meta { position:absolute; top:-6px; bottom:-6px; width:2px; margin-left:-1px; background:var(--tx); border-radius:1px; }
+.amb-aud-meta em { position:absolute; bottom:100%; left:50%; transform:translateX(-50%); margin-bottom:3px; font:700 12px/1 var(--sans); font-style:normal; color:var(--tx2); }
+.amb-aud-sec { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; font-size:13px; color:var(--tenue); }
+.amb-aud-nota { font-weight:700; font-size:12px; color:var(--tx2); background:var(--sup2); border:1px solid var(--borde-f); padding:3px 9px; border-radius:999px; }
+.amb-aud-nota--warn { color:#7A3E00; background:#FEF3C7; border-color:#F5C46B; }
+html[data-modo="dark"] .amb-aud-nota--warn { color:#FCD34D; background:rgba(245,158,11,.16); border-color:rgba(245,158,11,.45); }
+.amb-aud-fila { display:flex; align-items:flex-start; gap:12px; padding:2px 0; min-width:0; }
+.amb-aud-txt { min-width:0; flex:1 1 auto; }
+.amb-aud-preg { font-weight:700; font-size:15px; line-height:1.35; color:var(--tx); overflow-wrap:anywhere; }
+.amb-aud-obs { font-weight:400; font-size:13.5px; line-height:1.45; color:var(--tenue); margin-top:3px; overflow-wrap:anywhere; }
+.amb-aud-pill { flex:0 0 auto; min-width:68px; text-align:center; font-weight:900; font-size:12px; line-height:1; padding:6px 10px; border-radius:999px; margin-top:1px; border:1px solid transparent; white-space:nowrap; }
+.amb-aud-pill--si { background:#D1FAE5; color:#065F46; border-color:#A7F3D0; }
+.amb-aud-pill--reg { background:#FEF3C7; color:#78350F; border-color:#FDE68A; }
+.amb-aud-pill--no { background:#FEE2E2; color:#991B1B; border-color:#FECACA; }
+html[data-modo="dark"] .amb-aud-pill--si { background:rgba(16,185,129,.18); color:#6EE7B7; border-color:rgba(16,185,129,.4); }
+html[data-modo="dark"] .amb-aud-pill--reg { background:rgba(245,158,11,.18); color:#FCD34D; border-color:rgba(245,158,11,.4); }
+html[data-modo="dark"] .amb-aud-pill--no { background:rgba(239,68,68,.20); color:#FCA5A5; border-color:rgba(239,68,68,.45); }
+[class*="st-key-aud_fila_"] { border-bottom:1px solid var(--borde); padding:10px 0; }
+[class*="st-key-aud_fila_"]:last-child { border-bottom:0; }
+[class*="st-key-aud_fila_"] [data-testid="stHorizontalBlock"] { align-items:center; gap:12px; flex-wrap:nowrap; }
+[class*="st-key-aud_fila_"] [data-testid="stColumn"] { min-width:0; }
+[class*="st-key-aud_sel_"] { width:100%; display:flex; justify-content:flex-end; }
+[class*="st-key-aud_sel_"] [data-baseweb="button-group"], [class*="st-key-aud_sel_"] [role="radiogroup"], [class*="st-key-aud_sel_"] [data-testid="stButtonGroup"] { display:inline-flex; flex-wrap:nowrap; gap:0; max-width:100%; }
+[class*="st-key-aud_sel_"] button { min-height:30px !important; height:30px; padding:0 10px !important; font:700 12.5px/1 var(--sans) !important; border-color:var(--borde-f) !important; }
+.st-key-aud_acciones [data-testid="stHorizontalBlock"] { gap:10px; flex-wrap:wrap; }
+.st-key-aud_acciones button { white-space:nowrap; font-weight:700; }
+.amb-espera { display:flex; align-items:center; gap:10px; box-sizing:border-box; max-width:100%; padding:8px 12px; margin:6px 0;
+  font:400 13px/1.3 var(--sans); color:var(--tenue); background:var(--sup2); border:1px solid var(--borde); border-radius:var(--r-chico); }
+.amb-espera-dots { display:inline-flex; gap:4px; flex:0 0 auto; }
+.amb-espera-dots i { width:6px; height:6px; border-radius:50%; background:var(--az); display:block; animation:amb-espera-punto 1.2s ease-in-out infinite; }
+.amb-espera-dots i:nth-child(2) { animation-delay:.15s; } .amb-espera-dots i:nth-child(3) { animation-delay:.3s; }
+html[data-modo="dark"] .amb-espera-dots i { background:var(--celeste-claro); }
+@keyframes amb-espera-punto { 0%,80%,100% { opacity:.3; transform:translateY(0); } 40% { opacity:1; transform:translateY(-3px); } }
+@media (max-width:1100px) { [class*="st-key-aud_fila_"] [data-testid="stHorizontalBlock"] { flex-wrap:wrap; } .amb-aud-score b { font-size:46px; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; }
-  .stApp::after, .amb-fade, .st-key-amb_herramienta { animation:none !important; } }
+  .stApp::after, .amb-fade, .st-key-amb_herramienta { animation:none !important; }
+  .amb-aud-fill { transition:none !important; } .amb-espera-dots i { animation:none !important; opacity:.85; } }
 
 /* ---------- Comercial: estéticas como tarjetas ---------- */
 .st-key-pp_esteticas [data-testid="stRadioGroup"] { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; width:100%; }

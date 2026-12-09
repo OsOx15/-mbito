@@ -491,14 +491,14 @@ def sistema(memoria: str = "", reglas: str | None = None) -> str:
     return texto + (f"\n\n{memoria.strip()}" if memoria.strip() else "")
 
 
-def _pedir_json(sistema_texto: str, contenido: str, esquema: dict) -> dict:
+def _pedir_json(sistema_texto: str, contenido: str, esquema: dict, on_espera=None) -> dict:
     """Un pedido a Gemini (gemini_ia.py) con respuesta JSON según `esquema`. El SDK se carga recién acá."""
     import gemini_ia
 
-    return gemini_ia.pedir_json(sistema_texto, contenido, esquema, max_tokens=32768, thinking=2048)
+    return gemini_ia.pedir_json(sistema_texto, contenido, esquema, max_tokens=32768, thinking=2048, on_espera=on_espera)
 
 
-def analizar(bloques: list[dict], memoria: str = "") -> dict:
+def analizar(bloques: list[dict], memoria: str = "", on_espera=None) -> dict:
     """Manda la transcripción compacta; Gemini devuelve solo líneas + título + por qué y el resto
     (tiempos, hablante, texto, frases) se completa acá. `memoria`: reglas vivas y ejemplos aprobados
     (memoria_ia.bloque_memoria), que se suman al system."""
@@ -510,7 +510,7 @@ def analizar(bloques: list[dict], memoria: str = "") -> dict:
         "Transcripción completa de la entrevista:\n\n"
         f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
         "Detectá los mejores momentos según las categorías.",
-        ESQUEMA,
+        ESQUEMA, on_espera,
     )
     completar_cortes(resultado["cortes"], bloques)
     return resultado
@@ -527,7 +527,7 @@ def _cortes_para_prompt(resultado: dict, bloques: list[dict]) -> list[dict]:
 
 
 def refinar(instruccion: str, bloques: list[dict], resultado: dict,
-            historial: list[dict], memoria: str = "") -> dict:
+            historial: list[dict], memoria: str = "", on_espera=None) -> dict:
     """Aplica un pedido de la editora. Devuelve {respuesta, resumen, cortes, reglas_actualizadas}."""
     print(f"Refinando: {instruccion}")
     transcripcion = transcripcion_compacta(bloques)
@@ -544,7 +544,7 @@ def refinar(instruccion: str, bloques: list[dict], resultado: dict,
         f"<pedido>\n{instruccion}\n</pedido>"
     )
     system = sistema(memoria) + SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}")
-    r = _pedir_json(system, contenido, ESQUEMA_REFINAR)
+    r = _pedir_json(system, contenido, ESQUEMA_REFINAR, on_espera)
     completar_cortes(r["cortes"], bloques)
     return r
 

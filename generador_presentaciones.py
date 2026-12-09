@@ -1,23 +1,17 @@
 """
 Motor del generador de presentaciones (pestaña Comercial · Propuestas).
 
-Lee el brief (texto o .docx) y le pide a Gemini Flash (GEMINI_API_KEY) la estructura de la presentación en JSON:
-el modelo decide cuántas diapositivas hacen falta y qué layout lleva cada una. El diseño (colores, tipografías,
-logos) no lo decide el modelo: lo aplica comercial/diapositivas.py con la estética elegida.
+Lee el brief (texto o .docx) y le pide a la IA la estructura de la presentación en JSON (cliente central
+services/ai_client.py, perfil «redaccion»: Gemini con respaldo en otros motores): el modelo decide cuántas
+diapositivas hacen falta y qué layout lleva cada una. El diseño (colores, tipografías, logos) no lo decide el
+modelo: lo aplica comercial/diapositivas.py con la estética elegida.
 
-Todo se carga recién al usarlo (requests, python-docx), así no frena el arranque de servidor.py.
+Todo se carga recién al usarlo (python-docx, el cliente de IA), así no frena el arranque de servidor.py.
 """
 from __future__ import annotations
 
 import io
-import json
-import os
 import uuid
-
-# gemini-2.5-flash es el pedido; si la clave ya no lo tiene habilitado (Google lo cierra para cuentas nuevas),
-# se usa el Flash vigente. GEMINI_MODELO permite fijar otro sin tocar el código.
-MODELOS = ("gemini-2.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest")  # Lite: si se agota la cuota diaria
-URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 
 LAYOUTS = ("portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre")
 NOMBRES_LAYOUT = {
@@ -149,52 +143,19 @@ def normalizar(datos: dict) -> list[dict]:
     return diapositivas
 
 
-def generar(brief: str, densidad: str = "Estándar", estetica: str = "") -> list[dict]:
-    """Le pide la estructura a Gemini y devuelve la lista de diapositivas."""
-    import requests  # recién acá: no pesa en el arranque
+def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espera=None) -> list[dict]:
+    """Le pide la estructura a la IA y devuelve la lista de diapositivas.
+    Si ningún motor responde levanta services.ai_client.MotorNoDisponible (mensaje en español, sin detalle técnico)."""
+    from services import ai_client  # recién acá: no pesa en el arranque
 
-    clave = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
-    if not clave:
-        raise ErrorGenerador("Falta configurar GEMINI_API_KEY. Sin ella no se puede generar la propuesta "
-                             "(igual podés armarla a mano con «Empezar en blanco»).")
     brief = (brief or "").strip()
     if len(brief) < 20:
         raise ErrorGenerador("El brief es muy corto: contá de qué se trata la propuesta (o subí el .docx).")
     sistema = INSTRUCCIONES.format(maximo=MAX_DIAPOSITIVAS, densidad=DENSIDADES.get(densidad, DENSIDADES["Estándar"]))
     pedido = (f"Estética elegida (solo como contexto del tono): {estetica}\n\n" if estetica else "") + \
              f"BRIEF:\n{brief[:60000]}"
-    cuerpo = {
-        "systemInstruction": {"parts": [{"text": sistema}]},
-        "contents": [{"role": "user", "parts": [{"text": pedido}]}],
-        "generationConfig": {"responseMimeType": "application/json", "responseSchema": ESQUEMA,
-                             "temperature": 0.4},
-    }
-    modelos = [m for m in (os.getenv("GEMINI_MODELO", "").strip(), *MODELOS) if m]
-    for modelo in dict.fromkeys(modelos):
-        try:
-            r = requests.post(URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave}, timeout=180)
-        except requests.RequestException as e:
-            raise ErrorGenerador(f"No se pudo conectar con Gemini ({e.__class__.__name__}). Probá de nuevo.") from e
-        # 404: modelo no disponible para esta clave; 429 de cuota diaria: cada modelo tiene la suya. Se prueba el siguiente
-        if r.status_code != 404 and not (r.status_code == 429 and "quota" in r.text.lower()):
-            break
-    if r.status_code != 200:
-        try:
-            detalle = r.json().get("error", {}).get("message", "")
-        except ValueError:
-            detalle = r.text[:200]
-        if r.status_code in (401, 403):
-            raise ErrorGenerador("Gemini rechazó la clave (GEMINI_API_KEY). Revisala en la configuración.")
-        if r.status_code == 429:
-            raise ErrorGenerador("Gemini está con mucho uso o se llegó al límite de la clave. Probá en un rato.")
-        raise ErrorGenerador(f"Gemini devolvió un error ({r.status_code}): {detalle[:200]}")
-    try:
-        respuesta = r.json()
-        partes = respuesta["candidates"][0]["content"]["parts"]
-        texto = "".join(p.get("text", "") for p in partes if not p.get("thought"))
-        datos = json.loads(texto)
-    except (KeyError, IndexError, ValueError) as e:
-        raise ErrorGenerador("Gemini no devolvió una estructura válida. Probá generar de nuevo.") from e
+    datos, _ = ai_client.pedir_json(sistema, pedido, ESQUEMA, perfil="redaccion", temperatura=0.4,
+                                    on_espera=on_espera)
     return normalizar(datos)
 
 

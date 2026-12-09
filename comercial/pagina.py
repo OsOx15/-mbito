@@ -8,6 +8,7 @@ Pestaña Comercial · Propuestas: del brief a una presentación 16:9 con la est�
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 
@@ -15,6 +16,7 @@ import streamlit as st
 
 import generador_presentaciones as gp
 from comercial import diapositivas as dz
+from services import ai_client
 
 ESTETICAS = ["comercial", "ambito", "conecta", "impulsa", "enfoques"]
 CAMPOS_TEXTO = ("layout", "volanta", "titulo", "texto", "puntos", "col1_titulo", "col1_texto", "col2_titulo",
@@ -125,14 +127,26 @@ def _formulario() -> None:
             try:
                 brief = (brief + "\n\n" + gp.texto_de_docx(archivo.getvalue())).strip()
             except Exception:
-                st.error("No se pudo leer el .docx. Probá guardarlo de nuevo en Word o pegá el texto.")
+                logging.exception("Comercial: no se pudo leer el .docx")
+                st.warning("No pudimos leer ese .docx. Probá guardarlo de nuevo en Word o pegá el texto.")
                 return
-        with st.spinner("Armando la estructura de la propuesta…"):
+        aviso = None
+        with st.status("Armando la estructura de la propuesta…", expanded=False) as estado:
             try:
-                st.session_state.pp_deck = gp.generar(brief, st.session_state.get("pp_densidad", "Estándar"),
-                                                      dz.TEMAS[tema]["nombre"])
-            except gp.ErrorGenerador as e:
-                st.error(str(e))
+                st.session_state.pp_deck = gp.generar(
+                    brief, st.session_state.get("pp_densidad", "Estándar"), dz.TEMAS[tema]["nombre"],
+                    on_espera=lambda: estado.update(label=ai_client.ESPERA_MOTOR))
+            except gp.ErrorGenerador as e:  # el brief es muy corto: el mensaje es para la persona
+                estado.update(label="No se pudo completar", state="error")
+                aviso = str(e)
+            except Exception:
+                logging.exception("Comercial: no se pudo generar la propuesta")
+                estado.update(label="No se pudo completar", state="error")
+                aviso = ai_client.MENSAJE_FALLA
+            else:
+                estado.update(label="Listo", state="complete")
+        if aviso:
+            st.warning(aviso)
 
 
 def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None, etiqueta: bool) -> None:

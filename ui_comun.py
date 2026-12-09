@@ -8,8 +8,15 @@ Los dos usan el mismo estilo que los botones secundarios de la app, en claro y e
 from __future__ import annotations
 
 import json
+import logging
 
 import streamlit as st
+
+from services.ai_client import ESPERA_MOTOR, MENSAJE_FALLA  # liviano: el SDK y requests no se cargan acá
+
+# Estado de espera reutilizable (estilos .amb-espera en estilos_ambito.css): para donde st.status no encaja
+ESPERA_HTML = ('<div class="amb-espera" role="status" aria-live="polite"><span class="amb-espera-dots" '
+               f'aria-hidden="true"><i></i><i></i><i></i></span><span>{ESPERA_MOTOR}</span></div>')
 
 _ESTILO = """
 <script>try{document.documentElement.dataset.modo=localStorage.getItem('ambito-tema')==='dark'?'dark':'light'}catch(e){}</script>
@@ -136,8 +143,9 @@ def expander_reglas(herramienta: str) -> None:
                      disabled=texto.strip() == actuales.strip() or not texto.strip()):
             try:
                 memoria_ia.guardar_reglas(herramienta, texto, origen="edición manual")
-            except Exception as error:
-                st.error(f"No se pudieron guardar las reglas: {error}")
+            except Exception:
+                logging.exception("No se pudieron guardar las reglas")
+                st.warning(MENSAJE_FALLA)
             else:
                 reglas_cache.clear()
                 st.toast("Reglas guardadas")

@@ -8,9 +8,9 @@ Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la
   (con «Deshacer» para volver atrás el último cambio).
 - navegar_y_preparar: cambia de pestaña, prellena lo que se puede y dice qué archivo falta subir.
 
-Motor: Gemini Flash Lite con respaldo en Flash (GEMINI_API_KEY, gemini-flash-lite-latest / gemini-flash-latest) con respuesta JSON estructurada. Todo lo pesado
-(requests, el generador, la composición de diapositivas) se carga recién cuando alguien le escribe, así el
-arranque de servidor.py y /health no cambian.
+Motor: cliente central services/ai_client.py (perfil «chat»: Gemini con respaldo en otros motores) con respuesta
+JSON estructurada. Todo lo pesado (el generador, la composición de diapositivas) se carga recién cuando alguien le
+escribe, así el arranque de servidor.py y /health no cambian.
 """
 from __future__ import annotations
 
@@ -18,16 +18,15 @@ import copy
 import hashlib
 import html
 import json
+import logging
 import re
-import sys
 import time
-import traceback
 import uuid
 
 import streamlit as st
 
-# Flash Lite primero (responde en ~1 s); Flash queda de respaldo si el primero falla o agotó su cuota
-MODELOS = ("gemini-flash-lite-latest", "gemini-flash-latest")
+from services import ai_client  # liviano: el SDK y requests se cargan recién al pedir
+
 PESTANAS = {"guionado": "Analista Audio", "analista-editorial": "Analista Editorial", "contenidos": "Contenidos",
             "planilla": "Planilla",
             "comercial": "Comercial"}
@@ -228,139 +227,30 @@ def _contexto(pagina: str, extra: dict) -> str:
     return "\n\n".join(partes)
 
 
-@st.cache_resource(show_spinner=False)
-def _conexion():
-    """Una sola conexión HTTP con Google para todo el servidor (se reusa entre pedidos: sin handshake nuevo).
-    requests se importa recién la primera vez que alguien le escribe a Mr. Ámbito."""
-    import requests
+def _gemini(sistema: str, contenido: str, esquema: dict, on_espera=None) -> dict:
+    """Pide el JSON al cliente central (perfil «chat»): Gemini con razonamiento mínimo y respuesta en uno o dos
+    segundos; si falla, cascada de respaldo (services/ai_client.py). En un chat no se hace esperar: tope de 20 s
+    por escalón. Si ningún motor responde levanta MotorNoDisponible (mensaje en español, sin detalle técnico)."""
+    from services import ai_client
 
-    s = requests.Session()
-    s.headers["Content-Type"] = "application/json"
-    return s
-
-
-_SIN_PENSAR: dict[str, bool] = {}  # modelo → acepta thinkingLevel "minimal" (se aprende en el primer pedido)
-_SIN_CUOTA: dict[str, float] = {}  # modelo → cuándo agotó su cuota diaria (se saltea 15 minutos)
+    datos, motor = ai_client.pedir_json(sistema, contenido, esquema, perfil="chat", max_tokens=8192,
+                                        on_espera=on_espera)
+    print(f"Mr. Ámbito: motor={motor}", flush=True)
+    return datos
 
 
-def _clave() -> str:
-    """La clave de Gemini: variable de entorno (GEMINI_API_KEY o GOOGLE_API_KEY) o, si no, st.secrets."""
-    import os
-
-    valor = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
-    if not valor.strip():
-        try:  # st.secrets explota si no hay secrets.toml
-            valor = str(st.secrets.get("GEMINI_API_KEY", "") or "")
-        except Exception:
-            valor = ""
-    return valor.strip().strip('"').strip("'").strip()
-
-
-def _fallo(modelo: str, detalle: str) -> None:
-    print(f"Mr. Ámbito: falló {modelo}: {detalle}", file=sys.stderr, flush=True)
-
-
-def _mensaje_api(r) -> str:
-    try:
-        return str(r.json().get("error", {}).get("message") or r.text)
-    except Exception:
-        return r.text or ""
-
-
-def _gemini(sistema: str, contenido: str, esquema: dict) -> dict:
-    """Gemini con respuesta JSON y razonamiento mínimo (responde en uno o dos segundos).
-    En un chat no se hace esperar: un reintento corto por modelo y, si falla, se pasa al siguiente."""
-    import momentos_entrevista as me
-    import requests
-
-    clave = _clave()
-    if not clave:
-        raise RuntimeError("Falta configurar GEMINI_API_KEY")
-    sesion = _conexion()
-    config = {"responseMimeType": "application/json", "responseSchema": me._esquema_gemini(esquema),
-              "maxOutputTokens": 8192}
-    disponibles = [m for m in MODELOS if time.time() - _SIN_CUOTA.get(m, 0) > 900] or list(MODELOS)
-    respuesta, fallos = None, []
-    for modelo in disponibles:
-        reintentos = 0
-        while True:
-            cuerpo = {"systemInstruction": {"parts": [{"text": sistema}]},
-                      "contents": [{"role": "user", "parts": [{"text": contenido}]}],
-                      "generationConfig": dict(config, **({"thinkingConfig": {"thinkingLevel": "minimal"}}
-                                                          if _SIN_PENSAR.get(modelo, True) else {}))}
-            try:
-                r = sesion.post(me.GEMINI_URL.format(modelo), json=cuerpo, headers={"x-goog-api-key": clave},
-                                timeout=(5, 20))
-            except Exception as e:
-                _fallo(modelo, e.__class__.__name__)
-                if reintentos < 1:
-                    reintentos += 1
-                    time.sleep(0.3)
-                    continue
-                fallos.append(f"{modelo}: " + ("timeout" if isinstance(e, requests.exceptions.Timeout)
-                                                else e.__class__.__name__))
-                break
-            if r.status_code == 200:
-                respuesta = r
-                break
-            if r.status_code == 400 and _SIN_PENSAR.get(modelo, True):  # no acepta "minimal": se repite sin esa config
-                _SIN_PENSAR[modelo] = False
-                continue
-            _fallo(modelo, f"HTTP {r.status_code}: {_mensaje_api(r)[:160]}")
-            cuota = r.status_code == 429 and "quota" in r.text.lower()
-            if cuota or r.status_code == 404:  # cuota del día agotada o modelo no disponible: se saltea 15 minutos
-                _SIN_CUOTA[modelo] = time.time()
-            elif r.status_code in (429, 500, 502, 503, 504) and reintentos < 1:
-                reintentos += 1
-                time.sleep(0.8)
-                continue
-            fallos.append(f"{modelo}: HTTP {r.status_code}")
-            break
-        if respuesta is not None:
-            break
-    if respuesta is None:
-        detalle = "; ".join(fallos)
-        error = RuntimeError("No se pudo conectar con Gemini \u00b7 " + detalle)
-        error.detalle = detalle
-        raise error
-    datos = respuesta.json()
-    candidato = (datos.get("candidates") or [{}])[0]
-    texto = "".join(p.get("text", "") for p in candidato.get("content", {}).get("parts", []) if not p.get("thought"))
-    uso = datos.get("usageMetadata", {})
-    print(f"Mr. Ámbito: {datos.get('modelVersion', '?')} entrada={uso.get('promptTokenCount', 0)} "
-          f"salida={uso.get('candidatesTokenCount', 0)} razonamiento={uso.get('thoughtsTokenCount', 0)}", flush=True)
-    return json.loads(texto)
-
-
-def _preguntar(pedido: str, pagina: str, extra: dict) -> dict:
+def _preguntar(pedido: str, pagina: str, extra: dict, on_espera=None) -> dict:
     historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Mr. Ámbito'}: {m['texto']}"
                          for m in st.session_state.mr_chat[-7:-1])  # los últimos 3 turnos
     contenido = (f"CONTEXTO DE LA APP\n{_contexto(pagina, extra)}\n\n"
                  + (f"CONVERSACIÓN PREVIA\n{historia}\n\n" if historia else "")
                  + f"PEDIDO\n{pedido}")
-    return _gemini(instrucciones(), contenido, ESQUEMA)
+    return _gemini(instrucciones(), contenido, ESQUEMA, on_espera)
 
 
 def _explicar(error: Exception) -> str:
-    t = str(error).lower()
-    if "gemini_api_key" in t:
-        return "Falta configurar la clave de Gemini en el servidor, así que todavía no puedo responder."
-    if "quota" in t or "cuota" in t:
-        mensaje = "Se agotó por ahora la cuota gratuita de Gemini. Probá de nuevo en un rato."
-    elif "403" in t:
-        mensaje = "Gemini rechazó la clave (403). Revisá GEMINI_API_KEY en la configuración de Render."
-    elif "429" in t or "503" in t or "límite" in t or "mucho uso" in t:
-        mensaje = "Gemini está con mucha demanda en este momento. Probá de nuevo en un minuto."
-    elif "timeout" in t:
-        mensaje = "Gemini tardó más de 20 segundos en responder. Probá de nuevo en un momento."
-    elif "404" in t:
-        mensaje = "El modelo de Gemini no está disponible (404). Hay que actualizar el nombre del modelo."
-    elif "conectar" in t:
-        mensaje = "No pude conectarme con el servicio. Revisá la conexión y probá de nuevo."
-    else:
-        mensaje = "Algo falló de mi lado. Probá de nuevo con otras palabras."
-    resumen = (getattr(error, "detalle", "") or error.__class__.__name__)[:140]
-    return f"{mensaje}{chr(10) * 2}_Detalle técnico: {resumen}_"
+    """Lo que se le muestra a la persona: nunca el detalle técnico (ese va al registro)."""
+    return str(error) if isinstance(error, ai_client.MotorNoDisponible) else ai_client.MENSAJE_FALLA
 
 
 # ---------------------------------------------------------------- acciones
@@ -371,14 +261,14 @@ entregables, Próximos pasos. Entre 150 y 300 palabras. Solo lo que surge del pe
 no inventes cifras, precios, fechas, nombres ni contactos (si faltan, poné "a confirmar")."""
 
 
-def _expandir_brief(pedido: str) -> str:
+def _expandir_brief(pedido: str, on_espera=None) -> str:
     """Si la consigna llegó corta, la convierte en un brief estructurado (una sola llamada más)."""
     r = _gemini(BRIEF_EXPANDIDO, f"PEDIDO\n{pedido}",
-                {"type": "object", "properties": {"brief": _TEXTO}, "required": ["brief"]})
+                {"type": "object", "properties": {"brief": _TEXTO}, "required": ["brief"]}, on_espera)
     return (r.get("brief") or "").strip()
 
 
-def _crear(a: dict, aviso: list, pedido: str = "") -> str:
+def _crear(a: dict, aviso: list, pedido: str = "", on_espera=None) -> str:
     import generador_presentaciones as gp
     from comercial import diapositivas as dz
 
@@ -391,8 +281,8 @@ def _crear(a: dict, aviso: list, pedido: str = "") -> str:
     densidad = a.get("densidad") if a.get("densidad") in DENSIDADES else "Estándar"
     brief = (a.get("brief") or "").strip()
     if len(brief) < 200:  # consigna corta: primero se arma un brief estructurado
-        brief = _expandir_brief(f"{pedido}\n{brief}".strip()) or f"{pedido}\n{brief}".strip()
-    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"])
+        brief = _expandir_brief(f"{pedido}\n{brief}".strip(), on_espera) or f"{pedido}\n{brief}".strip()
+    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera)
     if _deck():
         s.mr_deshacer = copy.deepcopy(_deck())
     s.pp_deck = deck
@@ -525,6 +415,10 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
     st.markdown(_burbuja(s.mr_chat[-1]), unsafe_allow_html=True)  # se ve enseguida, mientras responde
     puntos = st.empty()
     puntos.markdown(_escribiendo(), unsafe_allow_html=True)
+
+    def _espera() -> None:  # hubo un reintento o un cambio de motor: el estado ocupa el lugar de la burbuja
+        puntos.markdown(_escribiendo(ai_client.ESPERA_MOTOR), unsafe_allow_html=True)
+
     aviso: list[tuple[str, str]] = []
     hecho = ""
     try:
@@ -532,14 +426,14 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
         if deshacer_directo:
             respuesta, hecho = "", _deshacer(aviso)
         else:
-            r = _preguntar(pedido, pagina, extra)
+            r = _preguntar(pedido, pagina, extra, _espera)
             respuesta = (r.get("respuesta") or "").strip()
             a = r.get("accion") or {}
             print(f"Mr. Ámbito: acción {a.get('tipo')} (brief {len(a.get('brief') or '')} caracteres)", flush=True)
             tipo = a.get("tipo", "ninguna")
             if tipo == "crear_presentacion_completa":
                 puntos.markdown(_escribiendo("Armando la presentación en Comercial…"), unsafe_allow_html=True)
-                hecho = _crear(a, aviso, pedido)
+                hecho = _crear(a, aviso, pedido, _espera)
             elif tipo == "editar_slides_actuales":
                 hecho = _editar(a, aviso)
             elif tipo == "deshacer_ultimo_cambio":
@@ -547,8 +441,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
             elif tipo == "navegar_y_preparar":
                 hecho = _navegar(a, aviso, extra)
     except Exception as error:  # el detalle técnico va al registro, no al chat
-        print(f"Mr. Ámbito: {type(error).__name__}: {error}", flush=True)
-        print(traceback.format_exc(), file=sys.stderr, flush=True)
+        logging.exception("Mr. Ámbito: no pudo responder")
         mensaje = str(error) if error.__class__.__name__ == "ErrorGenerador" else _explicar(error)
         s.mr_chat.append({"rol": "assistant", "texto": mensaje})
         return

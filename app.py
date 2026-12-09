@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import os
 import re
 import time
@@ -24,6 +25,7 @@ import momentos_entrevista as me
 import mr_ambito as mr  # liviano: lo pesado se carga recién cuando alguien le escribe
 import sesion
 import ui_comun  # liviano: solo Streamlit (la IA y la memoria se cargan al analizar)
+from services import ai_client  # liviano: el SDK y requests se cargan recién al pedir
 
 load_dotenv(me.CARPETA / ".env")
 
@@ -185,29 +187,20 @@ def iniciar_estado() -> None:
 def explicar_error(error: Exception) -> str:
     """El error en palabras del equipo: qué pasó y qué hacer (el detalle técnico va aparte)."""
     t = str(error).lower()
+    if isinstance(error, ai_client.MotorNoDisponible):
+        return str(error)
     if "deepgram_api_key" in t:
         return "Falta la clave de Deepgram (DEEPGRAM_API_KEY) en el servidor: sin ella no se puede transcribir."
     if "deepgram" in t or "listen" in t:
         return "Deepgram no pudo transcribir el audio. Revisá que el archivo se escuche bien y probá de nuevo."
-    if "gemini_api_key" in t:
-        return "Falta la clave de Gemini (GEMINI_API_KEY) en el servidor: sin ella no se puede analizar."
-    if "max_tokens" in t or "se cortó" in t:
-        return "La respuesta salió demasiado larga y se cortó. Probá de nuevo o pedí menos cortes."
-    if "rechazó la clave" in t or "authentication" in t or "401" in t:
-        return "Una de las claves de los servicios no es válida. Hay que revisarla en la configuración del servidor."
-    if "gemini" in t and ("503" in t or "429" in t or "demand" in t or "límite" in t):
-        return "Gemini está con mucha demanda en este momento. Esperá un minuto y probá de nuevo."
-    if "gemini" in t:
-        return "Gemini no pudo procesar el pedido. Probá de nuevo en un rato."
     if "timeout" in t or "timed out" in t:
         return "El análisis tardó demasiado. Probá de nuevo; si se repite, usá un audio más corto."
-    return "Algo salió mal al procesar el pedido. Probá de nuevo; si se repite, avisá con el detalle de abajo."
+    return ai_client.MENSAJE_FALLA
 
 
 def mostrar_error(titulo: str, error: Exception) -> None:
-    st.error(f"**{titulo}** {explicar_error(error)}")
-    with st.expander("Detalle técnico"):
-        st.code(f"{type(error).__name__}: {error}", language=None)
+    logging.error("%s %s", titulo, error, exc_info=error)  # el detalle técnico va al registro, no a la pantalla
+    st.warning(f"**{titulo}** {explicar_error(error)}")
 
 
 def guardar(base: Path) -> None:
@@ -289,7 +282,8 @@ def analizar_audio(archivo) -> bool:
         base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
 
         barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Gemini ({len(bloques)} intervenciones)…")
-        resultado = me.analizar(bloques, ui_comun.memoria_para("audio"))
+        resultado = me.analizar(bloques, ui_comun.memoria_para("audio"),
+                                lambda: barra.progress(55, text=ai_client.ESPERA_MOTOR))
         me.revisar(resultado["cortes"], bloques, ui_comun.reglas_cache("audio"))
 
         s = st.session_state
@@ -362,16 +356,18 @@ def al_editar(clave_widget: str, numero: int, campo: str) -> None:
         guardar(s.base)  # el Word, el Markdown y el JSON salen con la versión editada
         if _guardar_ejemplos(numero, (campo,)):
             st.toast("Guardado como ejemplo Ámbito")
-    except Exception as error:
-        st.toast(f"No se pudo guardar la edición: {error}")
+    except Exception:
+        logging.exception("Analista Audio: no se pudo guardar la edición")
+        st.toast(ai_client.MENSAJE_FALLA)  # en un callback no hay dónde dibujar un aviso: va como toast
 
 
 def guardar_como_ejemplo(numero: int) -> None:
     try:
         st.toast("Guardado como ejemplo Ámbito" if _guardar_ejemplos(numero, CAMPOS_EDITABLES)
                  else "Todavía no cambiaste nada de este corte respecto de la propuesta.")
-    except Exception as error:
-        st.toast(f"No se pudo guardar el ejemplo: {error}")
+    except Exception:
+        logging.exception("Analista Audio: no se pudo guardar el ejemplo")
+        st.toast(ai_client.MENSAJE_FALLA)
 
 
 def tarjeta(c: dict) -> None:
@@ -450,13 +446,15 @@ def panel_chat() -> None:
     s.chat.append({"rol": "user", "texto": pedido})
     caja.chat_message("user").markdown(pedido)
     with caja.chat_message("assistant", avatar=icono()):
-        with st.spinner("Aplicando el cambio…"):
+        with st.status("Aplicando el cambio…", expanded=False) as estado:
             try:
-                r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1], ui_comun.memoria_para("audio"))
+                r = me.refinar(pedido, s.bloques, s.resultado, s.chat[:-1], ui_comun.memoria_para("audio"),
+                               lambda: estado.update(label=ai_client.ESPERA_MOTOR))
             except Exception as error:
+                logging.exception("Analista Audio: no se pudo aplicar el cambio del chat")
                 s.chat.append({"rol": "assistant", "texto": f"No pude aplicar el cambio. {explicar_error(error)}"})
-                print(f"Chat: {type(error).__name__}: {error}", flush=True)
                 st.rerun()
+            estado.update(label="Listo", state="complete")
     respuesta = r["respuesta"].strip()
     if r["reglas_actualizadas"].strip():
         try:
@@ -465,8 +463,9 @@ def panel_chat() -> None:
             memoria_ia.guardar_reglas("audio", r["reglas_actualizadas"], origen=f"chat: {pedido[:200]}")
             ui_comun.reglas_cache.clear()
             respuesta += "\n\n**Regla guardada en «Reglas y criterio Ámbito».** Se va a aplicar en todos los análisis."
-        except Exception as error:
-            respuesta += f"\n\n**No pude guardar la regla:** {error}. Probá de nuevo o editala a mano."
+        except Exception:
+            logging.exception("Analista Audio: no se pudo guardar la regla del chat")
+            respuesta += "\n\n**No pude guardar la regla.** Probá de nuevo o editala a mano."
     s.resultado = {"resumen": r["resumen"], "cortes": r["cortes"]}
     s.rev += 1  # los cortes cambiaron: las tarjetas editables se dibujan de cero
     me.revisar(s.resultado["cortes"], s.bloques, ui_comun.reglas_cache("audio"))
