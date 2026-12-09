@@ -9,6 +9,8 @@ no gastan API ni procesan imágenes en el servidor.
 """
 from __future__ import annotations
 
+import html
+import json
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -21,6 +23,7 @@ WEB = CARPETA / "web"
 ASSETS = CARPETA / "assets"
 
 HERRAMIENTAS = {"General redes (piloto)": "redes.html", "Jueves de CEOs": "jueves.html"}
+PLANTILLA_A_HERRAMIENTA = {"redes": "General redes (piloto)", "jueves": "Jueves de CEOs"}
 ALTO = 940
 
 
@@ -72,8 +75,30 @@ def html_herramienta(nombre: str) -> str:
     return re.sub(r"\{\{([FG]):([^}]+)\}\}", url, texto)
 
 
+def _entregar_precarga(pre: dict) -> None:
+    """Deja el pedido del Analista Editorial en localStorage (mismo origen que la herramienta) para que redes.html o
+    jueves.html lo apliquen una sola vez. El iframe de la herramienta no se toca: si se recargara, se perdería lo editado.
+    La herramienta ya abierta lo recibe por el evento «storage»; la que se monta después lo lee al iniciar."""
+    carga = json.dumps(pre, ensure_ascii=True).replace("</", "<\\/")  # JSON válido dentro de un <script>
+    with st.container(key="amb_precarga"):  # sin altura: el estilo lo oculta (el script corre igual)
+        st.iframe("<script>try{var p=" + carga + ";p.ts=Date.now();"
+                  "localStorage.setItem('ambito_precarga',JSON.stringify(p))}catch(e){}</script>", height=1)
+
+
 def mostrar() -> None:
+    pre = st.session_state.pop("contenido_prefill", None)  # una sola vez: al recargar la página no se repite
+    if pre and pre.get("plantilla") in PLANTILLA_A_HERRAMIENTA:
+        st.session_state["contenidos_herramienta"] = PLANTILLA_A_HERRAMIENTA[pre["plantilla"]]
+    else:
+        pre = None
     eleccion = st.selectbox("¿Qué pieza armamos?", list(HERRAMIENTAS), index=0, key="contenidos_herramienta")
+    aviso = st.session_state.pop("ed_aviso_contenidos", None)
+    if aviso and aviso.get("id"):
+        st.markdown('<div class="amb-nota">Pieza ' + html.escape(str(aviso["id"])) + ' precargada desde Analista Editorial'
+                    ' · En curso en Planilla (En edición)</div>', unsafe_allow_html=True)
+        planilla = (st.session_state.get("amb_paginas") or {}).get("planilla")
+        if planilla is not None:
+            st.page_link(planilla, label="Ver en Planilla")
     if HERRAMIENTAS[eleccion] == "redes.html":
         st.markdown('<div class="amb-nota"><span class="amb-piloto">PILOTO</span>'
                     'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
@@ -82,3 +107,5 @@ def mostrar() -> None:
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
     with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta (ver estilos_ambito.css)
         components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=False)
+    if pre:
+        _entregar_precarga(pre)

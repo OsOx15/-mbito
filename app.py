@@ -582,6 +582,7 @@ PAGINAS = [
     st.Page(pagina_comercial, title="Comercial", url_path="comercial"),
 ]
 actual = st.navigation(PAGINAS, position="hidden")
+st.session_state["amb_paginas"] = {p.url_path or "guionado": p for p in PAGINAS}  # para st.switch_page / page_link desde otras vistas
 
 # la línea que explica cada sección, centrada debajo del menú
 INCISOS = {

@@ -431,8 +431,33 @@ $('bOpen').onclick=async()=>{const k=$('bList').value;const d=borradores()[k];if
  st.logo=d.logo?await prepararFoto(d.logo):null;st.placas=await Promise.all(d.placas.map(desempacar));st.unica=await desempacar(d.unica);st.page=0;$('bTit').value=k;$('bMsg').textContent=`Abierto: ${k}`;ui();draw();};
 $('bDel').onclick=()=>{const k=$('bList').value;if(!k||!confirm(`¿Borrar el borrador "${k}"? No se puede deshacer.`))return;const b=borradores();delete b[k];localStorage.setItem(BK,JSON.stringify(b));$('bMsg').textContent=`Borrado: ${k}`;listar();};
 
+/* ---------- precarga desde el Analista Editorial ---------- */
+// El Analista Editorial deja un pedido en localStorage ("ambito_precarga"). Se aplica una sola vez (el nonce queda en
+// sessionStorage) y se borra. Las fotos y el logo no se tocan: solo textos y ficha del entrevistado.
+function aplicarPrecarga(){
+ let pre=null;
+ try{const raw=localStorage.getItem('ambito_precarga');if(!raw)return;pre=JSON.parse(raw);}catch(e){try{localStorage.removeItem('ambito_precarga');}catch(_){}return;}
+ if(!pre||pre.plantilla!=='jueves')return; // es de la otra herramienta: no se toca
+ try{localStorage.removeItem('ambito_precarga');}catch(e){}
+ let usados=[];try{usados=JSON.parse(sessionStorage.getItem('ambito_precarga_usados')||'[]');}catch(e){}
+ if(!pre.nonce||usados.includes(pre.nonce)||(pre.ts&&Date.now()-pre.ts>600000))return;
+ usados.push(pre.nonce);try{sessionStorage.setItem('ambito_precarga_usados',JSON.stringify(usados.slice(-20)));}catch(e){}
+ const t=pre.textos||{};
+ const clave=PRE[pre.pieza]?pre.pieza:(pre.formato==='CARRUSEL'?'carrusel':'cita');
+ st.pre=clave;st.page=0;
+ $('fNom').value=t.nombre||'';$('fCar').value=t.cargo||'';$('fEmp').value=t.empresa||'';
+ if(clave==='carrusel'){ // mismo parser que el botón «Armar las placas con este texto», sin el cartel de confirmación
+  $('doc').value=t.doc||'';
+  const [fi,pl]=interpretar(t.doc||'');
+  if(pl.length){st.placas=pl;if(fi.nombre)$('fNom').value=fi.nombre;if(fi.cargo)$('fCar').value=fi.cargo;if(fi.empresa)$('fEmp').value=fi.empresa;}}
+ else if(clave==='cita')st.unica=placa('cita',{cita:t.cita||'',texto:t.texto||''});
+ else{const i=st.placas.findIndex(p=>p.tipo==='portada');if(i>=0)st.placas[i].cita=t.cita||'';else st.placas.unshift(placa('portada',{cita:t.cita||''}));}
+ ui();draw();
+}
+addEventListener('storage',e=>{if(e.key==='ambito_precarga'&&e.newValue)aplicarPrecarga();});
+
 /* ---------- inicio ---------- */
 Promise.all(GN.map(n=>cargarImg(GSRC[n]).then(im=>{G[n]=im;})))
  .then(()=>Promise.all(['400 40px Lato','700 40px Lato','400 40px Lora','italic 400 40px Lora','italic 700 40px Lora'].map(f=>document.fonts.load(f))))
- .then(()=>{listar();ui();draw();window.ready=true;});
+ .then(()=>{listar();ui();draw();aplicarPrecarga();window.ready=true;});
 </script></body></html>

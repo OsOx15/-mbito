@@ -136,15 +136,17 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     return ok, actual, previos
 
 
-def agregar_pieza(formato: str, titulo: str, notas: str = "") -> str:
-    """Suma una pieza nueva a la planilla compartida, en «Por empezar», y devuelve su id (P-NNN).
+def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 0, serie: str = "") -> str:
+    """Suma una pieza nueva a la planilla compartida, por defecto en «Por empezar» (estado 0), y devuelve su id (P-NNN).
 
-    Usa los mismos valores iniciales que «+ Pieza nueva» de la planilla. Si otra persona guardó en el medio
-    (conflicto de versión), vuelve a leer y reintenta hasta 3 veces.
+    Usa los mismos valores iniciales que «+ Pieza nueva» de la planilla. `estado` (0 a 5) y `serie` son opcionales.
+    Si otra persona guardó en el medio (conflicto de versión), vuelve a leer y reintenta hasta 3 veces.
     """
     titulo = " ".join((titulo or "").split())
     if not titulo:
         raise ValueError("La pieza necesita un título.")
+    if estado not in range(6):
+        raise ValueError("Estado de pieza inválido.")
     for _ in range(3):
         version, contenido = leer(True)
         if not contenido or not isinstance(contenido.get("D"), list):
@@ -152,9 +154,40 @@ def agregar_pieza(formato: str, titulo: str, notas: str = "") -> str:
         piezas = contenido["D"]
         numero = max([0] + [int(p["id"][2:]) for p in piezas if str(p.get("id", ""))[2:].isdigit()]) + 1
         id_pieza = f"P-{numero:03d}"
-        piezas.append({"id": id_pieza, "t": titulo, "f": formato, "se": "", "fi": "", "ed": "", "st": 0, "m": "",
+        piezas.append({"id": id_pieza, "t": titulo, "f": formato, "se": serie, "fi": "", "ed": "", "st": estado, "m": "",
                        "e": "", "p": "", "n": notas.strip(), "le": ""})
         ok, _, _ = guardar(version, contenido)
         if ok:
             return id_pieza
+    raise RuntimeError("No se pudo guardar en la planilla: otra persona está editando. Probá de nuevo.")
+
+
+_CAMPOS_EDITABLES = {"t", "f", "se", "fi", "ed", "st", "m", "e", "p", "n", "le"}
+
+
+def actualizar_pieza(id_pieza: str, st_min: int | None = None, **campos) -> dict:
+    """Cambia campos de una pieza existente (por ejemplo st=1, n="...") y devuelve la pieza actualizada.
+    `st_min` sube el estado hasta ese valor solo si la pieza está por debajo (nunca la baja).
+
+    Mismo patrón que agregar_pieza: lee, modifica y guarda con la versión leída; ante un conflicto relee y reintenta
+    hasta 3 veces. Levanta KeyError si la pieza no existe y ValueError si algún campo no se puede editar.
+    """
+    invalidos = set(campos) - _CAMPOS_EDITABLES
+    if invalidos:
+        raise ValueError(f"Campos que no se pueden editar: {', '.join(sorted(invalidos))}")
+    if ("st" in campos and campos["st"] not in range(6)) or (st_min is not None and st_min not in range(6)):
+        raise ValueError("Estado de pieza inválido.")
+    for _ in range(3):
+        version, contenido = leer(True)
+        if not contenido or not isinstance(contenido.get("D"), list):
+            raise RuntimeError("La planilla todavía no tiene datos guardados: abrila una vez antes de enviar piezas.")
+        pieza = next((p for p in contenido["D"] if p.get("id") == id_pieza), None)
+        if pieza is None:
+            raise KeyError(id_pieza)
+        pieza.update(campos)
+        if st_min is not None and int(pieza.get("st", 0)) < st_min:
+            pieza["st"] = st_min
+        ok, _, _ = guardar(version, contenido)
+        if ok:
+            return dict(pieza)
     raise RuntimeError("No se pudo guardar en la planilla: otra persona está editando. Probá de nuevo.")

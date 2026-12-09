@@ -285,7 +285,7 @@ $('addPg').onclick=()=>{P().push(SEC[st.sec].quote?{tg:'',q:'',n:'',c:'',ctx:'',
 ['phY','phZ'].forEach(id=>$(id).addEventListener('input',pedirDraw));
 $('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;draw();};im.src=r.result;};r.readAsDataURL(f);};
 $('phClear').onclick=()=>{photoImg=null;st.demo=false;$('ph').value='';draw();};
-function loadDemo(){if(!DEMO[st.sec])return;const im=new Image();im.onload=()=>{photoImg=im;draw();};im.src=DEMO[st.sec];}
+function loadDemo(){if(!DEMO[st.sec])return;const sec=st.sec,im=new Image();im.onload=()=>{if(sec!==st.sec||!st.demo)return;photoImg=im;draw();};im.src=DEMO[st.sec];} // si mientras cargaba cambió la sección o se subió una foto, no la pisa
 function loadTDemo(){st.tpages.forEach((p,i)=>{if(!TDEMO[i])return;const im=new Image();im.onload=()=>{p.img=im;p.demo=true;draw();};im.src=TDEMO[i];});}
 
 /* ---------- texto ---------- */
@@ -646,7 +646,37 @@ function estadoVideo(){if(playing)return;const car=st.fmt==='carrusel',ok=animad
   ok?'Esta página tiene la misma animación que la placa. Instagram acepta carruseles que mezclan videos e imágenes.':
   'Esta página no tiene animación en el sistema: va como imagen fija. Instagram acepta carruseles que mezclan videos e imágenes.';}
 
+/* ---------- precarga desde el Analista Editorial ---------- */
+// El Analista Editorial deja un pedido en localStorage ("ambito_precarga"). Se aplica una sola vez (el nonce queda en
+// sessionStorage) y se borra. Los textos quedan con st.custom = true, como si los hubiera escrito la persona:
+// ni defaults() ni loadDemo() los pisan, y subir foto, encuadre o zoom no los toca.
+function aplicarPrecarga(){
+ let pre=null;
+ try{const raw=localStorage.getItem('ambito_precarga');if(!raw)return;pre=JSON.parse(raw);}catch(e){try{localStorage.removeItem('ambito_precarga');}catch(_){}return;}
+ if(!pre||pre.plantilla!=='redes')return; // es de la otra herramienta: no se toca
+ try{localStorage.removeItem('ambito_precarga');}catch(e){}
+ let usados=[];try{usados=JSON.parse(sessionStorage.getItem('ambito_precarga_usados')||'[]');}catch(e){}
+ if(!pre.nonce||usados.includes(pre.nonce)||(pre.ts&&Date.now()-pre.ts>600000))return;
+ usados.push(pre.nonce);try{sessionStorage.setItem('ambito_precarga_usados',JSON.stringify(usados.slice(-20)));}catch(e){}
+ const k=Object.keys(SEC).find(x=>SEC[x].n===pre.tema);if(!k)return;
+ const t=pre.textos||{},s=SEC[k];
+ st.sec=k;st.fmt=pre.formato==='CARRUSEL'?'carrusel':'placa';
+ if(s.fmts&&!s.fmts.includes(st.fmt))st.fmt=s.fmts[0];
+ st.page=0;st.custom=true;
+ if(s.eco){if(st.tool!=='dicho')st.tool='flecha';}else if(st.tool==='flecha')st.tool='solapa';
+ if(k==='urgente'&&st.tool==='luz')st.tool='solapa';
+ $('tit').value=t.tit||'';$('baj').value=t.baj||'';$('cin2').value=t.cin2||'';
+ if(s.quote){$('qNom').value=t.qNom||'';$('qCar').value=t.qCar||'';$('qCtx').value=t.qCtx||'';}
+ if(st.fmt==='carrusel'){
+  const pg=Array.isArray(t.paginas)?t.paginas:[];
+  if(s.quote)st.tpages=pg.map(x=>({tg:x.a||'',q:x.c||'',n:'',c:'',ctx:'',fy:.35}));
+  else st.pages=pg.map(x=>({type:'texto',a:x.a||'',c:x.c||''}));
+  if(t.cierre){st.cie[s.quote?'tex':'news']={t:t.cierre.t||'',b:t.cierre.b||''};st.cieMode=null;}}
+ pgFirma='';ui();if(st.demo)loadDemo();draw();
+}
+addEventListener('storage',e=>{if(e.key==='ambito_precarga'&&e.newValue)aplicarPrecarga();});
+
 /* ---------- inicio ---------- */
 $('tit').value=SEC.mundo.h;$('baj').value=SEC.mundo.b;$('cin2').value=SEC.mundo.ej;
-document.fonts.load('900 84px Lato').then(()=>Promise.all(['400 30px Lato','700 30px Lato','700 50px SSerif','600 50px SSerif','italic 600 50px SSerif','800 100px Cond'].map(f=>document.fonts.load(f)))).then(()=>{ui();loadDemo();loadTDemo();IMG.blanco.onload=IMG.azul.onload=()=>draw();draw();window.ready=true;});
+document.fonts.load('900 84px Lato').then(()=>Promise.all(['400 30px Lato','700 30px Lato','700 50px SSerif','600 50px SSerif','italic 600 50px SSerif','800 100px Cond'].map(f=>document.fonts.load(f)))).then(()=>{ui();loadDemo();loadTDemo();IMG.blanco.onload=IMG.azul.onload=()=>draw();draw();aplicarPrecarga();window.ready=true;});
 </script></body></html>

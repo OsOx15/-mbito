@@ -338,11 +338,25 @@ def texto_dato(d: dict) -> str:
 
 # ---------------------------------------------------------------- planilla
 
-def enviar_a_planilla(formato: str, titulo: str, notas: str) -> str:
-    """Suma la pieza a la planilla compartida en «Por empezar» y devuelve su id."""
+def _notas_planilla(notas: str, url: str = "") -> str:
+    return notas.strip() + "\n\nOrigen: Analista Editorial" + (f"\nNota original: {url}" if url else "")
+
+
+def enviar_a_planilla(formato: str, titulo: str, notas: str, estado: int = 0, serie: str = "", url: str = "") -> str:
+    """Suma la pieza a la planilla compartida (por defecto en «Por empezar») y devuelve su id. `url` es el link de la
+    nota original de ámbito.com: va dentro de las notas de la pieza, no en el link de entrega."""
     from planilla import datos
 
-    return datos.agregar_pieza(formato, titulo, notas.strip() + "\n\nOrigen: Analista Editorial")
+    return datos.agregar_pieza(formato, titulo, _notas_planilla(notas, url), estado=estado, serie=serie)
+
+
+def actualizar_en_planilla(id_pieza: str, titulo: str, notas: str, serie: str = "", url: str = "") -> dict:
+    """Vuelve a mandar una pieza ya creada: actualiza título, notas y serie, y la deja al menos «En edición» (1) sin
+    bajarla si en la Planilla ya avanzó."""
+    from planilla import datos
+
+    return datos.actualizar_pieza(id_pieza, st_min=1, t=" ".join(titulo.split()), n=_notas_planilla(notas, url),
+                                  se=serie)
 
 
 # ---------------------------------------------------------------- guardado para reabrir

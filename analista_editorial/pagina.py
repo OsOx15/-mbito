@@ -8,12 +8,13 @@ from __future__ import annotations
 import copy
 import html
 import logging
+from datetime import datetime
 
 import streamlit as st
 
 import ui_comun
-from analista_editorial import ia, rubrica
-from services import ai_client
+from analista_editorial import armado, ia, notas, rubrica
+from services import ai_client, ambito_fetcher
 
 ESTADOS = {"ok": ("#10B981", "Óptimo para redes"), "mid": ("#F59E0B", "Requiere ajuste antes de publicar"),
            "bad": ("#EF4444", "Requiere ajuste antes de publicar")}
@@ -21,13 +22,22 @@ ETIQUETAS = {"SI": "Sí", "REGULAR": "Regular", "NO": "No"}
 DE_ETIQUETA = {v: k for k, v in ETIQUETAS.items()}
 ORDEN_VEREDICTO = {"NO": 0, "REGULAR": 1, "SI": 2}
 CLASES = {"SI": ("si", "✓"), "REGULAR": ("reg", "~"), "NO": ("no", "✕")}
+MODOS = ["Últimas notas", "Pegar link", "Pegar texto"]
+AVISOS_NOTA = {
+    "no_ambito": "Ese link no es de ámbito.com. Pegá uno que empiece con https://www.ambito.com/…",
+    "no_es_nota": "No encontramos una nota en ese link. Revisalo o pegá el texto a mano.",
+    "restringida": "Esta nota no se pudo traer completa (puede ser de acceso restringido). Pegá el texto a mano.",
+    "sin_conexion": "No pudimos conectar con ámbito.com. Probá de nuevo o pegá el texto a mano.",
+}
 
 
 # ---------------------------------------------------------------- estado
 
 def _estado() -> dict:
     s = st.session_state
-    for clave, valor in {"ed_resultado": None, "ed_rev": 0, "ed_subida": 0, "ed_aud_rev": 0}.items():
+    for clave, valor in {"ed_resultado": None, "ed_rev": 0, "ed_subida": 0, "ed_aud_rev": 0,
+                         "ed_modo_guardado": MODOS[0], "ed_nota_meta": None, "ed_carga": 0, "ed_nota_texto": "",
+                         "ed_pedido": None, "ed_error": None, "ed_feed_caido": False}.items():
         s.setdefault(clave, valor)
     return s.ed_resultado
 
@@ -108,22 +118,25 @@ def _guardar_como_ejemplo() -> None:
         st.toast(ai_client.MENSAJE_FALLA)
 
 
-def _enviar(formato: str, indice: int = 0) -> None:
-    """Guarda lo editado como ejemplo y manda la pieza a la Planilla (Por empezar).
-    Lee el texto al momento del clic: así sale con lo último que se editó."""
+def _pieza(formato: str, indice: int = 0) -> tuple[str, str, list[tuple]]:
+    """(título, texto, rutas de los campos) de una placa o del carrusel, con lo último que se editó."""
     d = st.session_state.ed_resultado["datos"]
     if formato == "PLACA":
         p = d["placas"][indice]
-        titulo, notas = p["frase"], ia.texto_placa(p)
-        rutas = [("placas", indice, c) for c in ("volanta", "frase", "atribucion")]
-    else:
-        guion = ia.guion_carrusel(d["carrusel"])
-        titulo, notas = d["carrusel"][0]["titulo"], guion
-        rutas = [("carrusel", i, c) for i in range(len(d["carrusel"])) for c in ("titulo", "texto")]
+        return p["frase"], ia.texto_placa(p), [("placas", indice, c) for c in ("volanta", "frase", "atribucion")]
+    rutas = [("carrusel", i, c) for i in range(len(d["carrusel"])) for c in ("titulo", "texto")]
+    return d["carrusel"][0]["titulo"], ia.guion_carrusel(d["carrusel"]), rutas
+
+
+def _enviar(formato: str, indice: int = 0) -> None:
+    """Guarda lo editado como ejemplo y manda la pieza a la Planilla (Por empezar).
+    Lee el texto al momento del clic: así sale con lo último que se editó."""
+    titulo, notas_pieza, rutas = _pieza(formato, indice)
     try:
         for ruta in rutas:
             _guardar_ejemplo(ruta)
-        id_pieza = ia.enviar_a_planilla(formato, titulo, notas)
+        id_pieza = ia.enviar_a_planilla(formato, titulo, notas_pieza)
+        notas.registrar(st.session_state.ed_resultado.get("meta"), id_pieza)
         st.toast(f"Enviado a Planilla como {formato} · Por empezar ({id_pieza})")
     except Exception:
         logging.exception("Analista Editorial: no se pudo enviar a la Planilla")
@@ -358,6 +371,92 @@ def _auditor(r: dict) -> None:
             c2.button("Volver al resultado del auditor", key="aud_volver", type="tertiary", on_click=_volver_al_auditor)
 
 
+# ---------------------------------------------------------------- 🎨 Armar en Contenidos
+
+def _pedir_armado(formato: str, indice: int, clave_plantilla: str, clave_tema: str, clave_pieza: str) -> None:
+    """Callback mínimo del botón «Abrir pieza lista»: anota qué se eligió. El trabajo (Planilla, precarga y cambio de
+    pestaña) corre en el cuerpo del fragmento, donde se puede dibujar un aviso si algo falla."""
+    s = st.session_state
+    plantilla = s.get(clave_plantilla) or armado.PLANTILLAS[0]
+    elegido = s.get(clave_pieza) if plantilla == "Jueves de CEOs" else s.get(clave_tema)
+    s.ed_armar = {"formato": formato, "indice": indice, "plantilla": plantilla, "tema": elegido}
+
+
+def _armar_en_contenidos(formato: str, indice: int = 0) -> None:
+    """El popover «🎨 Armar en Contenidos»: plantilla, temática (o pieza) y botón. Sin st.form: al cambiar la plantilla
+    se redibuja el paso 2."""
+    s = st.session_state
+    r = s.ed_resultado
+    meta = r.get("meta") or {}
+    ref = f"p{indice}" if formato == "PLACA" else "carrusel"
+    sufijo = f"{s.ed_rev}_{ref}"
+    es_cita = formato == "PLACA" and bool(r["datos"]["placas"][indice].get("es_cita_textual"))
+    with st.popover("🎨 Armar en Contenidos", width="stretch"):
+        k_plantilla, k_tema, k_pieza = f"ed_arm_plantilla_{sufijo}", f"ed_arm_tema_{sufijo}", f"ed_arm_pieza_{sufijo}"
+        st.markdown("**Paso 1 · Plantilla**")
+        plantilla = st.segmented_control("Plantilla", armado.PLANTILLAS, key=k_plantilla, default=armado.PLANTILLAS[0],
+                                         label_visibility="collapsed") or armado.PLANTILLAS[0]
+        if plantilla == "General redes":
+            st.markdown("**Paso 2 · Temática**")
+            temas = list(armado.temas_validos(formato))
+            previa = armado.tema_inicial(formato, meta, es_cita)
+            tema = st.selectbox("Temática", temas, index=temas.index(previa) if previa else None,
+                                placeholder="Elegí la temática", key=k_tema, label_visibility="collapsed")
+            if previa:
+                st.caption(f"Detectamos la sección: {previa}")
+        else:
+            st.markdown("**Paso 2 · Pieza**")
+            piezas = list(armado.PIEZAS_JUEVES)
+            tema = st.selectbox("Pieza", piezas, index=piezas.index(armado.pieza_inicial_jueves(formato)),
+                                key=k_pieza, label_visibility="collapsed")
+        st.button("Abrir pieza lista →", type="primary", width="stretch", disabled=not tema,
+                  key=f"ed_arm_ir_{sufijo}", on_click=_pedir_armado,
+                  args=(formato, indice, k_plantilla, k_tema, k_pieza))
+        st.caption("Se crea la pieza en la Planilla y se abre en Contenidos.")
+
+
+def _ejecutar_armado(pedido: dict) -> None:
+    """Crea (o actualiza) la pieza en la Planilla como «En edición», deja la precarga para Contenidos y cambia de
+    pestaña. Si algo falla con la Planilla no navega: avisa y queda todo como estaba."""
+    s = st.session_state
+    r = s.ed_resultado
+    formato, indice, plantilla, tema = pedido["formato"], pedido["indice"], pedido["plantilla"], pedido["tema"]
+    if not tema:
+        return
+    meta = r.get("meta") or {}
+    url = meta.get("url", "")
+    clave = armado.CLAVE_PLANTILLA[plantilla]
+    ref = f"p{indice}" if formato == "PLACA" else "carrusel"
+    clave_handoff = f"ed_handoff_{s.ed_rev}_{ref}"
+    serie = tema if clave == "redes" else "Jueves de CEOs"
+    try:
+        titulo, notas_pieza, rutas = _pieza(formato, indice)
+        for ruta in rutas:
+            _guardar_ejemplo(ruta)
+        previo = s.get(clave_handoff)
+        if previo:  # ya se había creado desde acá: se actualiza, no se duplica
+            id_pieza = previo
+            ia.actualizar_en_planilla(id_pieza, titulo, notas_pieza, serie, url)
+        else:
+            id_pieza = ia.enviar_a_planilla(formato, titulo, notas_pieza, estado=1, serie=serie, url=url)
+        s[clave_handoff] = id_pieza
+        prefill = armado.armar_prefill(plantilla, formato, tema, r["datos"], indice, meta, id_pieza)
+        notas.registrar(meta, id_pieza)
+    except Exception:
+        logging.exception("Analista Editorial: no se pudo armar la pieza en Contenidos")
+        st.warning(ai_client.MENSAJE_FALLA)
+        return
+    s["contenido_prefill"] = prefill
+    s["contenidos_herramienta"] = armado.HERRAMIENTA[clave]
+    s["ed_aviso_contenidos"] = {"id": id_pieza, "plantilla": clave}
+    st.toast(f"Pieza {id_pieza} en curso en la Planilla · Abriendo Contenidos…")
+    destino = (s.get("amb_paginas") or {}).get("contenidos")
+    if destino is None:
+        st.info(f"La pieza {id_pieza} quedó en la Planilla. Abrí Contenidos para armarla.")
+        return
+    st.switch_page(destino)  # corta esta corrida: Contenidos toma la precarga
+
+
 # ---------------------------------------------------------------- resultados
 
 @st.fragment
@@ -366,6 +465,9 @@ def resultados() -> None:
     accion = st.session_state.pop("ed_accion", None)
     if accion:
         _ejecutar(accion)  # antes de dibujar: las propuestas y el auditor salen ya actualizados
+    armar = st.session_state.pop("ed_armar", None)
+    if armar:
+        _ejecutar_armado(armar)  # si sale bien, cambia a Contenidos y no sigue de largo
     r = st.session_state.ed_resultado
     d = r["datos"]
     for aviso in ia.validar(d):
@@ -383,9 +485,12 @@ def resultados() -> None:
             _texto(r, "Frase", ("placas", i, "frase"), largo=True, altura=110, maximo=ia.MAX_FRASE)
             if p.get("es_cita_textual"):
                 _texto(r, "Atribución", ("placas", i, "atribucion"))
-            ui_comun.boton_copiar(ia.texto_placa(p), "Copiar")
-            st.button("→ Planilla (PLACA)", key=f"ed{st.session_state.ed_rev}_placa{i}_plan", use_container_width=True,
-                      on_click=_enviar, args=("PLACA", i))
+            c_copiar, c_plan = st.columns(2, gap="small")
+            with c_copiar:
+                ui_comun.boton_copiar(ia.texto_placa(p), "Copiar")
+            c_plan.button("→ Planilla", key=f"ed{st.session_state.ed_rev}_placa{i}_plan", use_container_width=True,
+                          on_click=_enviar, args=("PLACA", i))
+            _armar_en_contenidos("PLACA", i)
 
     st.markdown('<div class="amb-cat">Carrusel</div>', unsafe_allow_html=True)
     for i, sl in enumerate(d["carrusel"]):
@@ -397,11 +502,13 @@ def resultados() -> None:
             with c_txt:
                 _texto(r, "Texto", ("carrusel", i, "texto"), largo=True, altura=80, maximo=ia.MAX_TEXTO_SLIDE)
     guion = ia.guion_carrusel(d["carrusel"])
-    c1, c2, _ = st.columns([1, 1, 2])
+    c1, c2, c3 = st.columns([1, 1, 1.4])
     with c1:
         ui_comun.boton_copiar(guion, "Copiar guion")
-    c2.button("→ Planilla (CARRUSEL)", key=f"ed{st.session_state.ed_rev}_carrusel_plan", use_container_width=True,
+    c2.button("→ Planilla", key=f"ed{st.session_state.ed_rev}_carrusel_plan", use_container_width=True,
               on_click=_enviar, args=("CARRUSEL",))
+    with c3:
+        _armar_en_contenidos("CARRUSEL")
 
     st.markdown('<div class="amb-cat">Dato duro</div>', unsafe_allow_html=True)
     with st.container(border=True):
@@ -530,7 +637,7 @@ def _vacio() -> None:
     st.markdown(
         '<div class="amb-vacio-bloque"><div class="ico" aria-hidden="true">1</div><div>'
         '<h4>Todavía no hay una nota analizada</h4>'
-        '<p>Pegá la nota o subí un archivo arriba y tocá <b>Analizar nota</b>.</p>'
+        '<p>Elegí una nota de ámbito.com, pegá un link o el texto arriba y tocá <b>Analizar nota</b>.</p>'
         '<ol><li>Se lee la nota completa y se capta su tesis.</li>'
         '<li>Salen tres placas, un carrusel de cinco slides, el dato duro y el copy para Instagram y X.</li>'
         '<li>Un Jefe de Redacción revisa las propuestas y te da un puntaje sobre 10.</li>'
@@ -538,7 +645,7 @@ def _vacio() -> None:
         unsafe_allow_html=True)
 
 
-def _analizar(texto: str, vertical: str) -> None:
+def _analizar(texto: str, vertical: str, meta: dict | None = None) -> None:
     s = st.session_state
     clave_v = _vertical_clave(vertical)
     aviso = None
@@ -560,7 +667,9 @@ def _analizar(texto: str, vertical: str) -> None:
             id_ = ia.id_analisis(texto, clave_v)
             # el resultado se guarda ANTES de auditar: si la auditoría falla, las propuestas igual quedan en pantalla
             s.ed_resultado = {"id": id_, "vertical": clave_v, "datos": datos, "original": copy.deepcopy(datos),
-                              "nota": texto, "audit": None, "n_correcciones": 0}
+                              "nota": texto, "audit": None, "n_correcciones": 0,
+                              "meta": dict(meta) if meta else None}
+            notas.registrar(meta)  # solo si la nota vino de ámbito.com; si falla la base, no pasa nada
             s.ed_rev += 1  # los campos editables se dibujan de cero con el resultado nuevo
             try:
                 ia.guardar_resultado(id_, clave_v, datos)
@@ -573,19 +682,201 @@ def _analizar(texto: str, vertical: str) -> None:
         st.warning(aviso)
 
 
+# ---- cómo llega la nota: últimas de ámbito.com, un link o texto pegado
+
+def _al_cambiar_modo() -> None:
+    s = st.session_state
+    elegido = s.get("ed_modo")
+    if elegido is None:  # des-seleccionó: vuelve al anterior
+        s["ed_modo"] = s.ed_modo_guardado
+        return
+    s.ed_modo_guardado = elegido  # clave que no es de un widget: las de widgets se borran al cambiar de pestaña
+    s.ed_error = None
+    s.ed_feed_caido = False
+
+
+def _pedir_ultima() -> None:
+    """Elegir una nota de la lista la carga sola: acá solo se anota el pedido; la descarga corre en el cuerpo, donde
+    se puede mostrar «Trayendo la nota…»."""
+    url = st.session_state.get("ed_ultima")
+    if url:
+        st.session_state.ed_pedido = {"url": url}
+
+
+def _pedir_link() -> None:
+    url = (st.session_state.get("ed_link") or "").strip()
+    if url:
+        st.session_state.ed_pedido = {"url": url}
+
+
+def _reintentar() -> None:
+    error = st.session_state.ed_error
+    if error:
+        st.session_state.ed_pedido = {"url": error["url"]}
+
+
+def _cambiar_nota() -> None:
+    """Vuelve a los modos de carga sin tocar el resultado ya analizado (ed_resultado)."""
+    s = st.session_state
+    s.ed_nota_meta, s.ed_nota_texto, s.ed_pedido, s.ed_error = None, "", None, None
+    s.ed_carga += 1  # el área de texto se dibuja de cero
+
+
+def _texto_inicial(nota: dict) -> str:
+    return "\n\n".join(p for p in (nota["titulo"], nota["bajada"], nota["cuerpo"]) if p)
+
+
+def _con_encabezado(texto: str, meta: dict) -> str:
+    """Si se borró el título o la bajada del área, se anteponen (el análisis los necesita)."""
+    t = texto.strip()
+    previos = [v for v in ((meta.get("titulo") or "").strip(), (meta.get("bajada") or "").strip()) if v and v not in t]
+    return "\n\n".join(previos + [t])
+
+
+def _cargar_nota(nota: dict) -> None:
+    s = st.session_state
+    s.ed_carga += 1
+    s.ed_nota_texto = _texto_inicial(nota)
+    s.ed_nota_meta = {c: nota[c] for c in ("url", "titulo", "volanta", "bajada", "seccion", "seccion_ambito", "fecha",
+                                           "completa")}
+
+
+def _procesar_pedido() -> None:
+    """Descarga la nota pedida (con «Trayendo la nota…») y la carga; si no se puede, deja el aviso y vuelve a «Pegar link»."""
+    s = st.session_state
+    pedido, s.ed_pedido = s.ed_pedido, None
+    s.ed_error = None
+    with st.spinner("Trayendo la nota…"):
+        nota = ambito_fetcher.fetch_nota_ambito(pedido["url"])
+    motivo = nota["motivo"]
+    if motivo is None or motivo == "restringida":
+        _cargar_nota(nota)
+        if motivo:  # incompleta: queda cargado lo que se pudo traer, para completarlo a mano en el área de texto
+            s.ed_error = {"motivo": motivo, "url": pedido["url"]}
+            s.ed_modo_guardado = s["ed_modo"] = MODOS[2]
+        return
+    s.ed_error = {"motivo": motivo, "url": pedido["url"]}
+    s.ed_modo_guardado = s["ed_modo"] = MODOS[1]
+    s["ed_link"] = pedido["url"]
+
+
+def _fecha_corta(iso: str) -> str:
+    try:
+        dt = datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return ""
+    return dt.strftime("%d/%m/%Y") + ("" if dt.hour == dt.minute == 0 else dt.strftime(" · %H:%M"))
+
+
+def _etiqueta_nota(n: dict) -> str:
+    titulo = n["titulo"] if len(n["titulo"]) <= 90 else n["titulo"][:89].rstrip() + "…"
+    return " · ".join(p for p in (n["hora"], n["seccion"], titulo) if p)
+
+
+def _tarjeta_nota(meta: dict) -> None:
+    """La nota cargada, compacta: sección · fecha, título, bajada, y a la derecha «Ver original» y «Cambiar».
+    Todo lo que viene del sitio pasa por html.escape."""
+    with st.container(border=True, key="ed_nota_card"):
+        c_txt, c_acc = st.columns([5, 1.4], vertical_alignment="center", gap="medium")
+        linea = " · ".join(p for p in ((meta.get("seccion") or "").upper(), _fecha_corta(meta.get("fecha"))) if p)
+        bajada = f'<div class="amb-nc-baj">{html.escape(meta["bajada"])}</div>' if meta.get("bajada") else ""
+        c_txt.markdown(f'<div class="amb-nc-meta">{html.escape(linea)}</div>'
+                       f'<div class="amb-nc-tit">{html.escape(meta["titulo"])}</div>{bajada}', unsafe_allow_html=True)
+        with c_acc:
+            if ambito_fetcher.es_url_ambito(meta["url"]):
+                st.link_button("Ver original ↗", meta["url"], type="tertiary", width="stretch")
+            st.button("Cambiar", key="ed_cambiar", type="tertiary", on_click=_cambiar_nota, width="stretch")
+
+
+def _area_texto(altura: int = 220, **kw) -> str:
+    """El área de texto de la nota. La clave lleva un número de versión (así se puede reemplazar su contenido al
+    cargar otra nota) y el texto se respalda en una clave que no es de widget (no se pierde al cambiar de pestaña)."""
+    s = st.session_state
+    clave = f"ed_texto_{s.ed_carga}"
+    if clave not in s:
+        s[clave] = s.ed_nota_texto
+    valor = st.text_area("Texto de la nota", height=altura, key=clave, label_visibility="collapsed", **kw)
+    s.ed_nota_texto = valor
+    return valor
+
+
+def _selector_modo() -> str:
+    """Los tres modos de carga. Si el feed de ámbito.com no responde, pasa a «Pegar link» con un aviso."""
+    s = st.session_state
+    modo = s.get("ed_modo") or s.ed_modo_guardado
+    if modo == MODOS[0] and not ambito_fetcher.fetch_ultimas_ambito():
+        s.ed_feed_caido = True
+        modo = s.ed_modo_guardado = MODOS[1]
+    s["ed_modo"] = modo
+    st.segmented_control("Cómo cargar la nota", MODOS, key="ed_modo", label_visibility="collapsed",
+                         on_change=_al_cambiar_modo)
+    return modo
+
+
+def _modo_ultimas() -> None:
+    s = st.session_state
+    etiquetas = {n["url"]: _etiqueta_nota(n) for n in ambito_fetcher.fetch_ultimas_ambito()}
+    if s.get("ed_ultima") not in etiquetas:
+        s.pop("ed_ultima", None)  # la lista cambió: no queda una elección que ya no existe
+    c_lista, c_act = st.columns([14, 1], vertical_alignment="bottom", gap="small")
+    c_lista.selectbox("Últimas notas de ámbito.com", list(etiquetas), index=None, format_func=etiquetas.get,
+                      placeholder="Elegí una nota…", key="ed_ultima", on_change=_pedir_ultima)
+    c_act.button("↻", key="ed_refrescar", type="tertiary", help="Actualizar la lista",
+                 on_click=ambito_fetcher.limpiar_cache_feed)
+
+
+def _modo_link() -> None:
+    s = st.session_state
+    if s.ed_feed_caido:
+        st.warning("No pudimos traer las últimas notas. Pegá un link o el texto.")
+    c_link, c_btn = st.columns([4, 1], vertical_alignment="bottom", gap="small")
+    c_link.text_input("Link de ámbito.com", placeholder="https://www.ambito.com/…", key="ed_link",
+                      on_change=_pedir_link)  # Enter también carga
+    c_btn.button("Traer nota", key="ed_traer", on_click=_pedir_link, width="stretch")
+    error = s.ed_error
+    if error and error["motivo"] in AVISOS_NOTA and error["motivo"] != "restringida":
+        st.warning(AVISOS_NOTA[error["motivo"]])
+        if error["motivo"] == "sin_conexion":
+            st.button("Reintentar", key="ed_reintentar", on_click=_reintentar)
+
+
 def mostrar() -> None:
     _estado()
     s = st.session_state
     with st.container(border=True):
         st.markdown('<div class="amb-paso">Nueva nota</div>', unsafe_allow_html=True)
-        pegado = st.text_area("Pegá la nota", height=220, key="ed_texto",
-                              placeholder="Pegá acá el texto completo de la nota…")
-        c_arch, c_vert, c_btn = st.columns([2, 1, 1], vertical_alignment="bottom", gap="medium")
-        archivo = c_arch.file_uploader("…o subí un archivo (.docx o .txt)", type=["docx", "txt"],
-                                       key=f"ed_archivo_{s.ed_subida}")
-        vertical = c_vert.selectbox("Vertical", ia.VERTICALES, key="ed_vertical")
-        analizar = c_btn.button("Analizar nota", type="primary", use_container_width=True,
-                                disabled=archivo is None and not pegado.strip())
+        st.caption("Elegí una nota reciente, pegá un link o pegá el texto.")
+        if s.ed_pedido:
+            _procesar_pedido()  # antes de dibujar: la nota cargada y los avisos salen ya actualizados
+        meta = s.ed_nota_meta
+        modo, pegado, archivo = None, "", None
+        if meta:
+            _tarjeta_nota(meta)
+            if (s.ed_error or {}).get("motivo") == "restringida":
+                st.warning(AVISOS_NOTA["restringida"])
+            with st.expander("Texto de la nota (editable)", expanded=not meta["completa"]):
+                pegado = _area_texto()
+                st.caption("Podés corregir el texto antes de analizar.")
+        else:
+            modo = _selector_modo()
+            if modo == MODOS[0]:
+                _modo_ultimas()
+            elif modo == MODOS[1]:
+                _modo_link()
+            else:
+                pegado = _area_texto(placeholder="Pegá acá el texto completo de la nota…")
+        if meta or modo == MODOS[2]:
+            if meta:
+                c_vert, c_btn = st.columns([3, 1], vertical_alignment="bottom", gap="medium")
+            else:
+                c_arch, c_vert, c_btn = st.columns([2, 1, 1], vertical_alignment="bottom", gap="medium")
+                archivo = c_arch.file_uploader("…o subí un archivo (.docx o .txt)", type=["docx", "txt"],
+                                               key=f"ed_archivo_{s.ed_subida}")
+            vertical = c_vert.selectbox("Vertical", ia.VERTICALES, key="ed_vertical")
+            analizar = c_btn.button("Analizar nota", type="primary", use_container_width=True,
+                                    disabled=archivo is None and not pegado.strip())
+        else:
+            analizar = False  # sin nota cargada no hay nada que analizar
     if analizar:
         try:
             texto = ia.leer_archivo(archivo.name, archivo.getvalue()) if archivo is not None else pegado
@@ -593,7 +884,11 @@ def mostrar() -> None:
             logging.exception("Analista Editorial: no se pudo leer el archivo")
             st.warning("No pudimos leer ese archivo. Probá guardarlo de nuevo como .docx o .txt, o pegá el texto.")
         else:
-            _analizar(texto, vertical)
+            if meta:
+                texto = _con_encabezado(texto, meta)
+            _analizar(texto, vertical, meta)
+            if archivo is not None:
+                s.ed_subida += 1  # el cargador de archivos queda vacío para la próxima nota
 
     if s.ed_resultado:
         resultados()
