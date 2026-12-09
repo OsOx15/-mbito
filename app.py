@@ -180,7 +180,8 @@ def acceso() -> bool:
 
 def iniciar_estado() -> None:
     for clave, valor in {"resultado": None, "bloques": None, "transcripcion": "",
-                         "nombre": "", "base": None, "chat": [], "subida": 0, "rev": 0}.items():
+                         "nombre": "", "base": None, "chat": [], "subida": 0, "rev": 0,
+                         "enfoque": "", "audio_chat_history": {}, "bajada_activa": {}}.items():
         st.session_state.setdefault(clave, valor)
 
 
@@ -206,7 +207,9 @@ def mostrar_error(titulo: str, error: Exception) -> None:
 def guardar(base: Path) -> None:
     """Persiste el análisis actual (JSON con el chat, Markdown y Word)."""
     s = st.session_state
-    datos = {"audio": s.nombre, "chat": s.chat, **s.resultado}
+    datos = {"audio": s.nombre, "chat": s.chat, "enfoque": s.enfoque,
+             "acotaciones": s.audio_chat_history.get(base.name, []),
+             "bajada_activa": s.bajada_activa.get(base.name) or {}, **s.resultado}
     base.with_name(base.name + "_momentos.json").write_text(
         json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
     me.escribir_md(base.with_name(base.name + "_momentos.md"), s.nombre, s.resultado)
@@ -222,6 +225,10 @@ def cargar(base: Path) -> None:
     s.transcripcion = me.transcripcion_como_texto(s.bloques)
     s.nombre = datos.get("audio") or base.name
     s.chat = datos.get("chat", [])
+    s.enfoque = datos.get("enfoque", "")
+    s.audio_chat_history[base.name] = datos.get("acotaciones", [])
+    if datos.get("bajada_activa"):
+        s.bajada_activa[base.name] = datos["bajada_activa"]
     s.resultado = {"resumen": datos["resumen"], "cortes": datos["cortes"]}
     s.rev += 1  # las tarjetas editables se dibujan de cero con lo cargado
     me.revisar(s.resultado["cortes"], s.bloques, ui_comun.reglas_cache("audio"))
@@ -282,13 +289,16 @@ def analizar_audio(archivo) -> bool:
         base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
 
         barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Gemini ({len(bloques)} intervenciones)…")
+        enfoque = " ".join(str(st.session_state.get("enfoque_input", "")).split())
         resultado = me.analizar(bloques, ui_comun.memoria_para("audio"),
-                                lambda: barra.progress(55, text=ai_client.ESPERA_MOTOR))
+                                lambda: barra.progress(55, text=ai_client.ESPERA_MOTOR), enfoque=enfoque)
         me.revisar(resultado["cortes"], bloques, ui_comun.reglas_cache("audio"))
 
         s = st.session_state
         s.update(resultado=resultado, bloques=bloques, transcripcion=texto,
-                 nombre=archivo.name, base=base, chat=[], rev=s.rev + 1)
+                 nombre=archivo.name, base=base, chat=[], rev=s.rev + 1, enfoque=enfoque)
+        s.audio_chat_history[base.name] = []  # análisis nuevo: la charla de acotaciones arranca de cero
+        s.bajada_activa.pop(base.name, None)
         guardar(base)
         barra.progress(100, text="Listo.")
         s.subida += 1  # vacía el cargador para liberar la memoria del archivo subido
@@ -474,6 +484,225 @@ def panel_chat() -> None:
     st.rerun()
 
 
+# ---------------------------------------------------------------- 💬 mini chat de acotaciones
+
+def _id_audio() -> str:
+    """Identificador del audio actual (nombre + huella del archivo): la charla queda ligada a ese audio."""
+    base = st.session_state.base
+    return base.name if base else (st.session_state.nombre or "audio")
+
+
+def _pedir_acotacion(texto: str) -> None:
+    st.session_state.acotar_pendiente = texto
+
+
+def _accion_rapida(clave: str) -> None:
+    s = st.session_state
+    if clave == "buscar":
+        s.acotar_buscar = True  # pide el tema en una línea antes de mandar
+        return
+    _pedir_acotacion(me.ACCIONES_RAPIDAS[clave])
+
+
+def _buscar_tema() -> None:
+    s = st.session_state
+    tema = " ".join(str(s.get("acotar_tema", "")).split())
+    if tema:
+        _pedir_acotacion(me.ACCIONES_RAPIDAS["buscar"].format(tema=tema))
+        s.acotar_buscar = False
+        s.acotar_tema = ""
+
+
+def _fijar_bajada(id_audio: str, titular: str, bajada: str) -> None:
+    s = st.session_state
+    s.bajada_activa[id_audio] = {"tit": titular, "baj": bajada}
+    try:
+        guardar(s.base)
+    except Exception:
+        logging.exception("Analista Audio: no se pudo guardar la bajada activa")
+    st.toast("Bajada fijada: va a viajar a Contenidos.")
+
+
+def _limpiar_acotaciones(id_audio: str) -> None:
+    s = st.session_state
+    s.audio_chat_history[id_audio] = []
+    s.acotar_buscar = False
+    try:
+        guardar(s.base)
+    except Exception:
+        logging.exception("Analista Audio: no se pudo guardar al limpiar el chat")
+
+
+def _bajada_activa(id_audio: str) -> dict:
+    """Lo que viaja a Contenidos: la última bajada fijada con 📌 o, si no hay, el resumen del análisis."""
+    s = st.session_state
+    fijada = s.bajada_activa.get(id_audio)
+    if fijada:
+        return {"tit": fijada.get("tit", ""), "baj": fijada.get("baj", ""), "fijada": True}
+    return {"tit": "", "baj": (s.resultado or {}).get("resumen", ""), "fijada": False}
+
+
+def _pedir_armado_audio(k_plantilla: str, k_tema: str, k_pieza: str) -> None:
+    s = st.session_state
+    from analista_editorial import armado
+
+    plantilla = s.get(k_plantilla) or armado.PLANTILLAS[0]
+    s.audio_armar = {"plantilla": plantilla,
+                     "tema": s.get(k_pieza) if plantilla == "Jueves de CEOs" else s.get(k_tema)}
+
+
+def _ejecutar_armado_audio(pedido: dict, id_audio: str) -> None:
+    """Crea (o actualiza) la pieza en la Planilla como «En edición», deja la precarga para Contenidos con la bajada
+    activa y cambia de pestaña. Si algo falla no navega."""
+    import uuid
+
+    from analista_editorial import armado, ia as ia_editorial
+
+    s = st.session_state
+    plantilla, tema = pedido["plantilla"], pedido["tema"]
+    if not tema:
+        return
+    activa = _bajada_activa(id_audio)
+    clave = armado.CLAVE_PLANTILLA[plantilla]
+    titulo = armado.sin_comillas(re.sub(r"[()\[\]]", "", activa["tit"])) or (s.nombre or "Audio")
+    notas_pieza = f"Desde Analista de Audio · {s.nombre}\n{activa['baj']}".strip()
+    serie = tema if clave == "redes" else "Jueves de CEOs"
+    clave_handoff = f"audio_handoff_{id_audio}"
+    try:
+        previo = s.get(clave_handoff)
+        if previo:  # ya se había creado desde este audio: se actualiza, no se duplica
+            id_pieza = previo
+            ia_editorial.actualizar_en_planilla(id_pieza, titulo, notas_pieza, serie)
+        else:
+            id_pieza = ia_editorial.enviar_a_planilla("PLACA", titulo, notas_pieza, estado=1, serie=serie)
+        s[clave_handoff] = id_pieza
+    except Exception:
+        logging.exception("Analista Audio: no se pudo crear la pieza en la Planilla")
+        st.warning(ai_client.MENSAJE_FALLA)
+        return
+    prefill = {"nonce": uuid.uuid4().hex, "plantilla": clave, "tema": tema, "formato": "PLACA",
+               "planilla_id": id_pieza, "url": ""}
+    if clave == "redes":
+        prefill["textos"] = {"cin2": "", "tit": activa["tit"], "baj": activa["baj"]}
+    else:
+        cita = armado.sin_comillas(re.sub(r"[()\[\]]", "", activa["tit"]))
+        prefill["pieza"] = armado.PIEZAS_JUEVES[tema]
+        prefill["textos"] = {"cita": cita, "texto": activa["baj"], "nombre": "", "cargo": "", "empresa": "",
+                             "doc": f"PLACA 1\n“{cita}”\n{activa['baj']}".strip()}
+    s["contenido_prefill"] = prefill
+    s["contenidos_herramienta"] = armado.HERRAMIENTA[clave]
+    st.toast(f"Pieza {id_pieza} en curso en la Planilla · Abriendo Contenidos…")
+    destino = (s.get("amb_paginas") or {}).get("contenidos")
+    if destino is None:
+        st.info(f"La pieza {id_pieza} quedó en la Planilla. Abrí Contenidos para armarla.")
+        return
+    st.switch_page(destino)
+
+
+def _popover_armar(id_audio: str) -> None:
+    from analista_editorial import armado
+
+    s = st.session_state
+    with st.popover("🎨 Armar en Contenidos", width="stretch"):
+        k_plantilla, k_tema, k_pieza = (f"au_arm_plantilla_{id_audio}", f"au_arm_tema_{id_audio}",
+                                        f"au_arm_pieza_{id_audio}")
+        st.markdown("**Paso 1 · Plantilla**")
+        plantilla = st.segmented_control("Plantilla", armado.PLANTILLAS, key=k_plantilla,
+                                         default=armado.PLANTILLAS[0],
+                                         label_visibility="collapsed") or armado.PLANTILLAS[0]
+        if plantilla == "General redes":
+            st.markdown("**Paso 2 · Temática**")
+            tema = st.selectbox("Temática", list(armado.TEMAS_REDES), index=None, placeholder="Elegí la temática",
+                                key=k_tema, label_visibility="collapsed")
+        else:
+            st.markdown("**Paso 2 · Pieza**")
+            piezas = list(armado.PIEZAS_JUEVES)
+            tema = st.selectbox("Pieza", piezas, index=piezas.index("Placa con cita"), key=k_pieza,
+                                label_visibility="collapsed")
+        st.button("Abrir pieza lista →", type="primary", width="stretch", disabled=not tema,
+                  key=f"au_arm_ir_{id_audio}", on_click=_pedir_armado_audio, args=(k_plantilla, k_tema, k_pieza))
+        st.caption("Se crea la pieza en la Planilla y se abre en Contenidos con la bajada activa.")
+
+
+@st.fragment
+def panel_acotaciones() -> None:
+    """Mini chat de acotaciones y consulta editorial sobre la transcripción ya hecha. Es un fragmento: mandar un
+    mensaje o limpiar la charla no recarga la página, el reproductor, la transcripción ni el análisis."""
+    s = st.session_state
+    id_audio = _id_audio()
+    historial = s.audio_chat_history.setdefault(id_audio, [])
+    pedido_armado = s.pop("audio_armar", None)
+
+    with st.container(border=True, key="amb_acotar"):
+        st.markdown('<div class="amb-seccion">💬 Acotar o consultar sobre este audio</div>', unsafe_allow_html=True)
+        st.caption("Responde solo con lo que dice el audio, con minuto y textual. No cambia los cortes.")
+        with st.container(horizontal=True, gap="small"):
+            st.button("🎯 Extraer textuales clave", key="acotar_textuales", on_click=_accion_rapida,
+                      args=("textuales",))
+            st.button("✂️ Resumir en 3 claves para redes", key="acotar_claves", on_click=_accion_rapida,
+                      args=("claves",))
+            st.button("🔍 Buscar menciones a un tema", key="acotar_buscar_btn", on_click=_accion_rapida,
+                      args=("buscar",))
+        if s.get("acotar_buscar"):
+            c_tema, c_ir = st.columns([3, 1], vertical_alignment="bottom")
+            c_tema.text_input("Tema a buscar", key="acotar_tema", placeholder="Ej.: tarifas, inflación, YPF",
+                              on_change=_buscar_tema)
+            c_ir.button("Buscar", key="acotar_tema_ir", on_click=_buscar_tema, use_container_width=True)
+
+        caja = st.container(height=300, border=True)
+        if not historial:
+            caja.caption("Probá una acción rápida o escribí abajo: aclarar contexto, pedir otro enfoque o "
+                         "consultar un tramo.")
+        for i, m in enumerate(historial):
+            with caja.chat_message(m["rol"], avatar=icono() if m["rol"] == "assistant" else None):
+                st.markdown(m["texto"])
+                if m["rol"] == "assistant" and (m.get("titular") or m.get("bajada")):
+                    st.markdown(f"**Propuesta** · {html.escape(m.get('titular', ''))}  \n"
+                                f"<span style='color:var(--amb-gris,#5b6472)'>{html.escape(m.get('bajada', ''))}</span>",
+                                unsafe_allow_html=True)
+                    st.button("📌 Usar esta bajada para armar en Contenidos", key=f"acotar_pin_{id_audio}_{i}",
+                              type="tertiary", on_click=_fijar_bajada,
+                              args=(id_audio, m.get("titular", ""), m.get("bajada", "")))
+
+        pendiente = s.pop("acotar_pendiente", None)
+        escrito = st.chat_input("Aclarar contexto, pedir otro enfoque o consultar un tramo del audio...",
+                                key="acotar_input")
+        pedido = pendiente or escrito
+        if pedido:
+            historial.append({"rol": "user", "texto": pedido})
+            caja.chat_message("user").markdown(pedido)
+            with caja.chat_message("assistant", avatar=icono()):
+                with st.status("Consultando el audio…", expanded=False) as estado:
+                    try:
+                        r = me.acotar(pedido, s.bloques, s.resultado, historial[:-1], s.enfoque,
+                                      ui_comun.memoria_para("audio"),
+                                      lambda: estado.update(label=ai_client.ESPERA_MOTOR))
+                        historial.append({"rol": "assistant", "texto": r["respuesta"], "titular": r["titular"],
+                                          "bajada": r["bajada"]})
+                    except Exception as error:
+                        logging.exception("Analista Audio: falló el mini chat de acotaciones")
+                        historial.append({"rol": "assistant", "texto": f"No pude responder. {explicar_error(error)}"})
+            try:
+                guardar(s.base)
+            except Exception:
+                logging.exception("Analista Audio: no se pudo guardar la charla de acotaciones")
+            st.rerun(scope="fragment")
+
+        activa = _bajada_activa(id_audio)
+        origen = "fijada con 📌" if activa["fijada"] else "por ahora, el resumen del análisis"
+        texto_activa = " · ".join(x for x in (activa["tit"], activa["baj"]) if x)
+        st.markdown(f'<div class="amb-cat" style="margin-top:6px">Bajada activa <small>({origen})</small></div>'
+                    f'<div class="amb-resumen">{html.escape(texto_activa[:400])}</div>', unsafe_allow_html=True)
+        c_armar, c_limpiar = st.columns([3, 1], vertical_alignment="center")
+        with c_armar:
+            _popover_armar(id_audio)
+        c_limpiar.button("Limpiar chat", key=f"acotar_limpiar_{id_audio}", type="tertiary",
+                         disabled=not historial, on_click=_limpiar_acotaciones, args=(id_audio,),
+                         use_container_width=True)
+        if pedido_armado:
+            _ejecutar_armado_audio(pedido_armado, id_audio)
+
+
 def analisis_previos() -> None:
     """Abrir un análisis guardado (antes estaba en la barra lateral, que corría el menú al cambiar de pestaña)."""
     opciones = analisis_anteriores()
@@ -508,6 +737,11 @@ def panel_analisis() -> None:
         with col_boton:
             analizar = st.button("Analizar entrevista", type="primary", use_container_width=True,
                                  disabled=archivo is None)
+        st.text_input("Contexto o enfoque específico para este audio (opcional)", key="enfoque_input",
+                      max_chars=400,
+                      placeholder="Ej.: es un CEO de energía; priorizá lo que dice sobre tarifas e inversiones",
+                      help="Se suma como directiva puntual para este análisis. Las reglas fijas del medio siguen "
+                           "valiendo.")
         analisis_previos()
     if analizar and archivo is not None:
         if analizar_audio(archivo):
@@ -519,6 +753,7 @@ def panel_analisis() -> None:
         with col_res:
             panel_resultados()
         with col_chat:
+            panel_acotaciones()
             panel_chat()
     else:
         estado_vacio("1", "Todavía no hay una entrevista analizada",

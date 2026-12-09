@@ -498,7 +498,17 @@ def _pedir_json(sistema_texto: str, contenido: str, esquema: dict, on_espera=Non
     return gemini_ia.pedir_json(sistema_texto, contenido, esquema, max_tokens=32768, thinking=2048, on_espera=on_espera)
 
 
-def analizar(bloques: list[dict], memoria: str = "", on_espera=None) -> dict:
+def bloque_enfoque(enfoque: str) -> str:
+    """El contexto o enfoque que la editora escribió para este audio: directiva puntual, no pisa las reglas."""
+    enfoque = " ".join((enfoque or "").split())[:800]
+    if not enfoque:
+        return ""
+    return ("<enfoque_de_la_editora>\n" + enfoque + "\n</enfoque_de_la_editora>\n"
+            "Tomalo como directiva puntual para este audio. No reemplaza las reglas del medio: si choca con ellas, "
+            "ganan las reglas.\n\n")
+
+
+def analizar(bloques: list[dict], memoria: str = "", on_espera=None, enfoque: str = "") -> dict:
     """Manda la transcripción compacta; Gemini devuelve solo líneas + título + por qué y el resto
     (tiempos, hablante, texto, frases) se completa acá. `memoria`: reglas vivas y ejemplos aprobados
     (memoria_ia.bloque_memoria), que se suman al system."""
@@ -509,7 +519,8 @@ def analizar(bloques: list[dict], memoria: str = "", on_espera=None) -> dict:
         sistema(memoria),
         "Transcripción completa de la entrevista:\n\n"
         f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
-        "Detectá los mejores momentos según las categorías.",
+        + bloque_enfoque(enfoque)
+        + "Detectá los mejores momentos según las categorías.",
         ESQUEMA, on_espera,
     )
     completar_cortes(resultado["cortes"], bloques)
@@ -547,6 +558,70 @@ def refinar(instruccion: str, bloques: list[dict], resultado: dict,
     r = _pedir_json(system, contenido, ESQUEMA_REFINAR, on_espera)
     completar_cortes(r["cortes"], bloques)
     return r
+
+
+SISTEMA_ACOTAR = """
+
+Ahora NO elegís ni cambiás cortes: respondés, en un mini chat, consultas y acotaciones de la editora sobre ESTE \
+audio. Devolvé:
+- "respuesta": concisa y periodística (de dos a seis oraciones, o una lista corta), en español rioplatense. \
+Anclada estrictamente a lo que dice la transcripción: no agregues datos externos (cifras, fechas, cargos, \
+antecedentes) salvo que la editora pida contexto expresamente, y en ese caso aclará que no sale del audio. Cuando \
+cites, poné el minuto aproximado como [MM:SS] y el textual entre comillas, copiado tal cual de la transcripción. \
+Si algo no está en el audio, decilo sin rodeos. Si la editora aporta contexto o pide otro enfoque, tomalo como \
+directiva para el resto de la charla, sin contradecir las reglas del medio.
+- "titular" y "bajada": una propuesta de pieza para redes basada en tu respuesta, siempre que tenga sentido. \
+"titular": de 6 a 14 palabras, sin comillas, con la palabra clave (de una a cuatro palabras, literal del titular) \
+entre paréntesis una sola vez, por ejemplo: Milei apuesta a que (LLA) gane. La palabra clave es lo más noticioso \
+(un nombre propio, una cifra o la acción central: «vuelve a exportar»), nunca un sustantivo genérico como \
+«productos» o «consumo». "bajada": una o dos oraciones que \
+completen el titular sin repetirlo. Nada que no esté en el audio. Si la consulta no da para una pieza (por ejemplo, \
+una búsqueda sin resultados), devolvé los dos vacíos ("")."""
+
+ESQUEMA_ACOTAR = {
+    "type": "object",
+    "properties": {
+        "respuesta": {"type": "string"},
+        "titular": {"type": "string"},
+        "bajada": {"type": "string"},
+    },
+    "required": ["respuesta", "titular", "bajada"],
+    "additionalProperties": False,
+}
+
+ACCIONES_RAPIDAS = {
+    "textuales": "Extraé los textuales clave del audio: las tres a cinco frases más fuertes del entrevistado, "
+                 "copiadas tal cual entre comillas, cada una con su minuto aproximado y una línea de por qué sirve.",
+    "claves": "Resumí el audio en tres claves para redes: tres viñetas cortas, cada una con el minuto donde se dice.",
+    "buscar": "Buscá en el audio todas las menciones a este tema: «{tema}». Para cada una, el minuto aproximado y "
+              "el textual entre comillas. Si no aparece, decilo.",
+}
+
+
+def acotar(pedido: str, bloques: list[dict], resultado: dict, historial: list[dict], enfoque: str = "",
+           memoria: str = "", on_espera=None) -> dict:
+    """Mini chat de acotaciones: responde sobre la transcripción ya hecha (no vuelve a usar Deepgram ni toca los
+    cortes). Las reglas fijas del Analista de Audio van como base del system. Devuelve {respuesta, titular, bajada,
+    motor}. Gemini 3.5 Flash con respaldo en Flash-Lite (perfil «consulta», solo Google)."""
+    from services import ai_client
+
+    charla = "\n".join(
+        f"{'Editora' if m['rol'] == 'user' else 'Vos'}: {m['texto']}" for m in historial[-10:]
+    ) or "(sin mensajes previos)"
+    contenido = (
+        f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
+        f"<resumen_del_analisis>\n{(resultado or {}).get('resumen', '')}\n</resumen_del_analisis>\n\n"
+        + bloque_enfoque(enfoque)
+        + f"<conversacion_previa>\n{charla}\n</conversacion_previa>\n\n"
+        f"<pedido>\n{pedido}\n</pedido>"
+    )
+    datos, motor = ai_client.pedir_json(sistema(memoria) + SISTEMA_ACOTAR, contenido, ESQUEMA_ACOTAR,
+                                        perfil="consulta", max_tokens=4096, on_espera=on_espera)
+    respuesta = str(datos.get("respuesta") or "").strip()
+    if not respuesta:
+        raise ValueError("respuesta vacía del modelo")
+    return {"respuesta": respuesta, "titular": " ".join(str(datos.get("titular") or "").split()),
+            "bajada": " ".join(str(datos.get("bajada") or "").split()), "motor": motor}
 
 
 def revisar(cortes: list[dict], bloques: list[dict], reglas: str | None = None) -> None:
