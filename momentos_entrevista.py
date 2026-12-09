@@ -2,15 +2,15 @@
 Detector de mejores momentos de una entrevista (lógica compartida por la app web y la línea de comandos).
 
 1. Transcribe el audio con Deepgram (nova-3, español, diarización, tiempos por intervención).
-2. Manda la transcripción completa a Claude (Haiku, con caché del manual) con el criterio de `reglas_editoriales.md`.
-   Si Claude no responde (saldo, cuota, sobrecarga, timeout o sin clave), usa Gemini Flash con el mismo esquema.
-3. Permite refinar los cortes por chat y guardar reglas nuevas en `reglas_editoriales.md`.
+2. Manda la transcripción completa a Gemini (gemini-3.5-flash, vía gemini_ia.py) con las reglas vivas del equipo
+   y los ejemplos aprobados (memoria_ia.py).
+3. Permite refinar los cortes por chat y guardar reglas nuevas.
 4. Exporta el resultado ordenado por categoría en Markdown, Word (.docx) y HTML (para Google Docs).
 
 App web:          venv\\Scripts\\streamlit run app.py
 Línea de comandos: venv\\Scripts\\python momentos_entrevista.py [audio] [--retranscribir]
 
-Las claves van en un archivo `.env` (copiar `.env.example`).
+Las claves (DEEPGRAM_API_KEY, GEMINI_API_KEY) van en un archivo `.env` (copiar `.env.example`).
 """
 
 from __future__ import annotations
@@ -29,14 +29,10 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 
-if TYPE_CHECKING:  # solo para los tipos; en ejecución se importa bajo demanda
-    import anthropic
-
-# anthropic, requests y python-docx se importan adentro de las funciones que los usan:
+# google-genai, requests y python-docx se importan adentro de las funciones que los usan:
 # así la app arranca rápido y solo los carga cuando de verdad hacen falta.
 
 CARPETA = Path(__file__).resolve().parent
@@ -45,25 +41,8 @@ REGLAS = CARPETA / "reglas_editoriales.md"
 LOGO = CARPETA / "ambito_com_curvas.png"
 AUDIO_POR_DEFECTO = "prueba.mp3"
 
-MODELO_CLAUDE = "claude-haiku-5-5"
-# Respaldo si la cuenta no tiene el modelo principal (not_found_error), en este orden.
-MODELOS_RESPALDO = ["claude-haiku-4-5-20251001", "claude-haiku-4-5"]
-# Haiku 5.5 solo acepta razonamiento adaptativo: se regula con "effort" (low = piensa poco).
-ESFUERZO_RAZONAMIENTO = "medium"
-# Haiku 4.5 (respaldo) solo acepta presupuesto fijo de tokens de razonamiento.
-PRESUPUESTO_RAZONAMIENTO = 2500
-# USD por millón de tokens (escritura de caché 5 min = 1,25x; lectura = 0,1x de la entrada).
-# Haiku 5.5 cobra la tarifa alta si el prompt pasa los 100.000 tokens.
-PRECIOS_USD_MTOK = {
-    "claude-haiku-5-5": {"entrada": 0.10, "salida": 0.50},
-    "claude-haiku-5-5>100k": {"entrada": 0.50, "salida": 2.50},
-    "claude-haiku-4-5": {"entrada": 1.00, "salida": 5.00},
-}
-# Respaldo gratuito: si Claude no responde (sin saldo, límite 429, sobrecarga, timeout o sin
-# ANTHROPIC_API_KEY), el mismo pedido va a Gemini Flash con GEMINI_API_KEY y el mismo esquema JSON.
-MODELO_GEMINI = "gemini-flash-latest"
+# URL REST de Gemini: la sigue usando Mr. Ámbito (mr_ambito.py). Los analistas usan el SDK (gemini_ia.py).
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-MOTOR_AUTO, MOTOR_GEMINI = "auto", "gemini"  # auto = Claude principal + respaldo Gemini
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 DEEPGRAM_PARAMS = {
     "model": "nova-3",
@@ -345,7 +324,7 @@ def transcribir(audio: Path, api_key: str) -> dict:
 
 def intervenciones(respuesta: dict) -> list[dict]:
     """Cada utterance de Deepgram con su hablante y sus tiempos (sin unirlas, para que
-    Claude tenga timecodes finos dentro de cada respuesta larga)."""
+    el modelo tenga timecodes finos dentro de cada respuesta larga)."""
     utts = respuesta.get("results", {}).get("utterances") or []
     if not utts:
         raise RuntimeError("Deepgram no devolvió intervenciones (¿el audio tiene voz?).")
@@ -369,8 +348,8 @@ def _mmss(segundos: float) -> str:
 
 
 def transcripcion_compacta(bloques: list[dict]) -> str:
-    """Versión liviana para Claude: `N [MM:SS] H1: texto`, una intervención por línea.
-    N es el número de línea con el que Claude marca los cortes; los tiempos exactos y el texto
+    """Versión liviana para el modelo: `N [MM:SS] H1: texto`, una intervención por línea.
+    N es el número de línea con el que el modelo marca los cortes; los tiempos exactos y el texto
     completo se reconstruyen después en Python desde `bloques`."""
     return "\n".join(
         f"{i} [{_mmss(b['inicio'])}] H{b['hablante'] + 1}: {' '.join(b['texto'].split())}"
@@ -389,7 +368,7 @@ def _ultimas(texto: str, n: int = 12) -> str:
 
 
 def completar_cortes(cortes: list[dict], bloques: list[dict]) -> list[dict]:
-    """Agrega a cada corte de Claude (que solo trae líneas, título y por qué) los tiempos exactos,
+    """Agrega a cada corte del modelo (que solo trae líneas, título y por qué) los tiempos exactos,
     el hablante, el texto completo y las frases de inicio y cierre, sacados de la transcripción."""
     ultimo = len(bloques) - 1
     for c in cortes:
@@ -418,7 +397,7 @@ def _linea_en(segundo: float, bloques: list[dict]) -> int:
     return len(bloques) - 1
 
 
-# ---------------------------------------------------------------- Claude
+# ---------------------------------------------------------------- Gemini
 
 SISTEMA_BASE = """Sos editor/a periodístico/a de un medio argentino que produce reels y clips verticales \
 a partir de entrevistas largas. Tu trabajo es leer la transcripción completa y elegir los mejores \
@@ -454,7 +433,7 @@ acortás o alargás un corte, cambiá linea_inicio y linea_fin.
 - "respuesta": una a tres oraciones para la editora con lo que hiciste, o por qué no se pudo.
 - "reglas_actualizadas": SOLO si el pedido pide guardar algo de forma permanente ("recordá para \
 siempre", "de ahora en más", "guardá como regla", "siempre", "nunca"…): el texto COMPLETO nuevo de \
-reglas_editoriales.md. Conservá todo lo que ya tenía; si la regla nueva cambia un valor existente, \
+las reglas del medio (el contenido de <reglas_vivas>, o el manual si no hay). Conservá todo lo que ya tenía; si la regla nueva cambia un valor existente, \
 actualizá ese valor en su lugar (por ejemplo la línea "Duración máxima: N segundos" de la categoría), \
 y anotala además como viñeta en "## Reglas aprendidas" con la fecha {hoy}. Si el pedido no pide \
 guardar nada, devolvé "" (cadena vacía).
@@ -499,235 +478,39 @@ ESQUEMA_REFINAR = {
 }
 
 
-def sistema() -> str:
-    return SISTEMA_BASE.format(
+def sistema(memoria: str = "", reglas: str | None = None) -> str:
+    """Instrucciones + manual editorial. `memoria` (memoria_ia.bloque_memoria) suma las reglas vivas y los
+    ejemplos aprobados por el equipo; `reglas` reemplaza al manual de reglas_editoriales si se pasa."""
+    if memoria.strip() and reglas is None:  # las reglas del equipo ya vienen adentro de la memoria (<reglas_vivas>)
+        reglas = "Las reglas vigentes del medio figuran más abajo, en <reglas_vivas>."
+    reglas = leer_reglas() if reglas is None else reglas
+    texto = SISTEMA_BASE.format(
         categorias=", ".join(f'"{c}"' for c in CATEGORIAS),
-        reglas=leer_reglas().strip() or "(sin reglas adicionales)",
+        reglas=reglas.strip() or "(sin reglas adicionales)",
     )
+    return texto + (f"\n\n{memoria.strip()}" if memoria.strip() else "")
 
 
-def sistema_bloques(extra: str = "") -> list[dict]:
-    """Instrucciones + manual editorial como bloque fijo con caché. Lo variable (modo
-    refinamiento, con la fecha del día) va en un bloque aparte, después del punto de caché."""
-    bloques = [{"type": "text", "text": sistema(), "cache_control": {"type": "ephemeral"}}]
-    if extra:
-        bloques.append({"type": "text", "text": extra})
-    return bloques
+def _pedir_json(sistema_texto: str, contenido: str, esquema: dict) -> dict:
+    """Un pedido a Gemini (gemini_ia.py) con respuesta JSON según `esquema`. El SDK se carga recién acá."""
+    import gemini_ia
+
+    return gemini_ia.pedir_json(sistema_texto, contenido, esquema, max_tokens=32768, thinking=2048)
 
 
-def costo_usd(uso, modelo: str) -> float:
-    escritura = uso.cache_creation_input_tokens or 0
-    lectura = uso.cache_read_input_tokens or 0
-    clave = "claude-haiku-5-5" if modelo.startswith("claude-haiku-5-5") else "claude-haiku-4-5"
-    if clave == "claude-haiku-5-5" and uso.input_tokens + escritura + lectura > 100_000:
-        clave += ">100k"
-    p = PRECIOS_USD_MTOK[clave]
-    return (
-        uso.input_tokens * p["entrada"]
-        + escritura * p["entrada"] * 1.25
-        + lectura * p["entrada"] * 0.10
-        + uso.output_tokens * p["salida"]
-    ) / 1_000_000
+def analizar(bloques: list[dict], memoria: str = "") -> dict:
+    """Manda la transcripción compacta; Gemini devuelve solo líneas + título + por qué y el resto
+    (tiempos, hablante, texto, frases) se completa acá. `memoria`: reglas vivas y ejemplos aprobados
+    (memoria_ia.bloque_memoria), que se suman al system."""
+    import gemini_ia
 
-
-def _razonamiento(modelo: str, esquema: dict) -> dict:
-    formato = {"format": {"type": "json_schema", "schema": esquema}}
-    if modelo.startswith("claude-haiku-4-5"):
-        return {"thinking": {"type": "enabled", "budget_tokens": PRESUPUESTO_RAZONAMIENTO},
-                "output_config": formato}
-    return {"thinking": {"type": "adaptive"}, "output_config": {"effort": ESFUERZO_RAZONAMIENTO, **formato}}
-
-
-def _llamar(client: anthropic.Anthropic, modelo: str, system: list[dict],
-            contenido: str | list[dict], esquema: dict):
-    with client.messages.stream(
-        model=modelo,
-        max_tokens=64000,
-        **_razonamiento(modelo, esquema),
-        system=system,
-        messages=[{"role": "user", "content": contenido}],
-    ) as stream:
-        return stream.get_final_message()
-
-
-class SinRespuestaDeClaude(RuntimeError):
-    """Claude no pudo atender el pedido por un motivo que no depende del pedido (saldo, cuota, sobrecarga,
-    timeout, falta de clave): se puede pasar al respaldo."""
-
-
-def _motivo_respaldo(error: Exception) -> str | None:
-    """Si el error de Anthropic justifica usar el respaldo, devuelve el motivo en palabras; si no, None."""
-    import anthropic
-
-    texto = str(error).lower()
-    if isinstance(error, SinRespuestaDeClaude):
-        return str(error)
-
-    def es(*nombres: str) -> bool:  # clases de error del SDK (las que existan en la versión instalada)
-        clases = tuple(c for c in (getattr(anthropic, n, None) for n in nombres) if isinstance(c, type))
-        return bool(clases) and isinstance(error, clases)
-
-    if es("PaymentRequiredError", "EnforcedSpendLimitReachedError", "ContractSpendLimitReachedError",
-          "LinkedOrganizationSpendLimitReachedError", "LinkedOrganizationBillingUnavailableError"):
-        return "la cuenta de Claude no tiene saldo o llegó a su límite de gasto"
-    if es("OverloadedError", "ServiceUnavailableError"):
-        return "Claude está sobrecargado"
-    if es("DeadlineExceededError", "RequestTimeoutError", "GatewayTimeoutError"):
-        return "Claude tardó demasiado (timeout)"
-    if isinstance(error, anthropic.APITimeoutError):
-        return "Claude tardó demasiado (timeout)"
-    if isinstance(error, anthropic.APIConnectionError):
-        return "no se pudo conectar con Claude"
-    if isinstance(error, anthropic.RateLimitError):
-        return "Claude llegó al límite de uso (429)"
-    if "credit balance" in texto or "billing" in texto or "spend limit" in texto:
-        return "la cuenta de Claude no tiene saldo"
-    if "overloaded" in texto:
-        return "Claude está sobrecargado"
-    if isinstance(error, anthropic.APIStatusError) and (error.status_code in (402, 429, 529)
-                                                        or error.status_code >= 500):
-        return f"Claude devolvió un error temporal ({error.status_code})"
-    return None
-
-
-def _esquema_gemini(esquema):
-    """El esquema JSON de Claude en el formato de Gemini (sin additionalProperties, tipos en mayúscula)."""
-    if isinstance(esquema, dict):
-        salida = {}
-        for k, v in esquema.items():
-            if k == "additionalProperties":
-                continue
-            salida[k] = v.upper() if k == "type" and isinstance(v, str) else _esquema_gemini(v)
-        return salida
-    if isinstance(esquema, list):
-        return [_esquema_gemini(v) for v in esquema]
-    return esquema
-
-
-def _texto_de(bloques: str | list[dict]) -> str:
-    if isinstance(bloques, str):
-        return bloques
-    return "\n\n".join(b.get("text", "") for b in bloques if b.get("type") == "text")
-
-
-def _pedir_json_gemini(system: list[dict], contenido: str | list[dict], esquema: dict) -> dict:
-    """Mismo pedido y mismo esquema que a Claude, a Gemini Flash. requests se carga recién acá."""
-    import requests
-
-    clave = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
-    if not clave:
-        raise RuntimeError("Falta configurar GEMINI_API_KEY para usar Gemini.")
-    cuerpo = {
-        "systemInstruction": {"parts": [{"text": _texto_de(system)}]},
-        "contents": [{"role": "user", "parts": [{"text": _texto_de(contenido)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "responseSchema": _esquema_gemini(esquema),
-                             "maxOutputTokens": 32768},
-    }
-    for intento in range(4):  # 429/5xx de Gemini suelen ser picos de demanda: se reintenta con pausa
-        try:
-            r = requests.post(GEMINI_URL.format(MODELO_GEMINI), json=cuerpo, headers={"x-goog-api-key": clave},
-                              timeout=300)
-        except requests.RequestException as e:
-            raise RuntimeError(f"No se pudo conectar con Gemini ({e.__class__.__name__}).") from e
-        if r.status_code not in (429, 500, 502, 503, 504) or intento == 3:
-            break
-        print(f"  Gemini respondió {r.status_code}: reintento en {3 * 2 ** intento} s", flush=True)
-        time.sleep(3 * 2 ** intento)
-    if r.status_code != 200:
-        try:
-            detalle = r.json().get("error", {}).get("message", "")
-        except ValueError:
-            detalle = r.text[:200]
-        raise RuntimeError(f"Gemini devolvió un error ({r.status_code}): {detalle[:200]}")
-    datos = r.json()
-    candidato = (datos.get("candidates") or [{}])[0]
-    if candidato.get("finishReason") == "MAX_TOKENS":
-        raise RuntimeError("La respuesta de Gemini se cortó por largo.")
-    texto = "".join(p.get("text", "") for p in candidato.get("content", {}).get("parts", []) if not p.get("thought"))
-    if not texto:
-        raise RuntimeError(f"Gemini no devolvió texto ({candidato.get('finishReason', 'sin motivo')}).")
-    uso = datos.get("usageMetadata", {})
-    print(f"  [consumo Gemini] modelo={datos.get('modelVersion', MODELO_GEMINI)} "
-          f"input_tokens={uso.get('promptTokenCount', 0)} output_tokens={uso.get('candidatesTokenCount', 0)} "
-          f"thinking_tokens={uso.get('thoughtsTokenCount', 0)}", flush=True)
-    return json.loads(texto)
-
-
-def _pedir_json(client: anthropic.Anthropic | None, system: list[dict], contenido: str | list[dict],
-                esquema: dict, motor: str = MOTOR_AUTO, info: dict | None = None) -> dict:
-    """Claude primero; si no puede atender (saldo, cuota, sobrecarga, timeout, sin clave), Gemini Flash.
-    Con motor="gemini" va directo a Gemini (modo pruebas, sin gastar Claude). En `info` deja
-    {"motor": "claude" | "gemini", "motivo": ...} para avisar en pantalla."""
-    info = info if info is not None else {}
-    if motor == MOTOR_GEMINI:
-        info.update(motor="gemini", motivo="modo pruebas elegido a mano")
-        return _pedir_json_gemini(system, contenido, esquema)
-    try:
-        if client is None:
-            raise SinRespuestaDeClaude("falta ANTHROPIC_API_KEY")
-        resultado = _pedir_json_claude(client, system, contenido, esquema)
-        info.update(motor="claude", motivo="")
-        return resultado
-    except Exception as error:
-        motivo = _motivo_respaldo(error)
-        if motivo is None or not os.getenv("GEMINI_API_KEY", "").strip():
-            raise
-        print(f"  Claude no respondió ({motivo}): uso el respaldo {MODELO_GEMINI}", flush=True)
-        info.update(motor="gemini", motivo=motivo)
-        return _pedir_json_gemini(system, contenido, esquema)
-
-
-def _pedir_json_claude(client: anthropic.Anthropic, system: list[dict], contenido: str | list[dict],
-                       esquema: dict) -> dict:
-    import anthropic
-
-    global MODELO_CLAUDE
-    while True:
-        try:
-            respuesta = _llamar(client, MODELO_CLAUDE, system, contenido, esquema)
-            break
-        except anthropic.NotFoundError:
-            if not MODELOS_RESPALDO:
-                raise
-            siguiente = MODELOS_RESPALDO.pop(0)
-            print(f"  {MODELO_CLAUDE} no disponible en la cuenta; uso {siguiente}")
-            MODELO_CLAUDE = siguiente
-
-    uso = respuesta.usage
-    print(
-        f"  [consumo Claude] modelo={respuesta.model} "
-        f"input_tokens={uso.input_tokens} "
-        f"cache_read_input_tokens={uso.cache_read_input_tokens or 0} "
-        f"cache_creation_input_tokens={uso.cache_creation_input_tokens or 0} "
-        f"output_tokens={uso.output_tokens} "
-        f"costo_estimado_usd={costo_usd(uso, respuesta.model):.4f}",
-        flush=True,
-    )
-
-    if respuesta.stop_reason == "refusal":
-        raise RuntimeError("Claude rechazó el pedido (stop_reason=refusal).")
-    if respuesta.stop_reason == "max_tokens":
-        raise RuntimeError("La respuesta de Claude se cortó por largo (max_tokens).")
-    texto = next((b.text for b in respuesta.content if b.type == "text"), None)
-    if not texto:
-        raise RuntimeError("Claude no devolvió texto.")
-    return json.loads(texto)
-
-
-def analizar(bloques: list[dict], client: anthropic.Anthropic | None, motor: str = MOTOR_AUTO,
-             info: dict | None = None) -> dict:
-    """Manda la transcripción compacta; Claude devuelve solo líneas + título + por qué y el resto
-    (tiempos, hablante, texto, frases) se completa acá. `motor` e `info`: ver _pedir_json."""
-    print(f"Analizando la entrevista con {MODELO_GEMINI if motor == MOTOR_GEMINI else MODELO_CLAUDE}...")
+    print(f"Analizando la entrevista con {gemini_ia.MODELO}...")
     resultado = _pedir_json(
-        client,
-        sistema_bloques(),
+        sistema(memoria),
         "Transcripción completa de la entrevista:\n\n"
         f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
         "Detectá los mejores momentos según las categorías.",
         ESQUEMA,
-        motor,
-        info,
     )
     completar_cortes(resultado["cortes"], bloques)
     return resultado
@@ -744,22 +527,15 @@ def _cortes_para_prompt(resultado: dict, bloques: list[dict]) -> list[dict]:
 
 
 def refinar(instruccion: str, bloques: list[dict], resultado: dict,
-            historial: list[dict], client: anthropic.Anthropic | None, motor: str = MOTOR_AUTO,
-            info: dict | None = None) -> dict:
+            historial: list[dict], memoria: str = "") -> dict:
     """Aplica un pedido de la editora. Devuelve {respuesta, resumen, cortes, reglas_actualizadas}."""
     print(f"Refinando: {instruccion}")
     transcripcion = transcripcion_compacta(bloques)
     charla = "\n".join(
         f"{'Editora' if m['rol'] == 'user' else 'Vos'}: {m['texto']}" for m in historial[-12:]
     ) or "(sin mensajes previos)"
-    # La transcripción se repite idéntica en cada pedido del chat: va en su propio bloque con
-    # caché, así los refinamientos seguidos la leen a 0,1x en lugar de pagarla entera.
-    transcripcion_bloque = {
-        "type": "text",
-        "text": f"<transcripcion>\n{transcripcion}\n</transcripcion>",
-        "cache_control": {"type": "ephemeral"},
-    }
-    resto = (
+    contenido = (
+        f"<transcripcion>\n{transcripcion}\n</transcripcion>\n\n"
         f"<resumen_actual>\n{resultado['resumen']}\n</resumen_actual>\n\n"
         "<cortes_actuales>\n"
         f"{json.dumps(_cortes_para_prompt(resultado, bloques), ensure_ascii=False, separators=(',', ':'))}\n"
@@ -767,20 +543,19 @@ def refinar(instruccion: str, bloques: list[dict], resultado: dict,
         f"<conversacion_previa>\n{charla}\n</conversacion_previa>\n\n"
         f"<pedido>\n{instruccion}\n</pedido>"
     )
-    system = sistema_bloques(SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}"))
-    contenido = [transcripcion_bloque, {"type": "text", "text": resto}]
-    r = _pedir_json(client, system, contenido, ESQUEMA_REFINAR, motor, info)
+    system = sistema(memoria) + SISTEMA_REFINAR.format(hoy=f"{datetime.now():%d/%m/%Y}")
+    r = _pedir_json(system, contenido, ESQUEMA_REFINAR)
     completar_cortes(r["cortes"], bloques)
     return r
 
 
-def revisar(cortes: list[dict], bloques: list[dict]) -> None:
+def revisar(cortes: list[dict], bloques: list[dict], reglas: str | None = None) -> None:
     """Ordena por categoría, numera y agrega avisos: frases no encontradas textualmente,
-    ganchos largos, tiempos fuera de rango."""
+    ganchos largos, tiempos fuera de rango. `reglas`: las vigentes (para el límite del gancho)."""
     cortes.sort(key=lambda c: CATEGORIAS.index(c["categoria"]))
     texto_palabras = palabras(" ".join(b["texto"] for b in bloques))
     duracion = bloques[-1]["fin"] if bloques else 0
-    limite = limite_gancho()
+    limite = limite_gancho(reglas)
     for i, c in enumerate(cortes, 1):
         c["numero"] = i
         avisos = []
@@ -968,11 +743,11 @@ def main() -> None:
         hablantes = len({b["hablante"] for b in bloques})
         print(f"  {len(bloques)} intervenciones, {hablantes} hablante(s), {tc(bloques[-1]['fin'])} de audio")
 
-        # 2) Análisis editorial
-        import anthropic
+        # 2) Análisis editorial (con las reglas vivas y los ejemplos aprobados de la memoria del Analista Audio)
+        import memoria_ia
 
-        client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno / .env
-        resultado = analizar(bloques, client)
+        memoria = memoria_ia.bloque_memoria(memoria_ia.leer_reglas("audio"), memoria_ia.leer_ejemplos("audio"))
+        resultado = analizar(bloques, memoria)
     except RuntimeError as error:
         sys.exit(str(error))
 

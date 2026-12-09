@@ -1,5 +1,5 @@
 """
-Mr. Ámbito: el asistente flotante de la app (abajo a la derecha, en las cuatro pestañas).
+Mr. Ámbito: el asistente flotante de la app (abajo a la derecha, en las cinco pestañas).
 
 Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la interfaz:
 - crear_presentacion_completa: va a Comercial, elige la estética, arma un brief estructurado si la
@@ -28,7 +28,8 @@ import streamlit as st
 
 # Flash Lite primero (responde en ~1 s); Flash queda de respaldo si el primero falla o agotó su cuota
 MODELOS = ("gemini-flash-lite-latest", "gemini-flash-latest")
-PESTANAS = {"guionado": "Analista online", "contenidos": "Contenidos", "planilla": "Planilla",
+PESTANAS = {"guionado": "Analista Audio", "analista-editorial": "Analista Editorial", "contenidos": "Contenidos",
+            "planilla": "Planilla",
             "comercial": "Comercial"}
 # estética pedida → clave interna de comercial/diapositivas.py
 ESTETICAS = {"ambito_general": "ambito", "comercial": "comercial", "conecta": "conecta", "impulsa": "impulsa",
@@ -42,6 +43,7 @@ CAMPOS_SLIDE = ("volanta", "titulo", "texto", "col1_titulo", "col1_texto", "col2
 # tres accesos rápidos por pestaña, siempre a mano encima de la caja de texto
 SUGERENCIAS = {
     "guionado": ["¿Qué me falta cargar acá?", "Abrí mi último análisis", "Armame una propuesta estilo Ámbito"],
+    "analista-editorial": ["¿Qué me falta cargar acá?", "¿Cómo envío una placa a la Planilla?", "Tirame un gancho comercial"],
     "contenidos": ["¿Qué me falta cargar acá?", "Preparame un carrusel de Jueves de CEOs", "Tirame un gancho comercial"],
     "planilla": ["¿Cómo cargo una pieza nueva?", "Llevame a armar una placa", "Tirame un gancho comercial"],
     "comercial": ["Armame una propuesta estilo Ámbito", "¿Qué me falta cargar acá?", "Tirame un gancho comercial"],
@@ -119,10 +121,15 @@ un texto para usar.
   credibilidad de marca periodística y formatos a medida; las propuestas van con objetivo claro, formatos,
   calendario y próximos pasos. Lo periodístico y lo comercial no se mezclan sin etiqueta.
 
-ESTA PLATAFORMA (cuatro pestañas)
-- guionado = "Analista online": se sube el audio de una entrevista (.mp3 o .wav), "Analizar entrevista" y salen
+ESTA PLATAFORMA (cinco pestañas)
+- guionado = "Analista Audio": se sube el audio de una entrevista (.mp3, .wav, .m4a u .ogg), "Analizar entrevista" y salen
   los mejores momentos para redes (ganchos, cortes por tema), que se ajustan por chat y se exportan a Word o
-  Google Docs. Se puede abrir un análisis anterior. Subpestaña con las reglas editoriales.
+  Google Docs. Se puede abrir un análisis anterior. Los títulos y los «por qué sirve» se editan en cada corte, y al pie
+  está «Reglas y criterio Ámbito».
+- analista-editorial = "Analista Editorial": se pega una nota (o se sube un .docx o .txt), se elige la vertical si
+  hace falta y "Analizar nota" devuelve la tesis, tres placas, un carrusel de cinco slides, el dato duro y el copy
+  para Instagram y X. Todo se edita, se copia en un clic y las placas y el carrusel se mandan a la Planilla. Al pie
+  está «Reglas y criterio Ámbito».
 - contenidos = "Contenidos": "General redes (piloto)" (placas, carruseles, historias, portadas de reel) y
   "Jueves de CEOs" (carrusel, portada, placa con cita, historia, portada de YouTube). Foto y textos se cargan
   adentro de la herramienta.
@@ -216,7 +223,7 @@ def _contexto(pagina: str, extra: dict) -> str:
     if s.get("mr_deshacer"):
         partes.append("Hay un cambio de la presentación que se puede deshacer.")
     if extra.get("analisis_cargado"):
-        partes.append(f"Análisis abierto en Analista online: {extra['analisis_cargado']}.")
+        partes.append(f"Análisis abierto en Analista Audio: {extra['analisis_cargado']}.")
     if extra.get("analisis_guardados"):
         partes.append("Análisis guardados (del más nuevo al más viejo): " + "; ".join(extra["analisis_guardados"][:15]))
     return "\n\n".join(partes)

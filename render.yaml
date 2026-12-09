@@ -16,8 +16,6 @@ services:
         value: 3.12.10
       - key: DEEPGRAM_API_KEY
         sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
       - key: APP_PASSWORD
         sync: false
       - key: DATABASE_URL

@@ -280,6 +280,13 @@ def _calentar() -> None:
         if not me.usa_base_de_datos():
             return
         me.leer_reglas()
+        try:  # reglas de los analistas (Audio y Editorial); no se importa google-genai
+            import memoria_ia
+
+            memoria_ia.leer_reglas("audio")
+            memoria_ia.leer_reglas("editorial")
+        except Exception as error:
+            print(f"precalentado de reglas: {type(error).__name__}: {error}")
         from planilla import datos
 
         datos.leer()

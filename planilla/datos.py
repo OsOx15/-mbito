@@ -134,3 +134,27 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     else:
         _cache_invalidar()  # conflicto: alguien guardó antes, hay que releer
     return ok, actual, previos
+
+
+def agregar_pieza(formato: str, titulo: str, notas: str = "") -> str:
+    """Suma una pieza nueva a la planilla compartida, en «Por empezar», y devuelve su id (P-NNN).
+
+    Usa los mismos valores iniciales que «+ Pieza nueva» de la planilla. Si otra persona guardó en el medio
+    (conflicto de versión), vuelve a leer y reintenta hasta 3 veces.
+    """
+    titulo = " ".join((titulo or "").split())
+    if not titulo:
+        raise ValueError("La pieza necesita un título.")
+    for _ in range(3):
+        version, contenido = leer(True)
+        if not contenido or not isinstance(contenido.get("D"), list):
+            raise RuntimeError("La planilla todavía no tiene datos guardados: abrila una vez antes de enviar piezas.")
+        piezas = contenido["D"]
+        numero = max([0] + [int(p["id"][2:]) for p in piezas if str(p.get("id", ""))[2:].isdigit()]) + 1
+        id_pieza = f"P-{numero:03d}"
+        piezas.append({"id": id_pieza, "t": titulo, "f": formato, "se": "", "fi": "", "ed": "", "st": 0, "m": "",
+                       "e": "", "p": "", "n": notas.strip(), "le": ""})
+        ok, _, _ = guardar(version, contenido)
+        if ok:
+            return id_pieza
+    raise RuntimeError("No se pudo guardar en la planilla: otra persona está editando. Probá de nuevo.")
