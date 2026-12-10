@@ -252,14 +252,18 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  return {img,gris:g,recorte,src:keep};});}
 st.logoL={on:true,x:74,y:21,e:100};
 /* plantilla oficial (Estudio de Plantillas): la define la diseñadora; con candado, el valor es el de la plantilla para todos */
-const CFG0={logoProg:{dx:0,dy:0,e:100},logoEmp:{x:74,y:21,e:100},mx:0,my:0,tipo:100,firma:100,inter:100,res:'#1E1E1E',fondo:'#F4F4F4',al:'izq',ty:0,rec:{},
- locks:{logo_programa:false,logo_empresa:false,alineacion:false,texto_y:false,estilos:false}};
+const CFG0={caja:{dx:0,dy:0,dw:0,dh:0},com:{e:100,sx:0,sy:0,modo:'texto'},logoProg:{dx:0,dy:0,e:100},logoEmp:{x:74,y:21,e:100},mx:0,my:0,tipo:100,firma:100,inter:100,res:'#1E1E1E',fondo:'#F4F4F4',al:'izq',ty:0,rec:{},
+ locks:{logo_programa:false,logo_empresa:false,alineacion:false,texto_y:false,estilos:false,comillas:false}};
 let CFG=JSON.parse(JSON.stringify(CFG0)),PUEDE=false,CFG_INFO='';const GX={};
 const LK=k=>!!CFG.locks[k];
 const escOf=p=>(LK('estilos')?1:(p.escala||1))*CFG.tipo/100;
 const alOf=p=>LK('alineacion')?CFG.al:(p.al||CFG.al);
 const tyOf=p=>(LK('texto_y')?CFG.ty:(p.ty==null?CFG.ty:p.ty))+CFG.my;
 const IL=()=>CFG.inter/100,FIR=()=>CFG.firma/100;
+// comillas: acompañan la caja del texto (o quedan en su lugar fijo); separación oficial + la de la placa si no tiene candado
+const comOf=p=>({sx:CFG.com.sx+(LK('comillas')?0:(p.csx||0)),sy:CFG.com.sy+(LK('comillas')?0:(p.csy||0)),e:CFG.com.e/100,fijo:CFG.com.modo==='fijo'});
+function comillasPar(p,c,gap,w,dy,fijo){const o=comOf(p),wl=w*o.e,wr=(w+1)*o.e,y=(o.fijo?fijo.y:c.yTop+dy)+o.sy;
+ const xl=Math.max(16,(o.fijo?fijo.xl+w-wl:c.x0-gap-wl)-o.sx),xr=Math.min(1080-16-wr,(o.fijo?fijo.xr:c.x1+gap)+o.sx);return {xl,xr,y,wl,wr};}
 const lpOf=()=>LK('logo_programa')||!st.lp?CFG.logoProg:st.lp;
 const leOf=()=>LK('logo_empresa')?CFG.logoEmp:st.logoL;st.vid=placa('video',{bn:false,fit:'llenar'});
 // Foto subida: entera dentro de la caja, sin recorte; la CM la acomoda con escala y posición.
@@ -355,23 +359,23 @@ function fondo(c,w,h){ctx.fillStyle=c;ctx.fillRect(0,0,w,h);}
 function portada(p,fmt,A){A=A||{};const e=escOf(p);const ph=A.photo,ci=A.cin,fa=A.baj;
  if(fmt==='4x5'){fondo(CFG.fondo,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
   const ty=tyOf(p),mx=CFG.mx,tam=52.5*e,paso=59.25*e*IL(),M=medirCita(p,tam,592-2*mx,18);
-  // el bloque celeste (y la foto) toma el ancho de la cita y baja hasta donde empieza: nunca queda un borde suelto
-  const al=alOf(p),g0=223+mx,g1=851-mx,bw=Math.round(Math.max(420,Math.min(g1-g0,M.w||523))),bx=xAl(al,bw,g0,g1,540),yF=640+4*59.25+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(420,Math.min(1100,yT+paso*tapa(M.L,bw,18,2.85))));
-  bloque(p,bx,218,bw,by1-218);ponerFoto(p,[bx,218,bx+bw,by1],690*(by1-218)/591,540,by1+13,by1+13,1,ph);logoCliente(800,233,115,92,ci);
+  // recuadro celeste fijo, con las medidas de la plantilla (HONDA-01): solo lo cambia la plantilla oficial. El texto va encima y se mueve solo
+  const al=alOf(p),g0=223+mx,g1=851-mx,yF=640+4*59.25+ty,K=CFG.caja,bx=299+K.dx,by=218+K.dy,bw=523+K.dw,bh=591+K.dh;
+  bloque(p,bx,by,bw,bh);ponerFoto(p,[bx,by,bx+bw,by+bh],690*bh/591,bx+246*bw/523,by+bh+13,by+bh+13,1,ph);logoCliente(800,233,115,92,ci);
   logoProg(58,67,203,TX,ci);
   const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,18,.885,A);
-  comillas(false,Math.max(16,c.x0-136),c.yTop-12,83,TX,ci);comillas(true,Math.min(1080-16-84,c.x1+38),c.yTop-12,84,TX,ci);
+  const q=comillasPar(p,c,53,83,-12,{xl:87,xr:889,y:628});comillas(false,q.xl,q.y,q.wl,TX,ci);comillas(true,q.xr,q.y,q.wr,TX,ci);
   const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+67,34.5*FIR(),34.5*FIR(),42*FIR(),42*FIR(),760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
-  GUIA={x0:Math.max(16,c.x0-136),x1:Math.min(1064,c.x1+122),yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
+  GUIA={x0:q.xl,x1:q.xr+q.wr,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
  if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);if(p.trama!==false){graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);}
   const ty=tyOf(p),mx=CFG.mx,tam=68.5*e,paso=87.4*e*IL(),M=medirCita(p,tam,640-2*mx,23);
-  const al=alOf(p),g0=205+mx,g1=891-mx,bw=Math.round(Math.max(480,Math.min(g1-g0,M.w||640))),bx=xAl(al,bw,g0,g1,540),yF=747+5*87.4+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(520,Math.min(1500,yT+paso*tapa(M.L,bw,23,1.9))));
-  bloque(p,bx,252,bw,by1-252);ponerFoto(p,[bx,252,bx+bw,by1],600*(by1-252)/579,540,by1-1,by1-1,k,ph);logoCliente(797,307,114,93,ci);
+  const al=alOf(p),g0=205+mx,g1=891-mx,yF=747+5*87.4+ty,K=CFG.caja,sc=640/523,bx=220+K.dx*sc,by=252+K.dy*sc,bw=640+K.dw*sc,bh=579+K.dh*sc;
+  bloque(p,bx,by,bw,bh);ponerFoto(p,[bx,by,bx+bw,by+bh],600*bh/579,bx+335*bw/640,by+bh-1,by+bh-1,k,ph);logoCliente(797,307,114,93,ci);
   logoProg(237,290,158,TX,ci);
   const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,23,.885,A);
-  comillas(false,Math.max(16,c.x0-118),c.yTop+18,92,TX,ci);comillas(true,Math.min(1080-16-93,c.x1+26),c.yTop+18,93,TX,ci);
-  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+62,40*FIR(),34*FIR(),52*FIR(),50*FIR(),560,fa);GUIA={x0:Math.max(16,c.x0-118),x1:Math.min(1064,c.x1+119),yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
+  const q=comillasPar(p,c,26,92,18,{xl:79,xr:907,y:852});comillas(false,q.xl,q.y,q.wl,TX,ci);comillas(true,q.xr,q.y,q.wr,TX,ci);
+  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+62,40*FIR(),34*FIR(),52*FIR(),50*FIR(),560,fa);GUIA={x0:q.xl,x1:q.xr+q.wr,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
  bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  logoProg(112,88,228,TX,ci);
@@ -485,7 +489,8 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<div class="mover"><button type="button" class="ic" data-m="-1" ${i===0?'disabled':''} title="Mover antes">⬅️ Mover antes</button><button type="button" class="ic" data-m="1" ${i===tot-1?'disabled':''} title="Mover después">Mover después ➡️</button>`+
   `<label>a la posición <select data-pos aria-label="Mover esta placa a la posición">${st.placas.map((_,j)=>`<option value="${j}" ${j===i?'selected':''}>#${j+1}</option>`).join('')}</select></label></div>`:'';
  let body='';
- if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>${AYUDA}`;
+ if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>${AYUDA}`+
+  (LK('comillas')?`<div class="lab">Comillas</div>`+candado(CFG.com.modo==='fijo'?'posición fija':'acompañan al texto'):rango('Comillas: separación horizontal','csx',-80,200,p.csx||0)+rango('Comillas: separación vertical','csy',-150,150,p.csy||0));
  if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave //entre doble barra//">${esc(p.cita)}</textarea>${AYUDA}`+
   `<div class="lab">Texto</div><textarea data-f="texto" rows="4" placeholder="Desarrollo, con **negritas**">${esc(p.texto)}</textarea>`+
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
@@ -809,6 +814,8 @@ function grupo(titulo,lock,html){return `<div class="eg"><div class="eg-h"><b>${
 function er(lab,path,min,max,paso){const v=path.split('.').reduce((o,k)=>o[k],CFG);return `<div class="er"><span>${lab}</span><input type="range" data-cfg="${path}" min="${min}" max="${max}" step="${paso||1}" value="${v}"><output>${v}</output></div>`;}
 function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
  $('estudioB').innerHTML=`<small class="e-info">${esc(CFG_INFO)} Los cambios se ven en la vista previa; para todos recién al guardar.</small>`+
+  grupo('Recuadro celeste (foto)','',`<small class="e-info">Fijo en la plantilla (HONDA-01: x 299, y 218, 523 × 591 px). El texto se mueve por encima sin cambiarlo.</small>`+er('Horizontal (px)','caja.dx',-300,300)+er('Vertical (px)','caja.dy',-218,400)+er('Ancho (px)','caja.dw',-300,400)+er('Alto (px)','caja.dh',-400,400))+
+  grupo('Comillas','comillas',`<div class="seg">${[['texto','Acompañan al texto'],['fijo','Posición fija']].map(([k,t])=>`<button type="button" data-cmo="${k}" class="${CFG.com.modo===k?'on':''}">${t}</button>`).join('')}</div>`+er('Tamaño (%)','com.e',50,200)+er('Separación horizontal (px)','com.sx',-80,200)+er('Separación vertical (px)','com.sy',-150,150))+
   grupo('Posición del logo del programa','logo_programa',er('Horizontal (px)','logoProg.dx',-300,700)+er('Vertical (px)','logoProg.dy',-60,700)+er('Tamaño (%)','logoProg.e',50,200))+
   grupo('Posición del logo de la empresa','logo_empresa',er('Horizontal (%)','logoEmp.x',0,100)+er('Vertical (%)','logoEmp.y',0,100)+er('Tamaño (%)','logoEmp.e',20,300))+
   grupo('Alineación del texto','alineacion',`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-cal="${k}" class="${CFG.al===k?'on':''}">${t}</button>`).join('')}</div>`)+
@@ -822,6 +829,7 @@ function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
   if(ks[0]==='logoEmp')Object.assign(st.logoL,CFG.logoEmp);draw();});
  B.querySelectorAll('[data-col]').forEach(el=>el.oninput=()=>{CFG[el.dataset.col]=el.value;draw();});
  B.querySelectorAll('[data-cal]').forEach(el=>el.onclick=()=>{CFG.al=el.dataset.cal;estudioUI();todo();});
+ B.querySelectorAll('[data-cmo]').forEach(el=>el.onclick=()=>{CFG.com.modo=el.dataset.cmo;estudioUI();todo();});
  B.querySelectorAll('[data-lock]').forEach(el=>el.onchange=()=>{CFG.locks[el.dataset.lock]=el.checked;estudioUI();todo();});
  B.querySelectorAll('[data-rec]').forEach(el=>el.onchange=async()=>{const f=el.files[0];if(!f)return;if(f.size>2500000){$('cfgMsg').textContent='Ese archivo pesa más de 2,5 MB: usá uno más liviano.';return;}
   CFG.rec[el.dataset.rec]=await leerArchivo(f);await aplicarRecursos();estudioUI();draw();});
