@@ -6,9 +6,13 @@
 Contraseñas con PBKDF2-SHA256 (240.000 vueltas, sal propia por usuario): nunca se guardan en claro.
 Estados: pending (pidió acceso), approved, rejected, suspended. Roles: admin, user.
 
-Administradores iniciales: ADMIN_EMAILS (separados por coma) con ADMIN_DEFAULT_PASSWORD. Al arrancar se crean
-aprobados con todos los permisos; si ya existían, se asegura que sigan siendo admin aprobados (la contraseña no se
-toca). Mientras no haya ningún admin aprobado, el acceso viejo con la contraseña del equipo (APP_PASSWORD) sigue
+Administradores iniciales:
+- ADMIN_ACCOUNTS="email1:clave1,email2:clave2": cada admin con su propia contraseña. Al arrancar se crean (o se
+  vuelven admin aprobados con todos los permisos). La contraseña se aplica cuando la cuenta es nueva o cuando cambia
+  la de la variable; si después se cambia desde el Panel Admin, un reinicio no la pisa (se guarda una huella,
+  con hash, de la última contraseña de la variable que se aplicó).
+- Si ADMIN_ACCOUNTS no está: ADMIN_EMAILS (separados por coma) con ADMIN_DEFAULT_PASSWORD, como antes (solo crea
+  las cuentas que faltan; no toca contraseñas existentes). Mientras no haya ningún admin aprobado, el acceso viejo con la contraseña del equipo (APP_PASSWORD) sigue
 andando para no dejar a nadie afuera.
 """
 from __future__ import annotations
@@ -50,6 +54,7 @@ CREATE TABLE IF NOT EXISTS usuarios_app (
     estado      TEXT NOT NULL DEFAULT 'pending',
     rol         TEXT NOT NULL DEFAULT 'user',
     permisos    JSONB NOT NULL DEFAULT '{}'::jsonb,
+    semilla     TEXT NOT NULL DEFAULT '',
     creado      TIMESTAMPTZ NOT NULL DEFAULT now(),
     actualizado TIMESTAMPTZ NOT NULL DEFAULT now()
 )
@@ -106,6 +111,7 @@ def _con_tabla(trabajo):
         with con.cursor() as cur:
             if not _tabla_ok:
                 cur.execute(TABLA)
+                cur.execute("ALTER TABLE usuarios_app ADD COLUMN IF NOT EXISTS semilla TEXT NOT NULL DEFAULT ''")
                 _tabla_ok = True
             return trabajo(cur)
 
@@ -125,7 +131,7 @@ def _local_escribir(d: dict) -> None:
     tmp.replace(ARCHIVO_LOCAL)
 
 
-_COLS = ("email", "nombre", "area", "hash", "estado", "rol", "permisos", "creado")
+_COLS = ("email", "nombre", "area", "hash", "estado", "rol", "permisos", "creado", "semilla")
 
 
 def _fila(f) -> dict:
@@ -133,6 +139,7 @@ def _fila(f) -> dict:
     u["creado"] = str(u["creado"])[:16]
     if not isinstance(u["permisos"], dict):
         u["permisos"] = {}
+    u["semilla"] = u.get("semilla") or ""
     return u
 
 
@@ -146,7 +153,7 @@ def listar() -> list[dict]:
                                            [_fila(f) for f in cur.fetchall()])[1])
     orden = {"pending": 0, "approved": 1, "suspended": 2, "rejected": 3}
     usuarios.sort(key=lambda u: (orden.get(u["estado"], 9), u["nombre"].lower()))
-    return [{k: v for k, v in u.items() if k != "hash"} for u in usuarios]
+    return [{k: v for k, v in u.items() if k not in ("hash", "semilla")} for u in usuarios]
 
 
 def obtener(email: str) -> dict | None:
@@ -179,15 +186,17 @@ def _guardar(u: dict, solo_si_nuevo: bool = False) -> bool:
 
     def _escribir(cur):
         if solo_si_nuevo:
-            cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO NOTHING",
-                        (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"])))
+            cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos, semilla) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO NOTHING",
+                        (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"]),
+                         u.get("semilla", "")))
             return cur.rowcount == 1
-        cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO UPDATE SET nombre = EXCLUDED.nombre, "
+        cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos, semilla) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO UPDATE SET nombre = EXCLUDED.nombre, "
                     "area = EXCLUDED.area, hash = EXCLUDED.hash, estado = EXCLUDED.estado, rol = EXCLUDED.rol, "
-                    "permisos = EXCLUDED.permisos, actualizado = now()",
-                    (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"])))
+                    "permisos = EXCLUDED.permisos, semilla = EXCLUDED.semilla, actualizado = now()",
+                    (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"]),
+                     u.get("semilla", "")))
         return True
 
     ok = _con_tabla(_escribir)
@@ -230,25 +239,49 @@ def cuenta_equipo() -> dict:
 
 # ---------------------------------------------------------------- administradores iniciales
 
+def cuentas_admin() -> list[tuple[str, str]]:
+    """(email, contraseña) de cada admin inicial: ADMIN_ACCOUNTS o, si no está, ADMIN_EMAILS + ADMIN_DEFAULT_PASSWORD.
+
+    ADMIN_ACCOUNTS = "email1:clave1,email2:clave2" (la contraseña va después del primer «:», así puede tener «:»;
+    no puede tener comas). Las entradas mal escritas se ignoran (y se avisa en el registro, sin mostrar claves).
+    """
+    crudo = os.getenv("ADMIN_ACCOUNTS", "").strip()
+    if not crudo:
+        clave = os.getenv("ADMIN_DEFAULT_PASSWORD", "")
+        return [(normalizar(e), clave) for e in os.getenv("ADMIN_EMAILS", "").split(",") if _EMAIL.match(normalizar(e))]
+    cuentas = {}
+    for i, par in enumerate(p for p in crudo.split(",") if p.strip()):
+        email, sep, clave = par.strip().partition(":")
+        email = normalizar(email)
+        if not sep or not _EMAIL.match(email) or len(clave) < 8:
+            print(f"usuarios: ADMIN_ACCOUNTS, entrada {i + 1} ignorada (formato email:clave, clave de 8 o más)")
+            continue
+        cuentas[email] = clave
+    return list(cuentas.items())
+
+
 def admins_configurados() -> list[str]:
-    return [normalizar(e) for e in os.getenv("ADMIN_EMAILS", "").split(",") if _EMAIL.match(normalizar(e))]
+    return [e for e, _ in cuentas_admin()]
 
 
 _admins_listos = {"hecho": False, "hay": False, "hasta": 0.0}
 
 
 def asegurar_admins() -> None:
-    """Crea (o vuelve admin aprobado) cada email de ADMIN_EMAILS. Corre una vez por proceso."""
+    """Crea o actualiza los admins iniciales (aprobados, rol admin, todo habilitado). Corre una vez por proceso."""
     if _admins_listos["hecho"]:
         return
-    clave = os.getenv("ADMIN_DEFAULT_PASSWORD", "")
-    for email in admins_configurados():
+    individuales = bool(os.getenv("ADMIN_ACCOUNTS", "").strip())
+    for email, clave in cuentas_admin():
         u = obtener(email)
         if u is None:
             if len(clave) < 8:
                 continue  # sin contraseña inicial válida no se puede crear la cuenta
             u = {"email": email, "nombre": email.split("@")[0], "area": "", "hash": hashear(clave),
-                 "creado": time.strftime("%Y-%m-%d %H:%M")}
+                 "semilla": hashear(clave), "creado": time.strftime("%Y-%m-%d %H:%M")}
+        elif individuales and len(clave) >= 8 and not verificar(clave, u.get("semilla", "")):
+            u["hash"] = hashear(clave)  # la contraseña de la variable cambió (o nunca se había aplicado)
+            u["semilla"] = hashear(clave)
         u.update(estado="approved", rol="admin", permisos=permisos_completos())
         _guardar(u)
     _admins_listos["hecho"] = True
@@ -316,7 +349,7 @@ def ingresar(email: str, clave: str) -> dict:
     if u["estado"] == "suspended":
         raise ErrorAcceso("Tu cuenta está suspendida. Consultá con el administrador.")
     _intentos.pop(email, None)
-    return {k: v for k, v in u.items() if k != "hash"}
+    return {k: v for k, v in u.items() if k not in ("hash", "semilla")}
 
 
 def actualizar(email: str, **cambios) -> None:

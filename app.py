@@ -153,14 +153,14 @@ def acceso() -> bool:
     if actual:  # se revalida (con caché corta): un admin pudo suspender la cuenta o cambiar permisos
         u = am.usuario_activo(actual["email"])
         if u:
-            st.session_state.usuario = {k: v for k, v in u.items() if k != "hash"}
+            st.session_state.usuario = {k: v for k, v in u.items() if k not in ("hash", "semilla")}
             return True
         st.session_state.pop("usuario", None)
         st.session_state.pop("autenticado", None)
     email = sesion.usuario(st.context.cookies.get(sesion.COOKIE))  # entró en las últimas 24 h desde este navegador
     u = am.usuario_activo(email) if email else None
     if u:
-        st.session_state.usuario = {k: v for k, v in u.items() if k != "hash"}
+        st.session_state.usuario = {k: v for k, v in u.items() if k not in ("hash", "semilla")}
         st.session_state.autenticado = True
         return True
     # todo el acceso va en un solo lugar: al entrar se vacía antes de volver a correr la app,

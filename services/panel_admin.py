@@ -65,52 +65,67 @@ def _suspender(email: str, yo: str, estado: str) -> None:
 
 def _clave(email: str) -> None:
     nueva = st.session_state.get(f"adm_clave_{email}", "")
-    _cambiar(email, "Contraseña nueva guardada. Pasásela a la persona por un canal privado.", clave=nueva)
-    st.session_state[f"adm_clave_{email}"] = ""
+    if not nueva:
+        st.session_state["adm_err"] = "Escribí la contraseña nueva antes de tocar «Actualizar clave»."
+        return
+    _cambiar(email, "Clave actualizada. Si es de otra persona, pasásela por un canal privado.", clave=nueva)
 
 
 def _usuarios(lista: list[dict], yo: str) -> None:
     resto = [u for u in lista if u["estado"] != "pending"]
     st.markdown(f"#### Usuarios ({len(resto)})")
-    filtro = st.text_input("Buscar", placeholder="Nombre o email", label_visibility="collapsed", key="adm_buscar")
-    if filtro:
-        f = filtro.strip().lower()
-        resto = [u for u in resto if f in u["nombre"].lower() or f in u["email"]]
-    for u in resto:
-        e = u["email"]
-        rol = "Admin" if u["rol"] == "admin" else "Usuario"
-        titulo = f"{u['nombre']} · {e} · {rol} · {ESTADO_TXT.get(u['estado'], u['estado'])}"
-        with st.expander(titulo):
-            p = u.get("permisos") or {}
-            c1, c2 = st.columns([1, 2])
-            with c1:
-                st.radio("Rol", ["Usuario", "Admin"], index=1 if u["rol"] == "admin" else 0, key=f"adm_rol_{e}",
-                         horizontal=True)
-                st.caption(f"Área declarada: {u['area'] or '—'} · alta: {u['creado']}")
-            with c2:
-                st.markdown("**Secciones**")
-                cols = st.columns(3)
-                for i, (s, n) in enumerate(am.SECCIONES.items()):
-                    cols[i % 3].checkbox(n, value=s in p.get("secciones", []), key=f"adm_s_{s}_{e}")
-                st.multiselect("Áreas de Planillas", list(AREA_OPC.values()),
-                               default=[AREA_OPC[a] for a in p.get("areas", []) if a in AREA_OPC] or ["Todas"],
-                               key=f"adm_areas_{e}")
-            if u["rol"] == "admin":
-                st.caption("Los admins ven todas las secciones y áreas, más este panel.")
-            b1, b2, b3 = st.columns([1.2, 1.2, 2.6], vertical_alignment="bottom")
-            b1.button("💾 Guardar cambios", key=f"adm_g_{e}", type="primary", use_container_width=True,
-                      on_click=_guardar_usuario, args=(e, yo))
-            if u["estado"] == "approved":
-                b2.button("⏸️ Suspender", key=f"adm_su_{e}", use_container_width=True, on_click=_suspender,
-                          args=(e, yo, "suspended"), disabled=e == yo)
-            else:
-                b2.button("▶️ Reactivar", key=f"adm_ra_{e}", use_container_width=True, on_click=_suspender,
-                          args=(e, yo, "approved"))
-            with b3:
-                cc1, cc2 = st.columns([2, 1], vertical_alignment="bottom")
-                cc1.text_input("Asignar contraseña nueva", type="password", key=f"adm_clave_{e}",
-                               placeholder="Mínimo 8 caracteres", autocomplete="new-password")
-                cc2.button("Asignar", key=f"adm_cb_{e}", use_container_width=True, on_click=_clave, args=(e,))
+    if not resto:
+        st.caption("Todavía no hay usuarios aprobados.")
+        return
+    st.dataframe(
+        [{"Nombre": u["nombre"], "Email": u["email"], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
+          "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
+          "Secciones": "Todas" if u["rol"] == "admin" else
+          ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
+          "Planillas": "Todas" if u["rol"] == "admin" else
+          ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—"}
+         for u in resto],
+        hide_index=True, use_container_width=True)
+    emails = [u["email"] for u in resto]
+    nombres = {u["email"]: f"{u['nombre']} · {u['email']}" for u in resto}
+    e = st.selectbox("Elegí a quién editar", emails, index=None, format_func=nombres.get, key="adm_elegido",
+                     placeholder="Buscá por nombre o email")
+    if not e:
+        return
+    u = next(x for x in resto if x["email"] == e)
+    p = u.get("permisos") or {}
+    with st.container(border=True):
+        st.markdown(f"**{html.escape(u['nombre'])}** · {html.escape(e)} · "
+                    f"{ESTADO_TXT.get(u['estado'], u['estado'])}", unsafe_allow_html=True)
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            st.radio("Rol", ["Usuario", "Admin"], index=1 if u["rol"] == "admin" else 0, key=f"adm_rol_{e}",
+                     horizontal=True)
+            st.caption(f"Área declarada: {u['area'] or '—'} · alta: {u['creado']}")
+        with c2:
+            st.markdown("**Secciones**")
+            cols = st.columns(3)
+            for i, (s, n) in enumerate(am.SECCIONES.items()):
+                cols[i % 3].checkbox(n, value=s in p.get("secciones", []), key=f"adm_s_{s}_{e}")
+            st.multiselect("Áreas de Planillas", list(AREA_OPC.values()),
+                           default=[AREA_OPC[a] for a in p.get("areas", []) if a in AREA_OPC] or ["Todas"],
+                           key=f"adm_areas_{e}")
+        if u["rol"] == "admin":
+            st.caption("Los admins ven todas las secciones y áreas, más este panel.")
+        b1, b2, _ = st.columns([1.2, 1.2, 2.6])
+        b1.button("💾 Guardar cambios", key=f"adm_g_{e}", type="primary", use_container_width=True,
+                  on_click=_guardar_usuario, args=(e, yo))
+        if u["estado"] == "approved":
+            b2.button("⏸️ Suspender", key=f"adm_su_{e}", use_container_width=True, on_click=_suspender,
+                      args=(e, yo, "suspended"), disabled=e == yo)
+        else:
+            b2.button("▶️ Reactivar", key=f"adm_ra_{e}", use_container_width=True, on_click=_suspender,
+                      args=(e, yo, "approved"))
+        with st.form(f"adm_fc_{e}", border=False, clear_on_submit=True):  # sin recargas hasta tocar el botón
+            cc1, cc2, _ = st.columns([2, 1.1, 1.9], vertical_alignment="bottom")
+            cc1.text_input("Nueva contraseña (opcional)", type="password", key=f"adm_clave_{e}",
+                           placeholder="Mínimo 8 caracteres", autocomplete="new-password")
+            cc2.form_submit_button("🔑 Actualizar clave", use_container_width=True, on_click=_clave, args=(e,))
 
 
 @st.fragment
