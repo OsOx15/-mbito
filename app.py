@@ -192,6 +192,7 @@ def acceso() -> bool:
             if equipo:
                 st.caption("Todavía no hay administradores configurados: también se puede entrar dejando el email "
                            "vacío y escribiendo la contraseña del equipo.")
+                st.caption(f"Diagnóstico: {am.diagnostico()}")
             if entrar:
                 if equipo and not mail.strip() and hmac.compare_digest(clave.encode("utf-8"),
                                                                         os.getenv("APP_PASSWORD", "").encode("utf-8")):

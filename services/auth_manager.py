@@ -259,6 +259,7 @@ def cuentas_admin() -> list[tuple[str, str]]:
                   else "la clave tiene menos de 8 caracteres" if len(clave) < 8 else "")
         if motivo:
             print(f"usuarios: ADMIN_ACCOUNTS, entrada {i + 1} ignorada: {motivo}")
+            DIAGNOSTICO["ignoradas"] = DIAGNOSTICO.get("ignoradas", 0) + 1
             continue
         cuentas[email] = clave
     return list(cuentas.items())
@@ -283,6 +284,22 @@ def admins_configurados() -> list[str]:
 
 
 _admins_listos = {"hecho": False, "hay": False, "hasta": 0.0}
+DIAGNOSTICO = {"variable": "", "leidas": 0, "ignoradas": 0, "guardadas": 0, "error": ""}  # sin claves: para la pantalla
+
+
+def diagnostico() -> str:
+    """Una línea para la pantalla de acceso cuando todavía no hay admins (nunca muestra claves ni emails)."""
+    d = DIAGNOSTICO
+    if not d["variable"]:
+        return ("El servidor no ve ADMIN_ACCOUNTS ni ADMIN_EMAILS: revisá que la variable esté en este servicio de "
+                "Render (Environment) y que se haya vuelto a desplegar después de guardarla.")
+    if d["error"]:
+        return (f"El servidor leyó {d['leidas']} cuenta(s) de {d['variable']}, pero no las pudo guardar "
+                f"({d['error']}). Revisá DATABASE_URL.")
+    if not d["leidas"]:
+        return (f"{d['variable']} está cargada pero ninguna entrada es válida ({d['ignoradas']} ignorada(s)). "
+                "Formato: email:clave,email2:clave2 (clave de 8 o más).")
+    return f"El servidor leyó {d['leidas']} cuenta(s) de {d['variable']} y guardó {d['guardadas']}."
 
 
 def asegurar_admins() -> None:
@@ -290,17 +307,30 @@ def asegurar_admins() -> None:
     if _admins_listos["hecho"]:
         return
     individuales = bool(_variable("ADMIN_ACCOUNTS"))
+    DIAGNOSTICO.update(ignoradas=0, guardadas=0, error="")
     cuentas = cuentas_admin()
     origen = "ADMIN_ACCOUNTS" if individuales else "ADMIN_EMAILS + ADMIN_DEFAULT_PASSWORD"
+    DIAGNOSTICO.update(variable=origen if (individuales or _variable("ADMIN_EMAILS")) else "", leidas=len(cuentas))
     print(f"usuarios: {len(cuentas)} admin(s) leídos de {origen}; se guardan en {donde_se_guarda()}", flush=True)
     if _base() is None and os.getenv("RENDER"):
         print("usuarios: AVISO: falta DATABASE_URL en Render; las cuentas se borran en cada despliegue", flush=True)
-    for email, clave in cuentas:
+    try:
+        for email, clave in cuentas:
+            _asegurar_uno(email, clave, individuales)
+    except Exception as error:
+        DIAGNOSTICO["error"] = type(error).__name__
+        print(f"usuarios: no se pudieron guardar los admins ({type(error).__name__}: {error})", flush=True)
+        raise
+    _admins_listos["hecho"] = True
+
+
+def _asegurar_uno(email: str, clave: str, individuales: bool) -> None:
+    if True:
         u = obtener(email)
         if u is None:
             if len(clave) < 8:
                 print(f"usuarios: {email}: sin contraseña inicial válida, no se creó", flush=True)
-                continue  # sin contraseña inicial válida no se puede crear la cuenta
+                return  # sin contraseña inicial válida no se puede crear la cuenta
             u = {"email": email, "nombre": email.split("@")[0], "area": "", "hash": hashear(clave),
                  "semilla": hashear(clave), "creado": time.strftime("%Y-%m-%d %H:%M")}
             accion = "creado"
@@ -312,8 +342,9 @@ def asegurar_admins() -> None:
             accion = "ya existía (se mantiene su clave)"
         u.update(estado="approved", rol="admin", permisos=permisos_completos())
         _guardar(u)
+        DIAGNOSTICO["guardadas"] += 1
+        _admins_listos["hasta"] = 0.0  # modo_equipo vuelve a mirar ya
         print(f"usuarios: {email}: {accion}, admin aprobado", flush=True)
-    _admins_listos["hecho"] = True
 
 
 def modo_equipo() -> bool:
