@@ -7,6 +7,7 @@ Servidor de la app (lo que corre Render): la app de Streamlit (app.py) más unas
                      servidor está despertando, en vez de la pantalla genérica de Render.
 - GET /ambito/...    pantalla de carga, logo e íconos, con caché larga en el navegador.
 - POST /ambito/api/imagen  genera una imagen para una placa de Contenidos (services/image_generator.py).
+- POST /ambito/api/quitar-fondo  recorta el fondo de un retrato (services/bg_remover.py) y devuelve un PNG.
 - POST /api/sesion   guarda la sesión de 24 h (cookie firmada `ambito_auth`, ver sesion.py).
 - POST /api/salir    cierra la sesión (borra la cookie).
 - El HTML inicial de la app sale con lang="es" y la pantalla de carga de Ámbito (estaticos/portada.html)
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import base64
 import json
 import mimetypes
 import re
@@ -207,15 +209,15 @@ _imagenes_por_sesion: dict[str, list[float]] = {}  # firma de la cookie -> momen
 _candado_imagenes = threading.Lock()
 
 
-def _cupo_imagenes(request) -> bool:
-    """True si esta sesión todavía puede generar (máx. 30 por hora); registra el intento."""
+def _cupo_imagenes(request, tipo: str = "imagen", maximo: int = MAX_IMAGENES_POR_HORA) -> bool:
+    """True si esta sesión todavía puede usar `tipo` (máx. `maximo` por hora); registra el intento."""
     import sesion
 
-    clave = request.cookies.get(sesion.COOKIE, "")
+    clave = tipo + ":" + request.cookies.get(sesion.COOKIE, "")
     ahora = time.time()
     with _candado_imagenes:
         vigentes = [t for t in _imagenes_por_sesion.get(clave, []) if ahora - t < 3600]
-        if len(vigentes) >= MAX_IMAGENES_POR_HORA:
+        if len(vigentes) >= maximo:
             _imagenes_por_sesion[clave] = vigentes
             return False
         vigentes.append(ahora)
@@ -262,7 +264,45 @@ async def imagen(request):
         return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
     if not r.get("ok"):
         return JSONResponse({"ok": False, "codigo": r.get("codigo", "red")}, headers=sin_cache)
-    return JSONResponse({"ok": True, "imagen": r["data_url"], "proveedor": r["proveedor"]}, headers=sin_cache)
+    return JSONResponse({"ok": True, "imagen": r["data_url"], "proveedor": r["proveedor"], "prompt": r.get("prompt", "")},
+                        headers=sin_cache)
+
+
+# ---------------------------------------------------------------- quitar el fondo de un retrato (Jueves de CEOs)
+
+MAXIMO_CUERPO_FONDO = 12_000_000  # dataURL de una foto de hasta ~8 MB
+MAX_RECORTES_POR_HORA = 60
+
+
+def _quitar_fondo(datos: bytes) -> bytes:
+    from services import bg_remover
+
+    return bg_remover.quitar_fondo(datos)
+
+
+async def quitar_fondo(request):
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    try:
+        cuerpo = await request.body()
+        if len(cuerpo) > MAXIMO_CUERPO_FONDO:
+            return JSONResponse({"ok": False, "codigo": "grande"}, headers=sin_cache)
+        url = json.loads(cuerpo).get("imagen", "")
+        if not isinstance(url, str) or not url.startswith("data:image/") or ";base64," not in url:
+            raise ValueError("formato")
+        datos = base64.b64decode(url.split(";base64,", 1)[1], validate=True)
+    except Exception:
+        return JSONResponse({"ok": False, "codigo": "rechazado"}, headers=sin_cache)
+    if not _cupo_imagenes(request, "fondo", MAX_RECORTES_POR_HORA):
+        return JSONResponse({"ok": False, "codigo": "cupo"}, headers=sin_cache)
+    try:
+        png = await run_in_threadpool(_quitar_fondo, datos)  # ~0,6 s; la primera vez carga el modelo
+    except Exception as error:
+        print(f"quitar_fondo: {type(error).__name__}: {error}")
+        return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
+    return JSONResponse({"ok": True, "imagen": "data:image/png;base64," + base64.b64encode(png).decode("ascii")},
+                        headers=sin_cache)
 
 
 # ---------------------------------------------------------------- HTML inicial con la pantalla de Ámbito
@@ -377,6 +417,7 @@ app = st.App(
         Route("/ambito/a/{tipo}/{nombre}", asset, methods=["GET"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
+        Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

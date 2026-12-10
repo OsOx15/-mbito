@@ -20,20 +20,21 @@ import io
 import logging
 import os
 import re
+import threading
 import time
 
 log = logging.getLogger("ambito.imagen")
 
 CLOUDFLARE_MODELO = "@cf/black-forest-labs/flux-1-schnell"
-CLOUDFLARE_STEPS = 6
+CLOUDFLARE_STEPS = 4  # FLUX schnell: con 4 pasos tarda ~1,5-2 s (el parámetro de Workers AI se llama «steps»)
 NANO_BANANA_MODELO = "gemini-nano-banana-3"
-TIMEOUT_CLOUDFLARE = 40
+TIMEOUT_CLOUDFLARE = (5, 20)  # conexión, lectura
 TIMEOUT_NANO_BANANA = 60
 LADO_MAXIMO = 1600
 CALIDAD_JPEG = 85
 MAX_PROMPT = 600
 
-ESTETICAS = {
+ESTETICAS = {  # referencia (el prompt usa PLANTILLAS_PROMPT)
     "editorial": "documentary editorial photograph, natural light, 35mm, realistic, muted tones",
     "ilustracion": "conceptual editorial illustration, one clear recognizable subject, bold simple forms, subtle paper grain, limited palette",
     "collage": "clean editorial collage / minimal staged scene, cut-paper objects on plain background, soft shadows",
@@ -64,6 +65,22 @@ def _clave(nombre: str) -> str:
     return os.getenv(nombre, "").strip().strip('"').strip("'").strip()
 
 
+_sesion_http = None
+_candado_sesion = threading.Lock()
+
+
+def _http():
+    """Una requests.Session persistente (reusa la conexión TLS con Cloudflare/Google: ahorra ~0,3-0,5 s por imagen)."""
+    global _sesion_http
+    if _sesion_http is None:
+        with _candado_sesion:
+            if _sesion_http is None:
+                import requests
+
+                _sesion_http = requests.Session()
+    return _sesion_http
+
+
 # ---------------------------------------------------------------- proveedores
 
 def _normalizar(crudo: bytes) -> bytes:
@@ -87,7 +104,7 @@ def _cloudflare(prompt: str) -> bytes:
         raise ImagenNoDisponible("sin_claves")
     url = f"https://api.cloudflare.com/client/v4/accounts/{cuenta}/ai/run/{CLOUDFLARE_MODELO}"
     try:
-        r = requests.post(url, headers={"Authorization": f"Bearer {token}"},
+        r = _http().post(url, headers={"Authorization": f"Bearer {token}"},
                           json={"prompt": prompt, "steps": CLOUDFLARE_STEPS}, timeout=TIMEOUT_CLOUDFLARE)
     except requests.RequestException as error:
         log.warning("cloudflare: %s", type(error).__name__)
@@ -124,7 +141,7 @@ def _nano_banana(prompt: str) -> bytes:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{NANO_BANANA_MODELO}:generateContent"
     cuerpo = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseModalities": ["IMAGE"]}}
     try:
-        r = requests.post(url, headers={"x-goog-api-key": clave}, json=cuerpo, timeout=TIMEOUT_NANO_BANANA)
+        r = _http().post(url, headers={"x-goog-api-key": clave}, json=cuerpo, timeout=TIMEOUT_NANO_BANANA)
     except requests.RequestException as error:
         log.warning("nano_banana: %s", type(error).__name__)
         raise ImagenNoDisponible("red")
@@ -178,32 +195,21 @@ def generar_imagen(prompt: str) -> tuple[bytes, str]:
 
 # ---------------------------------------------------------------- prompt visual
 
-SISTEMA_PROMPT = """Sos director de arte de Ámbito, un diario económico argentino. Escribí UN solo prompt en INGLÉS \
-(máximo 70 palabras) para un generador de imágenes que ilustre la idea de la pieza, sin literalidad tonta: buscá una \
-metáfora visual o una escena sugerente.
+# Plantilla fija del prompt: el sujeto va LITERAL (lo que pidió la CM, o la escena concreta que propone Gemini).
+PLANTILLAS_PROMPT = {
+    "editorial": "photorealistic editorial news photography of {sujeto}, natural lighting, clean composition, "
+                 "no text, no words, no numbers, no logos",
+    "ilustracion": "conceptual editorial illustration of {sujeto}, bold simple forms, limited palette, clean "
+                   "composition, no text, no words, no numbers, no logos",
+    "collage": "clean editorial collage of {sujeto}, cut-paper objects on a plain background, soft shadows, clean "
+               "composition, no text, no words, no numbers, no logos",
+}
 
-Estética pedida (usala como base del estilo, al principio del prompt):
-- editorial: "documentary editorial photograph, natural light, 35mm, realistic, muted tones"
-- ilustracion: "conceptual editorial illustration, one clear recognizable subject, bold simple forms, subtle paper grain, limited palette"
-- collage: "clean editorial collage / minimal staged scene, cut-paper objects on plain background, soft shadows"
+SISTEMA_TRADUCIR = """Traducí al inglés la indicación de la editora para un generador de imágenes. Traducción LITERAL y directa, como una sola frase nominal fotográfica (por ejemplo «primer plano de billetes» → "close-up of banknotes"). No agregues metáforas, adjetivos, estilos, personas ni objetos que no estén en la indicación, y no cambies el sujeto. Las siglas se escriben con su nombre completo en inglés y sin la sigla (BCRA → the Argentine Central Bank building; YPF → an Argentine state oil company refinery), para que no aparezcan dibujadas como cartel. Si ya está en inglés, devolvela igual. Respondé solo el JSON {"sujeto": "..."}."""
 
-Reglas duras:
-- Nada de texto, letras, números, carteles ni logos o marcas en la imagen. Logralo con objetos SIN superficie escrita y \
-pedido en positivo (por ejemplo "clean unmarked surfaces, plain background"). No uses negaciones como "no text": \
-el generador tiende a dibujar justo lo negado.
-- NO nombres billetes, diarios, carteles, pantallas con cifras, gráficos con ejes, camisetas ni banderas con escudos. \
-Usá metáforas, texturas desenfocadas (por ejemplo "macro texture of paper currency fibers, out of focus"), objetos \
-neutros, arquitectura vista de lejos, manos, siluetas.
-- NO personas reconocibles ni figuras públicas reales. Si el tema es una persona, usá símbolos, objetos, espacios o \
-siluetas anónimas de espaldas.
-- Un sujeto CONCRETO y reconocible ligado al tema (un objeto, un lugar o una acción: por ejemplo la cúpula del Congreso a lo lejos, una balanza, piezas de ajedrez, una mano que mueve algo), nunca solo formas geométricas abstractas.
-- Sujeto centrado y con aire alrededor: la pieza se recorta a 4:5 y 9:16 y lleva tipografía encima.
-- Paleta compatible con azules, sin forzarla.
-- Si el community manager dio un "detalle", respetalo salvo que viole estas reglas.
+SISTEMA_ESCENA = """Sos editor de fotografía de Ámbito, un diario económico argentino. A partir de la pieza, proponé UNA escena física, concreta y literal que se pueda fotografiar, en inglés, como frase nominal de 8 a 25 palabras: objetos, lugares o acciones reales vinculados directamente con el tema (por ejemplo "close-up of Argentine peso bills and a calculator on an office desk", "the dome of the Argentine Congress building in Buenos Aires at dusk", "a supermarket shelf with grocery products and price tags"). Nada de conceptos abstractos, metáforas ni símbolos. Evitá carteles, letreros, pantallas, diarios y envases con marca (el generador les inventa letras): preferí objetos con superficies lisas, sin siglas. Sin figuras públicas reales ni personas reconocibles (si hace falta gente, anónima y de espaldas o desenfocada). Sin estilo ni técnica: solo el sujeto. Respondé solo el JSON {"sujeto": "..."}."""
 
-Respondé solo el JSON {"prompt": "..."} con el prompt en inglés."""
-
-ESQUEMA_PROMPT = {"type": "object", "properties": {"prompt": {"type": "string"}}, "required": ["prompt"]}
+ESQUEMA_SUJETO = {"type": "object", "properties": {"sujeto": {"type": "string"}}, "required": ["sujeto"]}
 
 
 def _limpio(valor, largo: int = 600) -> str:
@@ -211,32 +217,52 @@ def _limpio(valor, largo: int = 600) -> str:
     return re.sub(r"\s+", " ", texto).strip()[:largo]
 
 
-def _prompt_generico(estetica: str, tematica: str) -> str:
-    base = ESTETICAS.get(estetica, ESTETICAS["editorial"])
-    tema = _limpio(tematica, 80)
-    escena = ("a lone sculptural object on a plain background, centered, generous empty space around it, "
-              "clean unmarked surfaces, soft blue tones")
-    return f"{base}, {escena}" + (f", mood of {tema}" if tema else "")
+TOPE_TRADUCCION = 6  # segundos: si Gemini tarda más, el detalle va tal cual (la imagen no espera)
+TOPE_ESCENA = 12
+_hilos_gemini = None
+
+
+def _pedir_sujeto(sistema: str, contenido: str) -> str:
+    from services import ai_client
+
+    resultado, _ = ai_client.pedir_json(sistema, contenido, ESQUEMA_SUJETO, perfil="chat", max_tokens=512)
+    sujeto = _limpio(resultado.get("sujeto"), 300) if isinstance(resultado, dict) else ""
+    return sujeto.rstrip(".")
+
+
+def _sujeto_gemini(sistema: str, contenido: str, tope: float) -> str:
+    """Le pide el sujeto a Gemini con un tope de tiempo: Gemini a veces cuelga ~20 s antes de fallar."""
+    global _hilos_gemini
+    from concurrent.futures import ThreadPoolExecutor
+
+    if _hilos_gemini is None:
+        _hilos_gemini = ThreadPoolExecutor(max_workers=4, thread_name_prefix="prompt-imagen")
+    return _hilos_gemini.submit(_pedir_sujeto, sistema, contenido).result(timeout=tope)
 
 
 def build_visual_prompt_from_placa(ctx: dict) -> str:
-    """Arma el prompt visual (en inglés) a partir de la placa. Si Gemini falla, usa uno genérico sin texto."""
-    estetica = ctx.get("estetica") if ctx.get("estetica") in ESTETICAS else "editorial"
-    datos = {k: _limpio(ctx.get(k)) for k in ("plantilla", "tematica", "formato", "cintillo", "titular", "texto",
-                                              "detalle")}
-    lineas = [f"Estética: {estetica}"] + [f"{k}: {v}" for k, v in datos.items() if v]
+    """Prompt visual (en inglés). Si la CM escribió un detalle, se usa LITERAL (solo se traduce; si Gemini falla, va
+    tal cual). Si no, Gemini propone una escena física concreta a partir del titular y la temática."""
+    estetica = ctx.get("estetica") if ctx.get("estetica") in PLANTILLAS_PROMPT else "editorial"
+    plantilla = PLANTILLAS_PROMPT[estetica]
+    detalle = _limpio(ctx.get("detalle"), 300)
+    if detalle:
+        try:
+            sujeto = _sujeto_gemini(SISTEMA_TRADUCIR, detalle, TOPE_TRADUCCION) or detalle
+        except Exception as error:
+            log.warning("traducción del detalle: %s: va tal cual", type(error).__name__)
+            sujeto = detalle
+        return plantilla.format(sujeto=sujeto)[:MAX_PROMPT]
+    datos = {k: _limpio(ctx.get(k)) for k in ("plantilla", "tematica", "formato", "cintillo", "titular", "texto")}
     try:
-        from services import ai_client
-
-        resultado, _ = ai_client.pedir_json(SISTEMA_PROMPT, "\n".join(lineas), ESQUEMA_PROMPT, perfil="chat",
-                                            max_tokens=1024)
-        prompt = _limpio(resultado.get("prompt"), MAX_PROMPT) if isinstance(resultado, dict) else ""
-        if prompt:
-            return prompt
-        log.warning("prompt visual vacío: se usa el genérico")
+        sujeto = _sujeto_gemini(SISTEMA_ESCENA, "\n".join(f"{k}: {v}" for k, v in datos.items() if v), TOPE_ESCENA)
     except Exception as error:
-        log.warning("prompt visual: %s: se usa el genérico", type(error).__name__)
-    return _prompt_generico(estetica, datos["tematica"])
+        log.warning("escena visual: %s: se usa una genérica", type(error).__name__)
+        sujeto = ""
+    if not sujeto:
+        tema = _limpio(datos.get("tematica"), 60)
+        sujeto = f"a newsroom desk with documents and a coffee cup{f', about {tema}' if tema else ''}"
+    return plantilla.format(sujeto=sujeto)[:MAX_PROMPT]
 
 
 def generar_para_pieza(ctx: dict) -> dict:

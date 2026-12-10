@@ -8,7 +8,8 @@ services:
     region: oregon
     # Si el repositorio de GitHub contiene más carpetas, indicar acá la de la app (ej.: "ÁMBITO AP").
     # rootDir: .
-    buildCommand: pip install -r requirements.txt
+    # el modelo de «Quitar fondo» (u2netp, 4,6 MB) se baja en el build; si falla, se baja en el primer uso
+    buildCommand: pip install -r requirements.txt && (python -m services.bg_remover --descargar || true)
     startCommand: streamlit run servidor.py --server.port $PORT --server.address 0.0.0.0 --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false
     healthCheckPath: /health
     envVars:

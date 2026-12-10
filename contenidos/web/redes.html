@@ -94,6 +94,9 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
 .sum{font-weight:700}
 .step.hi{background:#eef8fc;border-left-color:#7fcde5}
 #cv{max-height:calc(100vh - 170px);box-shadow:0 8px 30px rgba(2,42,170,.14)}
+.cvbox{position:relative;display:inline-block;line-height:0;max-width:100%}
+#guia{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+.guia-chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--gris);cursor:pointer;user-select:none}
 @media(max-width:1200px){.wrap{height:auto}}
 
 /* ---- generar imagen con IA (bloque dentro de "Foto") ---- */
@@ -115,6 +118,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
 @keyframes aid{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
 .ai-msg{margin:0!important;font-size:12.5px;line-height:1.35;color:var(--gris)}
 .ai-msg:empty{display:none}.ai-msg.ok{color:#0E6B4A}
+.ai-prompt{display:block;margin:0!important;font-size:11px;line-height:1.35;color:var(--gris);word-break:break-word}.ai-prompt:empty{display:none}
 .ai-msg.warn{background:#fff4d6;color:#7a5800;border-radius:8px;padding:7px 10px}
 @media(prefers-reduced-motion:reduce){.ai-dots i{animation:none;opacity:.8}.ai>summary::before{transition:none}}
 </style></head><body>
@@ -133,7 +137,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
   <details class="ai" id="aiBox">
    <summary id="aiSum">¿Querés generar una imagen para esta placa?</summary>
    <div class="ai-b">
-    <small class="ai-nota">Se arma a partir del titular y el texto que ya escribiste. Sin personas reconocibles ni logos.</small>
+    <small class="ai-nota">Si escribís un detalle, se usa tal cual. Si no, se arma una escena concreta a partir del titular.</small>
     <div class="seg" id="aiEst" role="radiogroup" aria-label="Estética de la imagen">
      <button type="button" role="radio" aria-checked="true" data-v="editorial" class="on">Foto editorial</button>
      <button type="button" role="radio" aria-checked="false" data-v="ilustracion">Ilustración conceptual</button>
@@ -142,6 +146,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
     <input type="text" id="aiDet" maxlength="140" autocomplete="off" title="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" placeholder="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" aria-label="Detalle opcional de la imagen">
     <button type="button" class="btn ai-btn" id="aiBtn"><span class="ai-t">✨ Generar imagen</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
     <small class="ai-msg" id="aiMsg" role="status" aria-live="polite"></small>
+    <small class="ai-prompt" id="aiPrompt"></small>
    </div>
   </details>
   <small id="phHelp">Usá fotos limpias: sin logos, zócalos ni el "50" de otras piezas. Una sola marca de Ámbito por pieza.</small></div>
@@ -165,7 +170,11 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
 </div>
 <div class="mid">
  <div class="tabs" id="tabs"></div>
- <canvas id="cv" width="1080" height="1350"></canvas>
+ <label class="guia-chk"><input type="checkbox" id="grilla"> 📐 Mostrar grilla de márgenes</label>
+ <div class="cvbox">
+  <canvas id="cv" width="1080" height="1350"></canvas>
+  <canvas id="guia" width="1080" height="1350" aria-hidden="true"></canvas>
+ </div>
  <div class="acts">
   <button class="btn" id="dl">Descargar imagen</button>
   <button class="btn g" id="dlAll">Descargar todas las páginas</button>
@@ -320,8 +329,9 @@ function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').repl
 $('addPg').onclick=()=>{P().push(SEC[st.sec].quote?{tg:'',q:'',n:'',c:'',ctx:'',fy:.35}:{type:'texto',a:'',c:''});ui();st.page=P().length;draw();};
 ['tit','baj','cin2','cifra','viejo','cieT','cieB','qNom','qCar','qCtx','efeDate','efeYear'].forEach(id=>$(id).addEventListener('input',()=>{if(['tit','baj','cin2','qNom','qCar','qCtx'].includes(id))st.custom=true;if(id==='cieT'||id==='cieB')st.cie[st.cieMode]={t:$('cieT').value,b:$('cieB').value};pedirDraw();}));
 ['phY','phZ'].forEach(id=>$(id).addEventListener('input',pedirDraw));
-$('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;aiCancel();const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;aiGen=false;aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};im.src=r.result;};r.readAsDataURL(f);};
-$('phClear').onclick=()=>{aiCancel();photoImg=null;st.demo=false;aiGen=false;$('ph').value='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};
+$('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;aiCancel();const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;aiGen=false;$('aiPrompt').textContent='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};im.src=r.result;};r.readAsDataURL(f);};
+$('grilla').onchange=guiasUI;
+$('phClear').onclick=()=>{aiCancel();photoImg=null;st.demo=false;aiGen=false;$('aiPrompt').textContent='';$('ph').value='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};
 /* ---------- generar imagen con IA ---------- */
 // Solo donde la foto no es de una persona: placa, historia, portada de reel y portada del carrusel de noticias.
 let aiSeq=0,aiCtl=null,aiBusy=false,aiGen=false,aiEst='editorial',aiAutoPrev=null,aiVis=true;
@@ -360,7 +370,7 @@ async function aiGenerar(){
  const cargada=await new Promise(res=>{im.onload=()=>res(true);im.onerror=()=>res(false);im.src=r.imagen;});
  if(mi!==aiSeq)return;
  if(!cargada){fin(AI_ERR_RED,'warn');return;}
- photoImg=im;st.demo=false;aiGen=true; // zoom y encuadre se conservan; si falló, queda la imagen anterior
+ photoImg=im;st.demo=false;aiGen=true;$('aiPrompt').textContent=r.prompt?'Prompt usado: '+r.prompt:''; // zoom y encuadre se conservan; si falló, queda la imagen anterior
  fin('Imagen generada · podés ajustar zoom y encuadre.','ok');
  aiUI(SEC[st.sec],st.fmt==='carrusel');draw();$('aiBtn').focus();}
 function loadDemo(){if(!DEMO[st.sec])return;const sec=st.sec,im=new Image();im.onload=()=>{if(sec!==st.sec||!st.demo)return;photoImg=im;draw();};im.src=DEMO[st.sec];} // si mientras cargaba cambió la sección o se subió una foto, no la pisa
@@ -519,12 +529,13 @@ function drawPlaca(A){const s=SEC[st.sec];A=A||{};const H=1350;const fg=s.lt?TI:
  let bottom=lay.bottom;const bj=$('baj').value.trim();
  if(bj){const bl=wrapPlain(bj,{x:72,y:lay.bottom+22,w:944,fs:36,lh:1.32,weight:400});ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,{fs:36,weight:400},fg);ctx.restore();bottom=bl.bottom;}
  foot(H,s.lt);
+ GUIA={x0:72,x1:1016,yTit:745,yBaj:bj?lay.bottom+22:null,yZoc:H-56-44-28};
  return {lines:lay.lines.length,bottom,limit:H-56-44-28,bj:!!bj};}
 function drawPortada(N,A){const s=SEC[st.sec];const H=1350;A=A||{}; // es la placa: usa su misma animación
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,600,{gray:s.gray});ctx.restore();trama(0,600,1080,750,s.lt);
  const cw=cintillo(72,640,s.n,$('cin2').value.trim(),Object.assign(cinFor(s),{a:A.cin}));dobla(1,N,N===2?OS:'#fff',s.lt);
  const lay=headline($('tit').value,{x:72,y:740,w:944,fs:92,lh:1.05,ls:-1.38,fg:s.lt?TI:'#fff'},s,A);
- foot(H,s.lt,'');return {lines:lay.lines.length,bottom:lay.bottom,limit:H-56-44-28};}
+ foot(H,s.lt,'');GUIA={x0:72,x1:1016,yTit:740,yBaj:null,yZoc:H-56-44-28};return {lines:lay.lines.length,bottom:lay.bottom,limit:H-56-44-28};}
 function drawInterior(p,k,N){const s=SEC[st.sec];const H=1350;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,true);
  const cw=cintillo(72,72,s.n,$('cin2').value.trim(),cinWhite(s));dobla(k,N,k===N-1?OS:'#fff',true);
@@ -553,6 +564,7 @@ function drawHistoria(A){const s=SEC[st.sec];A=A||{};const H=1920;const fg=s.lt?
  const lay=headline($('tit').value,{x:72,y:1010,w:936,fs:84,lh:1.05,ls:-1.26,fg},s,A);let bottom=lay.bottom;
  const bj=$('baj').value.trim();if(bj){const bl=wrapPlain(bj,{x:72,y:lay.bottom+22,w:936,fs:36,lh:1.32,weight:400});ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,{fs:36,weight:400},fg);ctx.restore();bottom=bl.bottom;}
  const im=s.lt?IMG.azul:IMG.blanco;if(im.complete)ctx.drawImage(im,72,1520,54*1930/521,54);
+ GUIA={x0:72,x1:1008,yTit:1010,yBaj:bj?lay.bottom+22:null,yZoc:1490};
  return {lines:lay.lines.length,bottom,limit:1490,bj:!!bj};}
 function drawReel(A){const s=SEC[st.sec];A=A||{};const H=1920;
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,H,{duo:'#0084CD'});ctx.restore();
@@ -655,6 +667,15 @@ function pageList(){if(st.fmt!=='carrusel')return [FMT[st.fmt].n];const N=P().le
 let drawPend=0;
 function pedirDraw(){if(drawPend)return;drawPend=requestAnimationFrame(()=>{drawPend=0;draw();});}
 // un error al dibujar nunca deja el canvas vacío: se registra y se restaura el cuadro anterior
+let GUIA=null; // líneas guía de la última pieza (solo para la capa de la vista previa, nunca en el lienzo)
+function guiasUI(){const g=$('guia');const on=$('grilla').checked&&GUIA;g.style.display=on?'block':'none';if(!on)return;
+ if(g.width!==cv.width||g.height!==cv.height){g.width=cv.width;g.height=cv.height;}
+ const x=g.getContext('2d');x.clearRect(0,0,g.width,g.height);const W=g.width,H=g.height,u=Math.max(2,W/540);
+ x.lineWidth=u;x.font=`600 ${Math.round(11*u)}px Inter,Arial,sans-serif`;x.textBaseline='bottom';
+ const v=(xx,c)=>{x.strokeStyle=c;x.setLineDash([10*u,7*u]);x.beginPath();x.moveTo(xx,0);x.lineTo(xx,H);x.stroke();};
+ const h=(yy,c,t)=>{if(yy==null||!isFinite(yy))return;x.strokeStyle=c;x.setLineDash([10*u,7*u]);x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke();x.setLineDash([]);x.fillStyle=c;x.fillText(t,GUIA.x0+6*u,yy-3*u);};
+ v(GUIA.x0,'rgba(236,0,140,.85)');v(GUIA.x1,'rgba(236,0,140,.85)');
+ h(GUIA.yTit,'rgba(0,136,205,.95)','título');h(GUIA.yBaj,'rgba(14,107,74,.95)','bajada');h(GUIA.yZoc,'rgba(236,120,0,.95)','zócalo');}
 function draw(A,pageIdx){const f=FMT[st.fmt];let prev=null;
  if(!A&&pageIdx==null&&cv.width===f.w&&cv.height===f.h){try{prev=ctx.getImageData(0,0,cv.width,cv.height);}catch(e){}}
  try{return dibujar(A,pageIdx);}
@@ -663,11 +684,12 @@ function draw(A,pageIdx){const f=FMT[st.fmt];let prev=null;
   return last&&last.limit?last:{lines:1,bottom:0,limit:1,bj:true};}}
 function dibujar(A,pageIdx){const f=FMT[st.fmt];if(cv.width!==f.w||cv.height!==f.h){cv.width=f.w;cv.height=f.h;}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
- const pi=pageIdx==null?st.page:pageIdx;let r;
+ const pi=pageIdx==null?st.page:pageIdx;let r;GUIA=null;
  const s=SEC[st.sec];
  if(st.fmt==='placa')r=s.quote?drawQuote(A):s.efe?drawEfe(A,1350):drawPlaca(A);else if(st.fmt==='historia')r=s.efe?drawEfe(A,1920):drawHistoria(A);else if(st.fmt==='reel')r=drawReel(A);
  else{const N=P().length+2;if(pi===0)r=s.quote?drawTexPortada(N):drawPortada(N,A);else if(pi===N-1)r=s.quote?drawTexCierre(N):drawCierre(N);else r=s.quote?quotePage(P()[pi-1],pi+1,N,A):drawInterior(P()[pi-1],pi+1,N);}
- if(!A&&pageIdx==null){last=r;tabs();check();estadoVideo();}
+ if(!GUIA)GUIA={x0:72,x1:1008,yTit:null,yBaj:null,yZoc:r&&r.limit||null}; // el resto: márgenes y zócalo
+ if(!A&&pageIdx==null){last=r;tabs();check();estadoVideo();guiasUI();}
  return r;}
 function tabs(){const T=$('tabs');const L=pageList();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
  L.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;draw();};T.appendChild(b);});}

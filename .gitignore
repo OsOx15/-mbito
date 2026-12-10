@@ -39,3 +39,6 @@ planilla/datos_locales.json
 
 # Prompteador Claude Code (clave local)
 config.json
+
+# modelo de «Quitar fondo» (se descarga en el build)
+modelos/

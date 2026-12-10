@@ -43,6 +43,13 @@ input[type=range]{width:100%}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .tabs button{border:1px solid #dbe3ec;background:#fff;border-radius:6px;padding:6px 11px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}
 .tabs button.on{background:var(--oscuro);border-color:var(--oscuro);color:#fff}
+.cvbox{position:relative;display:inline-block;line-height:0;max-width:100%}
+#guia{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+.fondo-btn{position:absolute;top:12px;left:12px;z-index:50;display:none;border:0;border-radius:999px;padding:8px 14px;font:600 13px/1.2 inherit;font-family:inherit;color:#fff;background:rgba(2,42,170,.92);box-shadow:0 4px 14px rgba(2,42,170,.3);cursor:pointer;line-height:1.2}
+.fondo-btn:hover{background:#0322c4}.fondo-btn:disabled{opacity:.75;cursor:wait}
+.fondo-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.guia-chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--gris);cursor:pointer;user-select:none}
+.fondo-msg{font-size:12.5px;color:#7a5800;background:#fff4d6;border-radius:8px;padding:6px 10px;margin:0}.fondo-msg:empty{display:none}
 #cv{box-shadow:0 8px 30px rgba(2,42,170,.14);background:#fff;max-width:100%;max-height:calc(100vh - 170px);width:auto;height:auto}
 .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .btn{border:0;border-radius:8px;padding:11px 16px;font-weight:600;font-size:14px;font-family:inherit;cursor:pointer;background:var(--oscuro);color:#fff}
@@ -82,6 +89,7 @@ input[type=range]{width:100%}
 @keyframes aid{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
 .ai .ai-msg{margin:0!important;font-size:12.5px;line-height:1.35;color:var(--gris)}
 .ai .ai-msg:empty{display:none}.ai .ai-msg.ok{color:#0E6B4A}
+.ai .ai-prompt{display:block;margin:0!important;font-size:11px;line-height:1.35;color:var(--gris);word-break:break-word}.ai .ai-prompt:empty{display:none}
 .ai .ai-msg.warn{background:#fff4d6;color:#7a5800;border-radius:8px;padding:7px 10px}
 @media(prefers-reduced-motion:reduce){.ai-dots i{animation:none;opacity:.8}.ai>summary::before{transition:none}}
 </style></head><body>
@@ -109,7 +117,13 @@ input[type=range]{width:100%}
 </div>
 <div class="mid">
  <div class="tabs" id="tabs"></div>
- <canvas id="cv" width="1080" height="1350"></canvas>
+ <label class="guia-chk"><input type="checkbox" id="grilla"> 📐 Mostrar grilla de márgenes</label>
+ <div class="cvbox" id="cvbox">
+  <canvas id="cv" width="1080" height="1350"></canvas>
+  <canvas id="guia" width="1080" height="1350" aria-hidden="true"></canvas>
+  <button type="button" class="fondo-btn" id="fondoBtn">✂️ Quitar fondo</button>
+ </div>
+ <p class="fondo-msg" id="fondoMsg" role="status" aria-live="polite"></p>
  <div class="acts">
   <button class="btn" id="dl">Descargar imagen</button>
   <button class="btn g" id="dlZip">Descargar .zip con todo</button>
@@ -212,6 +226,7 @@ function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#
 
 /* ---------- piezas ---------- */
 let R={}; // datos de la última pieza dibujada (para el control)
+let GUIA=null; // líneas guía de la última pieza dibujada (solo para la capa de la vista previa, nunca en el lienzo)
 function cajasCita(p,xCaja,yFondo,tam,paso,ancho,margen,base,A){
  const toks=tokens(p.cita,true);const L=partir(toks,()=>F.lato(tam),ancho);const yTop=yFondo-L.length*paso,xt=xCaja+margen;let xFin=xCaja;
  // misma entrada que las plantillas generales: cada renglón (caja + texto juntos) sube 24 px y aparece, escalonado
@@ -237,19 +252,21 @@ function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,
   const c=cajasCita(p,223,640+4*59.25,52.5*e,59.25*e,592,18,.885,A);
   graf('comilla_abre.png',87,c.yTop-12,83,TX,ci);graf('comilla_cierra.png',889,c.yTop-12,84,TX,ci);
   const fy=firma(225,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
+  GUIA={x0:87,x1:973,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
  if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);
   ctx.fillStyle=CEL;ctx.fillRect(220,252,640,579);ponerFoto(p,[220,252,860,831],600,555,830,830,k,ph);logoCliente(797,307,114,93,ci);
   graf('seccion_apilado.png',237,290,158,TX,ci);
   const c=cajasCita(p,205,747+5*87.4,68.5*e,87.4*e,640,23,.885,A);
   graf('comilla_abre.png',79,c.yTop+18,92,TX,ci);graf('comilla_cierra.png',907,c.yTop+18,93,TX,ci);
-  const fy=firma(221,c.yFin+62,40,34,52,50,400,fa);return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
+  const fy=firma(221,c.yFin+62,40,34,52,50,400,fa);GUIA={x0:79,x1:1000,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);
  ctx.fillStyle=CEL;ctx.fillRect(366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  graf('seccion_apilado.png',112,88,228,TX,ci);
  const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24,.93,A);
  graf('comilla_abre.png',112,c.yTop-3,93,TX,ci);graf('comilla_cierra.png',c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
  const fy=firma(233,c.yFin+142,38,34,44,44,800,fa);graf('icono_50_negro.png',108,942,80);
+ GUIA={x0:112,x1:1040,yTit:c.yTop,yBaj:c.yFin+142-38,yZoc:1000};
  return {lineas:c.lineas,choca:c.yTop<300||c.xFin>1040||fy>1000,foto:p.foto};}
 
 function contexto(p,A){A=A||{};fondo(GRI,1080,1350);ctx.fillStyle=CEL;ctx.fillRect(0,233,1080,517);
@@ -259,6 +276,7 @@ function contexto(p,A){A=A||{};fondo(GRI,1080,1350);ctx.fillStyle=CEL;ctx.fillRe
  const medir=(t,il)=>96*t/36.1+il*(partir(tk(),b=>F.lato(t,b),875).length-1);
  const [t,il,ok]=ajustar(36.1*e,52.5*e,medir,1217-750-50);const L=partir(tk(),b=>F.lato(t,b),875);
  escribir(L,b=>F.lato(t,b),108,750+96*t/36.1,il,TX,A);pie(false);
+ GUIA={x0:108,x1:983,yTit:750+96*t/36.1-t*0.8,yBaj:null,yZoc:1217};
  return {entra:ok,foto:p.foto};}
 
 function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,1350);
@@ -271,6 +289,7 @@ function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,
  escribir(rc,()=>F.loraIt(56*k),195,216,72*k,color,A,kc);
  marcaClave(rc,195,216,72*k,56*k,kc,A,()=>F.loraIt(56*k),color);
  if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(partir(tt(),b=>F.lato(t,b),703),b=>F.lato(t,b),197,216+72*k*(rc.length-1)+128*k,il,TX);ctx.restore();}
+ GUIA={x0:55,x1:1016,yTit:216-56*k*0.8,yBaj:p.texto?216+72*k*(rc.length-1)+128*k-t*0.8:null,yZoc:1217};
  pie(cel);const kws=(p.cita.match(/\[[^\]]*\]/g)||[]).length;return {entra:ok,kws};}
 // herramientas de palabra clave (de las plantillas generales): solapa y luz de pizarra
 function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l.toks.forEach(t=>{if(t.kw)kw.push([t,i]);}));if(!kw.length)return;
@@ -287,6 +306,7 @@ function cierre(p,A){A=A||{};fondo(GRI,1080,1350);graf('trama_4x5_arriba.png',0,
  const yb=377+ult*90+108;const LB=partir(tb,b=>F.lato(42.5,b),545);
  ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(LB,b=>F.lato(42.5,b),305,yb,52,TX,null,AZ);ctx.restore();
  graf('logo_ambito_negro.png',445,1190,190);
+ GUIA={x0:305,x1:995,yTit:377-86*0.8,yBaj:yb-42.5*0.8,yZoc:1190};
  return {foto:p.foto,choca:yb+52*(LB.length-1)>800};}
 
 /* ---------- qué se dibuja ---------- */
@@ -295,7 +315,32 @@ function paginas(){if(st.pre==='carrusel')return st.placas.map((p,i)=>({n:String
  const fmt={portada:'4x5',historia:'9x16',youtube:'16x9'}[st.pre];return [{n:PRE[st.pre].n,p:portadaP(),fmt}];}
 function dibujar(pg,A){const [w,h]=SIZE[pg.fmt];if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
  const p=pg.p;if(p.tipo==='portada')return portada(p,pg.fmt,A);if(p.tipo==='contexto')return contexto(p,A);if(p.tipo==='cita')return cita(p,A);return cierre(p,A);}
-function draw(A){const L=paginas();if(st.page>=L.length)st.page=L.length-1;if(st.page<0)st.page=0;const r=dibujar(L[st.page],A);if(!A){R=r;tabs();check();}return r;}
+function draw(A){const L=paginas();if(st.page>=L.length)st.page=L.length-1;if(st.page<0)st.page=0;GUIA=null;const r=dibujar(L[st.page],A);if(!A){R=r;tabs();check();guiasUI();fondoUI();}return r;}
+
+/* ---------- vista previa: grilla de márgenes y quitar fondo (controles web: nunca entran al PNG) ---------- */
+function guiasUI(){const g=$('guia');const on=$('grilla').checked&&GUIA;g.style.display=on?'block':'none';if(!on)return;
+ if(g.width!==cv.width||g.height!==cv.height){g.width=cv.width;g.height=cv.height;}
+ const x=g.getContext('2d');x.clearRect(0,0,g.width,g.height);const W=g.width,H=g.height,u=Math.max(2,W/540);
+ x.lineWidth=u;x.font=`600 ${Math.round(11*u)}px Inter,Arial,sans-serif`;x.textBaseline='bottom';
+ const v=(xx,c)=>{x.strokeStyle=c;x.setLineDash([10*u,7*u]);x.beginPath();x.moveTo(xx,0);x.lineTo(xx,H);x.stroke();};
+ const h=(yy,c,t)=>{if(yy==null||!isFinite(yy))return;x.strokeStyle=c;x.setLineDash([10*u,7*u]);x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke();x.setLineDash([]);x.fillStyle=c;x.fillText(t,GUIA.x0+6*u,yy-3*u);};
+ v(GUIA.x0,'rgba(236,0,140,.85)');v(GUIA.x1,'rgba(236,0,140,.85)');
+ h(GUIA.yTit,'rgba(0,136,205,.95)','cita / título');h(GUIA.yBaj,'rgba(14,107,74,.95)','bajada');h(GUIA.yZoc,'rgba(236,120,0,.95)','zócalo');}
+function placaActual(){const L=paginas();const pg=L[st.page];return pg&&pg.p;}
+let fondoBusy=false;
+function fondoUI(){const b=$('fondoBtn'),p=placaActual();const hay=!!(p&&p.foto);b.style.display=hay?'block':'none';if(!hay)return;
+ b.disabled=fondoBusy;b.textContent=fondoBusy?'Quitando fondo…':p.fotoOrig?'↩️ Restaurar fondo':'✂️ Quitar fondo';}
+async function quitarFondo(){const p=placaActual();if(!p||!p.foto||fondoBusy)return;$('fondoMsg').textContent='';
+ if(p.fotoOrig){p.foto=p.fotoOrig;p.fotoOrig=null;draw();return;} // zoom, posición X e Y quedan como estaban
+ const foto=p.foto;fondoBusy=true;fondoUI();let r=null;
+ try{const resp=await fetch('/ambito/api/quitar-fondo',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({imagen:foto.src})});r=await resp.json();}catch(e){r=null;}
+ fondoBusy=false;
+ if(p.foto!==foto){draw();return;} // mientras tanto se cambió la foto: gana la última acción
+ if(!r||!r.ok||!r.imagen){$('fondoMsg').textContent=r&&r.codigo==='sesion'?'La sesión venció. Volvé a entrar y probá de nuevo.':r&&r.codigo==='cupo'?'Llegaste al límite de recortes por hora. Probá más tarde.':'No pudimos quitar el fondo. Probá de nuevo o subí un PNG ya recortado.';fondoUI();return;}
+ const nueva=await prepararFoto(r.imagen);
+ if(p.foto!==foto)return;
+ if(!nueva){$('fondoMsg').textContent='No pudimos quitar el fondo. Probá de nuevo o subí un PNG ya recortado.';fondoUI();return;}
+ p.fotoOrig=foto;p.foto=nueva;draw();}
 
 /* ---------- interfaz ---------- */
 function seg(el,opts,cur,on,dis){el.innerHTML='';for(const [k,v] of Object.entries(opts)){const b=document.createElement('button');b.innerHTML=v;b.className=k===cur?'on':'';b.disabled=!!dis;b.onclick=()=>on(k);el.appendChild(b);}}
@@ -328,8 +373,8 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
  d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value;p[el.dataset.r]=(el.dataset.r==='zoom'||el.dataset.r==='escala')?v/100:v;sel();draw();});
  d.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{p[el.dataset.c]=el.checked;sel();draw();});
  d.querySelectorAll('[data-s]').forEach(el=>{const k=el.dataset.s;const o=k==='fondo'?{celeste:'Celeste',gris:'Gris'}:{gris:'Gris oscuro',azul:'Azul'};seg(el,o,p[k],v=>{p[k]=v;sel();ui();draw();});});
- const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;genReset(p);p.foto=await prepararFoto(await leerArchivo(f));sel();ui();draw();};
- const q=d.querySelector('[data-q]');if(q)q.onclick=()=>{genReset(p);p.foto=null;ui();draw();};
+ const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;genReset(p);p.fotoOrig=null;p.foto=await prepararFoto(await leerArchivo(f));sel();ui();draw();};
+ const q=d.querySelector('[data-q]');if(q)q.onclick=()=>{genReset(p);p.fotoOrig=null;p.foto=null;ui();draw();};
  const ai=d.querySelector('.ai');if(ai)cablearIA(d,ai,p,i);
  return d;}
 
@@ -342,14 +387,15 @@ const AI_ERR={sin_claves:'La generación de imágenes no está disponible por ah
 const AI_ERR_RED='No pudimos generar la imagen. Revisá la conexión y probá de nuevo, o subí una foto.';
 const AI_EST=[['editorial','Foto editorial'],['ilustracion','Ilustración conceptual'],['collage','Collage / Escena limpia']];
 function genDe(p){p.gen=Object.assign({open:false,est:'editorial',det:'',busy:false,msg:'',cl:'',ok:false,seq:0},p.gen);return p.gen;}
-function genReset(p){if(!p.gen)return;const g=genDe(p);g.seq++;g.busy=false;g.msg='';g.cl='';g.ok=false;} // foto nueva o quitada: gana la última acción
+function genReset(p){if(!p.gen)return;const g=genDe(p);g.seq++;g.busy=false;g.msg='';g.cl='';g.ok=false;g.prompt='';} // foto nueva o quitada: gana la última acción
 function bloqueIA(p){const g=genDe(p);
  return `<details class="ai"${g.open?' open':''}><summary>¿Querés generar una imagen para esta placa?</summary><div class="ai-b">`+
-  `<small class="ai-nota">Se arma a partir del titular y el texto que ya escribiste. Sin personas reconocibles ni logos.</small>`+
+  `<small class="ai-nota">Si escribís un detalle, se usa tal cual. Si no, se arma una escena concreta a partir del titular.</small>`+
   `<div class="seg ai-est" role="radiogroup" aria-label="Estética de la imagen">${AI_EST.map(([k,t])=>`<button type="button" role="radio" aria-checked="${g.est===k}" data-v="${k}" class="${g.est===k?'on':''}">${t}</button>`).join('')}</div>`+
   `<input type="text" class="ai-det" maxlength="140" autocomplete="off" value="${esc(g.det)}" title="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" placeholder="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" aria-label="Detalle opcional de la imagen">`+
   `<button type="button" class="btn ai-btn${g.busy?' busy':''}"${g.busy?' disabled aria-busy="true"':''}><span class="ai-t">${g.busy?'Generando imagen…':g.ok?'🔄 Generar otra variante':'✨ Generar imagen'}</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`+
-  `<small class="ai-msg${g.cl?' '+g.cl:''}" role="status" aria-live="polite">${esc(g.msg)}</small></div></details>`;}
+  `<small class="ai-msg${g.cl?' '+g.cl:''}" role="status" aria-live="polite">${esc(g.msg)}</small>`+
+  `<small class="ai-prompt">${g.ok&&g.prompt?'Prompt usado: '+esc(g.prompt):''}</small></div></details>`;}
 function contextoIA(p,g){const f=ficha();const limpio=t=>(t||'').replace(/\*\*/g,'').replace(/[()\[\]]/g,'').trim();
  let titular=limpio(p.cita)||limpio(p.texto);
  if(p.tipo==='cierre'&&(!limpio(p.cita)||limpio(p.cita)===CIE_T)){const por=st.placas.find(x=>x.tipo==='portada');titular=limpio(por&&por.cita);} // el título del cierre es un aviso fijo: ilustra la idea de la entrevista
@@ -377,7 +423,7 @@ async function iaGenerar(d,p){const g=genDe(p);if(g.busy)return;
  const foto=await prepararFoto(r.imagen); // misma preparación que una foto subida, sin forzar blanco y negro
  if(!vigente())return;
  if(!foto){falla(AI_ERR_RED);return;}
- p.foto=foto;g.busy=false;g.ok=true;g.msg='Imagen generada · podés ajustar zoom y encuadre.';g.cl='ok';
+ p.fotoOrig=null;p.foto=foto;g.busy=false;g.ok=true;g.prompt=r.prompt||'';g.msg='Imagen generada · podés ajustar zoom y encuadre.';g.cl='ok';
  ui();draw();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const b=t&&t.querySelector('.ai-btn');if(b)b.focus();}
 function ui(){const car=st.pre==='carrusel';
  seg($('pre'),Object.fromEntries(Object.entries(PRE).map(([k,v])=>[k,v.n])),st.pre,k=>{st.pre=k;st.page=0;ui();draw();});
@@ -457,6 +503,7 @@ function blob(){return new Promise(r=>cv.toBlob(r,'image/jpeg',.95));}
 function bajar(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
 function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0');return {portada:'portada',cita:'placa',historia:'historia',youtube:'youtube'}[st.pre];}
 $('dl').onclick=async()=>{draw();bajar(await blob(),nombre(sufijo()));};
+$('grilla').onchange=guiasUI;$('fondoBtn').onclick=quitarFondo;
 // .zip sin compresión (las JPG ya vienen comprimidas)
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
@@ -492,7 +539,7 @@ const BK='ambito_jueves_borradores';
 function borradores(){try{return JSON.parse(localStorage.getItem(BK)||'{}');}catch(e){return {};}}
 function listar(){const b=borradores();const ks=Object.keys(b).sort((x,y)=>(b[y].fecha||'').localeCompare(b[x].fecha||''));
  $('bList').innerHTML=ks.length?ks.map(k=>`<option value="${esc(k)}">${esc(k)} · ${esc((b[k].fecha||'').slice(0,16).replace('T',' '))}</option>`).join(''):'<option value="">(sin borradores)</option>';}
-const empacar=p=>Object.assign({},p,{foto:p.foto?p.foto.src:null,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
+const empacar=p=>Object.assign({},p,{foto:p.foto?p.foto.src:null,fotoOrig:undefined,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
 async function desempacar(p){const n=Object.assign(placa(p.tipo),p);n.foto=p.foto?await prepararFoto(p.foto):null;return n;}
 $('bSave').onclick=()=>{const t=$('bTit').value.trim()||ficha().empresa||'Borrador';const b=borradores();
  b[t]={fecha:new Date().toISOString(),pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,placas:st.placas.map(empacar),unica:empacar(st.unica)};
