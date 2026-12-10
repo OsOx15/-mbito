@@ -876,7 +876,7 @@ def pagina_contenidos() -> None:
 def pagina_planilla() -> None:
     from planilla import pagina as planilla
 
-    st.markdown('<div class="amb-bar amb-sola">Planillas del equipo<span>Audiovisual · Redes · Redacción · Pauta de piezas</span></div>',
+    st.markdown('<div class="amb-bar amb-sola">Planillas del equipo<span>Audiovisual · Redes · Redacción</span></div>',
                 unsafe_allow_html=True)
     planilla.mostrar(st.session_state.get("usuario"))
 

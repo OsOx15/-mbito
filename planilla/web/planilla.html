@@ -231,6 +231,8 @@ const D=[
 ['P-034','Entrevista Raúl Jalil','YOUTUBE','Conferencia UIA','','DAN',4,'','2026-11-05','2026-11-06','']
 ].map(r=>({id:r[0],t:r[1],f:r[2],se:r[3],fi:r[4],ed:r[5],st:r[6],m:r[7],e:r[8],p:r[9],n:r[10],le:r[11]||''}));
 const KEY='ambito-pauta-v1',SEED=JSON.stringify(D);
+/* área elegida arriba en la app (Audiovisual / Redes / Redacción): se ven sus piezas y las que no tienen área */
+const AREA=new URLSearchParams(location.search).get('area')||'',enA=r=>!AREA||!r.az||r.az===AREA,conA=()=>AREA?{az:AREA}:{};
 const now=new Date(),TODAY=new Date(now.getTime()-now.getTimezoneOffset()*6e4).toISOString().slice(0,10),CUR=TODAY.slice(0,7);
 const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const mName=m=>MES[+m.slice(5,7)-1]+' '+m.slice(0,4);
@@ -306,7 +308,7 @@ const warn=r=>{const w=[];if((r.st===2||r.st===3)&&!r.le)w.push('Falta link de e
 const wn=r=>warn(r).map(w=>` <span class="wn">${w}</span>`).join('');
 const wnL=r=>warn(r).filter(w=>w!=='Aprobada sin fecha de salida'&&w!=='Frenada sin motivo').map(w=>` <span class="wn">${w}</span>`).join('');
 const nt=r=>`<input class="ti nt" data-id="${r.id}" data-k="n" value="${esc(r.n)}" maxlength="140" placeholder="${r.st===5?'Escribí por qué se frenó (qué falta o qué se espera)':'Agregar nota'}" aria-label="Notas de ${esc(r.t)}">`;
-const rows=(useM=true)=>{const e=$('f-ed').value,f=$('f-fo').value,q=$('f-q').value.toLowerCase();return D.filter(r=>(!useM||(!r.ar&&inM(r)))&&(!e||(e==='__'?!r.ed:r.ed===e))&&(!f||r.f===f)&&(!q||(r.t+' '+r.fi+' '+r.se).toLowerCase().includes(q)))};
+const rows=(useM=true)=>{const e=$('f-ed').value,f=$('f-fo').value,q=$('f-q').value.toLowerCase();return D.filter(r=>enA(r)&&(!useM||(!r.ar&&inM(r)))&&(!e||(e==='__'?!r.ed:r.ed===e))&&(!f||r.f===f)&&(!q||(r.t+' '+r.fi+' '+r.se).toLowerCase().includes(q)))};
 const abiertos=new Set();/* piezas con el detalle abierto: sigue abierto aunque la lista se vuelva a dibujar */
 const tieneDet=r=>!!(r.le||r.n);
 const ntA=r=>`<label class="dl detn">Nota interna<textarea data-id="${r.id}" data-k="n" maxlength="280" rows="3" placeholder="${r.st===5?'Motivo del freno':'Contexto, pedidos del editor, pendientes…'}" aria-label="Nota interna de ${esc(r.t)}">${esc(r.n)}</textarea></label>`;
@@ -328,13 +330,13 @@ const ms=[...new Set(L.map(r=>mo(r)||'sin'))];
 return `<p class="note" style="margin:0 0 12px">${L.length} piezas archivadas · se pueden buscar y filtrar con la barra de arriba. Todos los meses juntos, lo más reciente arriba.</p>`+ms.map(m=>{const G=L.filter(r=>(mo(r)||'sin')===m);return `<div class="lg"><h3><span style="text-transform:capitalize">${m==='sin'?'Sin fecha':mName(m)}</span> <span class="bn">${G.length}</span></h3>${G.map(r=>lrow(r,`<span class="pill s${r.st}">${S[r.st]}</span><span class="cy">Archivada ${fd(r.ar)}</span><button type="button" class="nx bk" data-unar="${r.id}">Sacar del archivo</button>`)).join('')}</div>`}).join('')}
 const syncMes=()=>{const fst=[CUR,...D.map(mo).filter(Boolean)].sort()[0],lst=[ '2027-12',M].sort().pop();const L=[];for(let m=fst;m<=lst;m=shift(m,1))L.push(m);if(!L.includes(M))L.push(M);
 $('m-sel').innerHTML=L.map(m=>`<option value="${m}"${m===M?' selected':''}>${mName(m).replace(/^./,c=>c.toUpperCase())}${m===CUR?' · en curso':''}</option>`).join('');
-const ar=view==='a';['m-prev','m-next','m-sel'].forEach(i=>$(i).hidden=ar);if(ar){$('m-tag').textContent='El cajón de archivo';$('m-name').textContent='Archivo';$('m-sum').textContent=D.filter(r=>r.ar).length+' piezas guardadas de todos los meses';$('m-hoy').hidden=true}};
+const ar=view==='a';['m-prev','m-next','m-sel'].forEach(i=>$(i).hidden=ar);if(ar){$('m-tag').textContent='El cajón de archivo';$('m-name').textContent='Archivo';$('m-sum').textContent=D.filter(r=>enA(r)&&r.ar).length+' piezas guardadas de todos los meses';$('m-hoy').hidden=true}};
 $('m-sel').addEventListener('change',e=>{M=e.target.value;render()});
 const ti=r=>`<textarea class="ti" rows="1" data-id="${r.id}" data-k="t" maxlength="80" aria-label="Nombre de la pieza" title="Clic para cambiar el nombre">${esc(r.t)}</textarea>`;
 const nform=k=>`<form class="nf" data-day="${k}"><b style="font-size:13px">Pieza nueva · ${fd(k)}</b><input name="t" placeholder="Nombre de la pieza" maxlength="80" required aria-label="Nombre de la pieza nueva"><select name="f" aria-label="Formato">${fos.map(f=>`<option>${f}</option>`).join('')}</select><select name="ed" aria-label="Persona"><option value="">Sin asignar</option>${eds.map(e=>`<option>${esc(e)}</option>`).join('')}</select><span class="nb2"><button class="nx">Crear</button><button type="button" class="nx bk" data-cancel>Cancelar</button></span></form>`;
 $('view').addEventListener('submit',ev=>{const f=ev.target.closest('.nf');if(!f)return;ev.preventDefault();const t=f.elements.t.value.trim();if(!t){f.elements.t.focus();return}
 const n=Math.max(0,...D.map(r=>+r.id.slice(2)||0))+1,id='P-'+String(n).padStart(3,'0');
-D.push({id,t,f:f.elements.f.value,se:'',fi:'',ed:f.elements.ed.value,st:0,m:'',e:'',p:f.dataset.day,n:'',le:''});newDay=null;msg('Se creó “'+t+'” ('+id+') para el '+fd(f.dataset.day)+'.');save();render()});
+D.push({id,t,f:f.elements.f.value,se:'',fi:'',ed:f.elements.ed.value,st:0,m:'',e:'',p:f.dataset.day,n:'',le:'',...conA()});newDay=null;msg('Se creó “'+t+'” ('+id+') para el '+fd(f.dataset.day)+'.');save();render()});
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function cal(R){const y=+M.slice(0,4),m=+M.slice(5,7),first=new Date(y,m-1,1,12),last=new Date(y,m,0,12),start=new Date(first),end=new Date(last);
 start.setDate(1-((first.getDay()+6)%7));end.setDate(last.getDate()+6-((last.getDay()+6)%7));
@@ -343,12 +345,12 @@ const nm=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],all=rows(false),free=R.fi
 return `<div class="cal wk">${nm.map(n=>`<div>${n}</div>`).join('')}</div><div class="cal">${ds.map((d,i)=>{const k=iso(d),out=k.slice(0,7)!==M,ev=all.filter(r=>r.p===k);
 return `<div class="day${k===TODAY?' today':''}${out?' out':''}"${out?'':` data-drop="${k}"`}><h4>${nm[i%7]} ${d.getDate()}</h4>${ev.map(r=>`<div class="ev${r.st===5?' fr':''}" data-drag="${r.id}" draggable="true" style="border-color:${late(r)||r.st===5?'var(--rojo)':r.st===4?'#032AAB':'var(--az)'}"><span class="f">${r.f}</span>${ti(r)}${okU(r.le)?` · <a href="${esc(r.le)}" target="_blank" rel="noopener">entrega</a>`:''}<br><small>${esc(r.ed||'Sin asignar')} · ${S[r.st]}</small><div class="ctl">${dt(r,'p','Mover a')}</div></div>`).join('')}${out?'':newDay===k?nform(k):`<select class="sch" data-day="${k}" aria-label="Programar una pieza el ${d.getDate()}"><option value="">+ Programar</option><option value="__new">＋ Pieza nueva…</option>${free.map(r=>`<option value="${r.id}">${r.f} · ${esc(r.t)}</option>`).join('')}</select>`}</div>`}).join('')}</div>
 <h3 style="margin:22px 0 8px;font-size:17px">Sin fecha de publicación (${free.length})</h3><div class="chips" data-drop="">${free.map(r=>`<span class="chip" data-drag="${r.id}" draggable="true" tabindex="0" title="Arrastrá a un día para programarla" style="font-weight:400"><span class="f">${r.f}</span> ${esc(r.t)}</span>`).join('')||'<small style="color:var(--mut)">Todo tiene fecha</small>'}</div><p class="note">Arrastrá cada pieza a un día del calendario, o usá “+ Programar” en ese día (también podés elegir “＋ Pieza nueva…” para crear una). Para cambiar un nombre, hacé clic sobre él y escribí. Para mover una pieza, cambiale la fecha.</p>`}
-function render(){const R=rows(),v=$('view');v.innerHTML=view==='t'?table(R):view==='l'?listos(R):view==='a'?archivo(rows(false)):cal(R);$('l-n').textContent=R.filter(r=>r.st>=3).length;$('a-n').textContent=D.filter(r=>r.ar).length;v.classList.remove('vw');void v.offsetWidth;v.classList.add('vw');
+function render(){const R=rows(),v=$('view');v.innerHTML=view==='t'?table(R):view==='l'?listos(R):view==='a'?archivo(rows(false)):cal(R);$('l-n').textContent=R.filter(r=>r.st>=3).length;$('a-n').textContent=D.filter(r=>enA(r)&&r.ar).length;v.classList.remove('vw');void v.offsetWidth;v.classList.add('vw');
 ['t','c','l','a'].forEach(x=>$('v-'+x).setAttribute('aria-pressed',x===view));
-const A=D.filter(inM),pub=A.filter(r=>r.st===4).length,lt=A.filter(late).length,ca=A.filter(r=>r.st<4&&carry(r).startsWith('Viene')).length,sf=A.filter(r=>carry(r)==='Sin fecha').length;
+const A=D.filter(r=>enA(r)&&inM(r)),pub=A.filter(r=>r.st===4).length,lt=A.filter(late).length,ca=A.filter(r=>r.st<4&&carry(r).startsWith('Viene')).length,sf=A.filter(r=>carry(r)==='Sin fecha').length;
 $('m-name').textContent=mName(M);$('m-tag').textContent=M===CUR?'Mes en curso':M<CUR?'Mes cerrado · historial guardado':'Mes que viene';$('m-hoy').hidden=M===CUR;
 const aw=A.filter(r=>warn(r).length).length;$('m-sum').textContent=`${A.length} piezas · ${pub} publicadas · ${lt} atrasadas · ${aw} con avisos`+(M===CUR?` · ${ca} pendientes de meses anteriores · ${sf} sin fecha`:'');
-const L=[...eds,''].map(e=>({e:e||'Sin asignar',n:D.filter(r=>r.ed===e&&r.st<3).length}));const mx=Math.max(...L.map(x=>x.n),1);
+const L=[...eds,''].map(e=>({e:e||'Sin asignar',n:D.filter(r=>enA(r)&&r.ed===e&&r.st<3).length}));const mx=Math.max(...L.map(x=>x.n),1);
 syncMes();
 $('load').innerHTML='<b style="font-size:14px">Piezas en curso por persona</b>'+L.map(x=>`<div><span>${esc(x.e)}</span><i style="width:${x.n/mx*100}%;${x.e==='Sin asignar'?'background:var(--rojo)':''}"></i><em>${x.n}</em></div>`).join('')}
 ['t','c','l','a'].forEach(x=>$('v-'+x).onclick=()=>{view=x;render()});
@@ -362,7 +364,7 @@ $('np-open').onclick=openNP;$('np-x').onclick=()=>{$('np').hidden=true;$('np-ope
 $('np').addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.elements,t=f.t.value.trim();if(!t){f.t.focus();return}
 if(f.p.value&&f.m.value&&f.p.value<f.m.value){msg('La salida no puede ser antes de que llegue el material.');return}
 const n=Math.max(0,...D.map(r=>+r.id.slice(2)||0))+1,id='P-'+String(n).padStart(3,'0');
-D.push({id,t,f:f.f.value,se:f.se.value.trim(),fi:'',ed:f.ed.value,st:0,m:f.m.value,e:'',p:f.p.value,n:'',le:''});
+D.push({id,t,f:f.f.value,se:f.se.value.trim(),fi:'',ed:f.ed.value,st:0,m:f.m.value,e:'',p:f.p.value,n:'',le:'',...conA()});
 ev.target.reset();$('np').hidden=true;view='t';M=CUR;msg('Se creó “'+t+'” ('+id+') en Por empezar.');save();render()});
 const SUN='<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',MOON='<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>';
 const R0=document.documentElement;

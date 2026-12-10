@@ -44,28 +44,19 @@ def html_planilla(conf: str) -> str:
     return texto.replace("<body>", f"<body>{conf}", 1)
 
 
-def pauta_piezas() -> None:
-    """La pauta de piezas de siempre (la que alimentan Analista Editorial y Analista de Audio)."""
-    version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
-    with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la planilla (ver estilos_ambito.css)
-        components.iframe(f"/ambito/h/planilla.html?v={int(version)}", height=900, scrolling=False)
-
-
-PAUTA = "📋 Pauta de piezas"
+AREAS = {"audiovisual": "🎬 Audiovisual", "redes": "📱 Redes", "redaccion": "✍️ Redacción"}
 
 
 def mostrar(usuario: dict | None = None) -> None:
-    """Cabecera con las planillas habilitadas para esta persona: sus áreas y la pauta de piezas compartida."""
-    from planilla import areas_vista
+    """La planilla de siempre, con un selector de área arriba. Cada área ve sus piezas y las que no tienen área
+    (las de antes y las que mandan Analista Editorial y Analista de Audio); las piezas nuevas quedan en el área elegida."""
     from services import auth_manager as am
 
-    mias = am.areas_de(usuario) if usuario else list(am.AREAS)
-    opciones = [areas_vista.AREAS[a]["titulo"] for a in mias] + [PAUTA]
-    elegida = st.segmented_control("Planilla", opciones, default=opciones[0], key="pl_area",
-                                   label_visibility="collapsed")
-    elegida = elegida or opciones[0]
-    if elegida == PAUTA:
-        pauta_piezas()
-        return
-    area = next(a for a in mias if areas_vista.AREAS[a]["titulo"] == elegida)
-    areas_vista.mostrar_area(area)
+    mias = am.areas_de(usuario) if usuario else list(AREAS)
+    opciones = [AREAS[a] for a in mias if a in AREAS] or list(AREAS.values())
+    elegida = st.segmented_control("Área", opciones, default=opciones[0], key="pl_area",
+                                   label_visibility="collapsed") or opciones[0]
+    area = next(a for a, t in AREAS.items() if t == elegida)
+    version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
+    with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la planilla (ver estilos_ambito.css)
+        components.iframe(f"/ambito/h/planilla.html?v={int(version)}&area={area}", height=900, scrolling=False)
