@@ -24,6 +24,7 @@ MAX_POR_VERTICAL = 30
 _TABLAS = {
     "audio": ("analista_audio_reglas", "analista_audio_ejemplos"),
     "editorial": ("analista_editorial_reglas", "analista_editorial_ejemplos"),
+    "imagen": ("imagen_reglas_visuales", "imagen_ejemplos_visuales"),  # perfiles por temática (JSON), Contenidos
 }
 
 REGLAS_EDITORIAL_INICIALES = """# Criterio editorial para redes (Analista Editorial)
@@ -97,6 +98,9 @@ def _reglas_iniciales(herramienta: str) -> str:
     """Con qué se siembra la tabla la primera vez."""
     if herramienta == "audio":
         return me.leer_reglas()  # reglas_editoriales (Neon, ya sembrada desde reglas_editoriales.md)
+    if herramienta == "imagen":
+        from services.image_generator import perfiles_iniciales_json
+        return perfiles_iniciales_json()
     return REGLAS_EDITORIAL_INICIALES
 
 

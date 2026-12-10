@@ -62,16 +62,17 @@ def separar_atribucion(atribucion: str) -> tuple[str, str]:
     return a, ""
 
 
-_PAR_O_CORCHETE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+_YA_MARCADO = re.compile(r"//.+?//")
 
 
 def marcar_palabra_clave(texto: str, clave: str) -> str:
-    """Envuelve entre ( ) la PRIMERA aparición de la palabra clave en el texto, que es como General redes sabe qué
-    resaltar. Compara exacto primero y, si no está, sin distinguir mayúsculas. Si el texto ya trae ( ) o [ ], o la
+    """Envuelve entre // // la PRIMERA aparición de la palabra clave en el texto, que es como General redes sabe qué
+    resaltar (// gana a los ( ) y [ ] viejos, así un paréntesis común del texto no se confunde). Compara exacto primero
+    y, si no está, sin distinguir mayúsculas. Si el texto ya trae //…//, o la
     clave no aparece, devuelve el texto tal cual."""
     texto = texto or ""
     clave = (clave or "").strip()
-    if not clave or _PAR_O_CORCHETE.search(texto):
+    if not clave or _YA_MARCADO.search(texto):
         return texto
     i = texto.find(clave)
     if i < 0:
@@ -82,7 +83,7 @@ def marcar_palabra_clave(texto: str, clave: str) -> str:
         if i < 0:
             return texto
         clave = texto[i:i + len(c_bajo)]  # se respeta cómo está escrito en el texto
-    return f"{texto[:i]}({clave}){texto[i + len(clave):]}"
+    return f"{texto[:i]}//{clave}//{texto[i + len(clave):]}"
 
 
 def _textos_redes(formato: str, tema: str, d: dict, indice: int, meta: dict) -> dict:

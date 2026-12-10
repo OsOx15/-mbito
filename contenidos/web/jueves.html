@@ -12,7 +12,7 @@
 :root{--azul:#0088cd;--oscuro:#022aaa;--fondo:#F8FAFC;--borde:#e3e9f2;--tinta:#0F172A;--gris:#64748b}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:400 15px/1.4 'Inter','Roboto',system-ui,sans-serif;color:var(--tinta);background:var(--fondo)}
-.wrap{display:grid;grid-template-columns:400px 1fr 300px;gap:16px;height:100vh;padding:0 2px}
+.wrap{display:grid;grid-template-columns:400px 1fr;gap:16px;height:100vh;padding:0 2px}
 .pan{background:#fff;padding:18px 20px 30px;overflow:auto;border:1px solid var(--borde);border-radius:14px}
 .step{margin-bottom:18px}
 .step>label,.lab{display:block;font:700 11px 'Inter','Roboto',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--azul);margin-bottom:7px}
@@ -57,6 +57,15 @@ input[type=range]{width:100%}
 .btn.g{background:#fff;color:var(--azul);box-shadow:inset 0 0 0 1px var(--azul)}
 .btn.g:hover{background:var(--azul);color:#fff}
 .btn:disabled{opacity:.4;cursor:wait}
+.kwtip{display:inline-flex;align-items:center;gap:6px;margin:6px 0 4px;padding:4px 10px;border-radius:999px;background:#e8f4fb;color:#02407a;font-size:12.5px;line-height:1.3}.kwtip b{font-family:ui-monospace,Consolas,monospace;font-weight:700}
+.ai-reglas{margin-top:8px;border:1px dashed #c9d6e3;border-radius:10px;padding:6px 10px;background:#fbfdff}
+.ai-reglas summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#02407a;list-style:none}
+.ai-reglas summary::-webkit-details-marker{display:none}
+.ai-reglas .ar-b{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ai-reglas label{font-size:11.5px;font-weight:600;color:var(--gris);margin:0}
+.ai-reglas input,.ai-reglas textarea{width:100%;box-sizing:border-box;font-size:12.5px}
+.ai-reglas .ar-tema{font-size:11.5px;color:#02407a;font-weight:700}
+.ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:#fff;font-style:normal}
@@ -106,6 +115,7 @@ input[type=range]{width:100%}
   <textarea id="doc" rows="5" placeholder="Pegá el texto de la nota con las etiquetas PORTADA, CONTEXTO, PLACA 3, CIERRE…"></textarea>
   <button class="add" id="armar" style="margin-top:8px;width:100%">Armar las placas con este texto</button>
   <small>En cada placa, el primer párrafo entre comillas es la cita y el resto es el texto. Negritas con **así**. NOMBRE:, CARGO: y EMPRESA: completan la ficha. Reemplaza las placas de abajo.</small></div>
+ <div class="step"><details class="ai-reglas"><summary>⚙️ Reglas visuales de esta temática</summary><div class="ar-b"><small class="ar-tema"></small><label>Estilo (en inglés, se suma a cada imagen)</label><input type="text" class="ar-est" maxlength="300" autocomplete="off" placeholder="ej. sober financial newspaper look, cool tones"><label>Reglas y ejemplos aprendidos</label><textarea class="ar-reg" rows="4" maxlength="2000" placeholder="Qué mostrar y qué evitar en esta temática. Ej.: góndolas y billetes sí; gráficos y flechas no."></textarea><button type="button" class="btn ar-save">Guardar reglas</button><small class="ar-msg" role="status" aria-live="polite"></small></div></details><small>Para las imágenes generadas con IA en contexto y cierre.</small></div>
  <div class="step" id="toolStep"><label data-t="Palabra clave de la cita"></label><div class="seg" id="tool"></div><small id="toolHelp"></small></div>
  <div class="step" id="pagesBox"><label data-t="Placas" id="pagesLab"></label><div class="pages" id="pages"></div>
   <button class="add" id="addPg" style="margin-top:10px;width:100%">+ Agregar placa de cita</button></div>
@@ -131,19 +141,6 @@ input[type=range]{width:100%}
   <button class="btn g" id="dlVid">Descargar video animado (5 s)</button>
  </div>
  <p class="note" id="note"></p>
-</div>
-<div class="pan r">
- <div class="lab">Control antes de publicar</div>
- <div class="sum" id="sum"></div>
- <ul class="chk" id="chk"></ul>
- <div class="ref">
-  <p><b>Jueves de CEOs</b></p>
-  <p><b>Carrusel</b>: portada con la cita destacada, contexto con foto, placas de cita y cierre. Todas las fotos se suben en cada entrega: ninguna placa trae imágenes fijas. Del .zip salen también la historia y la portada de YouTube.</p>
-  <p><b>Portada</b>: foto del entrevistado <b>recortada, sin fondo</b> (PNG). Va en blanco y negro.</p>
-  <p><b>Placa con cita</b>: una sola placa, para el feed o animada en video de 5 s.</p>
-  <p><b>Palabra clave</b>: opcional, entre [corchetes] en la cita. La solapa y la luz de pizarra son las herramientas de las plantillas generales.</p>
-  <p style="margin-top:12px">Una sola marca de Ámbito por pieza: el logo ya va en el pie.</p>
- </div>
 </div>
 </div>
 <script>
@@ -171,7 +168,7 @@ const st={pre:'carrusel',tool:'color',page:0,logo:null,
   placa('cita',{cita:'Una cita textual de la entrevista, entre una y cinco líneas.',texto:'El desarrollo de la idea: datos, contexto y lo que dijo el entrevistado, con **negritas** en lo más importante.'}),
   placa('cita',{fondo:'gris',color:'azul',cita:'Otra cita textual, en azul sobre fondo gris.',texto:'Las placas de cita alternan celeste y gris, como en el carrusel publicado.'}),
   placa('cierre')],
- unica:placa('cita',{cita:'Una cita textual con la [palabra clave] entre corchetes.',texto:'El desarrollo de la idea: datos, contexto y lo que dijo el entrevistado, con **negritas** en lo más importante.'})};
+ unica:placa('cita',{cita:'Una cita textual con la //palabra clave// resaltada.',texto:'El desarrollo de la idea: datos, contexto y lo que dijo el entrevistado, con **negritas** en lo más importante.'})};
 $('fNom').value='Nombre Apellido';$('fCar').value='CEO';$('fEmp').value='Empresa';
 const ficha=()=>({nombre:$('fNom').value.trim(),cargo:$('fCar').value.trim(),empresa:$('fEmp').value.trim()});
 const portadaP=()=>st.placas.find(p=>p.tipo==='portada')||st.placas[0]||placa('portada');
@@ -206,10 +203,10 @@ function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)retu
 
 /* ---------- texto ---------- */
 const F={lato:(s,b)=>`${b?700:400} ${s}px Lato`,lora:s=>`400 ${s}px Lora`,loraIt:(s,b)=>`italic ${b?700:400} ${s}px Lora`};
-function tokens(t,marcas){ // -> [{w,kw,b,sep,br}] ; marcas: [] palabra clave, ** negrita
+function tokens(t,marcas){ // -> [{w,kw,b,sep,br}] ; marcas: //…// (o [ ] de antes) palabra clave, ** negrita
  const out=[];let kw=false,b=false,sep=false;
- for(const parte of (t||'').split(/(\*\*|\[|\]|\n|\s+)/)){if(!parte)continue;
-  if(parte==='**'&&marcas){b=!b;continue;}if((parte==='['||parte===']')&&marcas){kw=parte==='[';continue;}
+ for(const parte of (t||'').split(/(\*\*|\/\/|\[|\]|\n|\s+)/)){if(!parte)continue;
+  if(parte==='**'&&marcas){b=!b;continue;}if((parte==='['||parte===']')&&marcas){kw=parte==='[';continue;}if(parte==='//'&&marcas){kw=!kw;continue;}
   if(parte==='\n'){out.push({br:1});sep=false;continue;}if(/^\s+$/.test(parte)){sep=true;continue;}
   out.push({w:parte,kw,b,sep});sep=false;}
  return out;}
@@ -290,7 +287,7 @@ function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,
  marcaClave(rc,195,216,72*k,56*k,kc,A,()=>F.loraIt(56*k),color);
  if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(partir(tt(),b=>F.lato(t,b),703),b=>F.lato(t,b),197,216+72*k*(rc.length-1)+128*k,il,TX);ctx.restore();}
  GUIA={x0:55,x1:1016,yTit:216-56*k*0.8,yBaj:p.texto?216+72*k*(rc.length-1)+128*k-t*0.8:null,yZoc:1217};
- pie(cel);const kws=(p.cita.match(/\[[^\]]*\]/g)||[]).length;return {entra:ok,kws};}
+ pie(cel);const kws=(p.cita.match(/\/\/.+?\/\/|\[[^\]]*\]/g)||[]).length;return {entra:ok,kws};}
 // herramientas de palabra clave (de las plantillas generales): solapa y luz de pizarra
 function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l.toks.forEach(t=>{if(t.kw)kw.push([t,i]);}));if(!kw.length)return;
  if(st.tool==='solapa'){const p=A.tab==null?1:A.tab;if(p<=0)return;const top=yb+kw[0][1]*il-0.9*fs,bot=yb+kw[kw.length-1][1]*il+0.25*fs;ctx.fillStyle=kc;ctx.fillRect(0,top,42*ease(p),bot-top);}
@@ -351,7 +348,7 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
  const head=car?`<div class="top"><b>Placa ${i+1}</b><select>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${p.tipo===k?'selected':''}>${v}</option>`).join('')}</select><button class="ic" data-m="-1" title="Subir">↑</button><button class="ic" data-m="1" title="Bajar">↓</button><button class="ic x" title="Quitar">Quitar</button></div>`:'';
  let body='';
  if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>`;
- if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave [entre corchetes]">${esc(p.cita)}</textarea>`+
+ if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave //entre doble barra//">${esc(p.cita)}</textarea><span class="kwtip">💡 Usá <b>//doble barra//</b> para resaltar una frase</span>`+
   `<div class="lab">Texto</div><textarea data-f="texto" rows="4" placeholder="Desarrollo, con **negritas**">${esc(p.texto)}</textarea>`+
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
  if(p.tipo==='contexto')body=`<div class="lab">Texto</div><textarea data-f="texto" rows="5" placeholder="Párrafo de contexto, con **negritas**">${esc(p.texto)}</textarea>`;
@@ -388,6 +385,19 @@ const AI_ERR_RED='No pudimos generar la imagen. Revisá la conexión y probá de
 const AI_EST=[['editorial','Foto editorial'],['ilustracion','Ilustración conceptual'],['collage','Collage / Escena limpia']];
 function genDe(p){p.gen=Object.assign({open:false,est:'editorial',det:'',busy:false,msg:'',cl:'',ok:false,seq:0},p.gen);return p.gen;}
 function genReset(p){if(!p.gen)return;const g=genDe(p);g.seq++;g.busy=false;g.msg='';g.cl='';g.ok=false;g.prompt='';} // foto nueva o quitada: gana la última acción
+/* ---------- reglas visuales por temática (generador de imágenes) ---------- */
+async function arCargar(box){const m=box.querySelector('.ar-msg');m.textContent='Cargando…';
+ try{const r=await (await fetch('/ambito/api/reglas-imagen?'+new URLSearchParams(arCtx()),{credentials:'same-origin'})).json();if(!r.ok)throw 0;
+  box.querySelector('.ar-tema').textContent='Temática: '+r.tema;box.querySelector('.ar-est').value=r.estilo||'';box.querySelector('.ar-reg').value=r.reglas||'';m.textContent='';}
+ catch(e){m.textContent='No se pudieron cargar las reglas. Probá de nuevo en un rato.';}}
+async function arGuardar(box){const m=box.querySelector('.ar-msg'),b=box.querySelector('.ar-save');b.disabled=true;m.textContent='Guardando…';
+ try{const r=await (await fetch('/ambito/api/reglas-imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({...arCtx(),estilo:box.querySelector('.ar-est').value,reglas:box.querySelector('.ar-reg').value})})).json();if(!r.ok)throw 0;
+  m.textContent='Guardado: las próximas imágenes de '+r.tema+' ya usan estas reglas.';}
+ catch(e){m.textContent='No se pudo guardar. Probá de nuevo en un rato.';}finally{b.disabled=false;}}
+document.addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('ai-reglas')&&d.open)arCargar(d);},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ar-save');if(b)arGuardar(b.closest('.ai-reglas'));});
+const arCtx=()=>({plantilla:'Jueves de CEOs',tematica:''});
 function bloqueIA(p){const g=genDe(p);
  return `<details class="ai"${g.open?' open':''}><summary>¿Querés generar una imagen para esta placa?</summary><div class="ai-b">`+
   `<small class="ai-nota">Si escribís un detalle, se usa tal cual. Si no, se arma una escena concreta a partir del titular.</small>`+
@@ -411,8 +421,8 @@ function cablearIA(d,ai,p,i){const g=genDe(p);
 async function iaGenerar(d,p){const g=genDe(p);if(g.busy)return;
  const c=contextoIA(p,g);
  if(!c.titular){g.msg='Escribí primero el texto de la placa para que la imagen tenga de qué hablar.';g.cl='warn';ui();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const campo=t&&t.querySelector('[data-f]');if(campo)campo.focus();return;}
- const mi=++g.seq,ctl=new AbortController();g.busy=true;g.msg='Esto tarda entre 10 y 30 segundos. Mientras tanto podés seguir editando.';g.cl='';ui();
- const corte=setTimeout(()=>ctl.abort(),45000);
+ const mi=++g.seq,ctl=new AbortController();g.busy=true;g.msg='Esto tarda entre 15 y 30 segundos. Mientras tanto podés seguir editando.';g.cl='';ui();
+ const corte=setTimeout(()=>ctl.abort(),90000);
  let r=null;
  try{const resp=await fetch('/ambito/api/imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(c.body),signal:ctl.signal});r=await resp.json();}catch(e){r=null;}
  clearTimeout(corte);
@@ -423,7 +433,7 @@ async function iaGenerar(d,p){const g=genDe(p);if(g.busy)return;
  const foto=await prepararFoto(r.imagen); // misma preparación que una foto subida, sin forzar blanco y negro
  if(!vigente())return;
  if(!foto){falla(AI_ERR_RED);return;}
- p.fotoOrig=null;p.foto=foto;g.busy=false;g.ok=true;g.prompt=r.prompt||'';g.msg='Imagen generada · podés ajustar zoom y encuadre.';g.cl='ok';
+ p.fotoOrig=null;p.foto=foto;g.busy=false;g.ok=true;g.prompt=r.prompt||'';g.msg=r.aviso?'Imagen generada. '+r.aviso:'Imagen generada · podés ajustar zoom y encuadre.';g.cl=r.aviso?'warn':'ok';
  ui();draw();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const b=t&&t.querySelector('.ai-btn');if(b)b.focus();}
 function ui(){const car=st.pre==='carrusel';
  seg($('pre'),Object.fromEntries(Object.entries(PRE).map(([k,v])=>[k,v.n])),st.pre,k=>{st.pre=k;st.page=0;ui();draw();});
@@ -431,7 +441,7 @@ function ui(){const car=st.pre==='carrusel';
  // la palabra clave se elige siempre a la vista; solo cambia la pieza en las placas con cita
  const usaTool=car||st.pre==='cita';
  seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();},!usaTool);
- $('toolHelp').textContent=usaTool?{color:'La palabra clave entre [corchetes] cambia de color. Sin corchetes, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
+ $('toolHelp').textContent=usaTool?{color:'La palabra clave entre //doble barra// cambia de color. Sin marca, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
  show('docBox',car);show('toolStep',true);show('addPg',car);
  $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':'La portada';
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
@@ -443,7 +453,8 @@ function ui(){const car=st.pre==='carrusel';
  $('logoLab').textContent=st.logo?'Cambiar logo':'Subir logo';}
 function tabs(){const T=$('tabs');const L=paginas();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
  L.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;if(st.pre==='carrusel')document.querySelectorAll('.pg').forEach((el,j)=>el.classList.toggle('on',j===i));draw();};T.appendChild(b);});}
-function check(){const L=[];const add=(lv,t)=>L.push([lv,t]);const f=ficha();
+function check(){if(!$('chk'))return; // el panel «Control antes de publicar» se sacó de la vista
+const L=[];const add=(lv,t)=>L.push([lv,t]);const f=ficha();
  if(!f.nombre)add('e','Falta el nombre del entrevistado.');if(!f.cargo||!f.empresa)add('e','Falta el cargo o la empresa.');
  const pgs=paginas();const keep=st.page;const res=[];pgs.forEach((pg,i)=>{res.push([pg,dibujar(pg,{})]);});st.page=keep;dibujar(pgs[keep],null);
  let portadas=0;
@@ -454,8 +465,8 @@ function check(){const L=[];const add=(lv,t)=>L.push([lv,t]);const f=ficha();
   if(p.tipo==='contexto'){if(!p.texto.trim())add('e',n+'falta el texto de contexto.');if(!p.foto)add('w',n+'falta la foto.');if(r.entra===false)add('e',n+'el texto no entra: acortalo.');}
   if(p.tipo==='cierre'){if(!p.foto)add('w',n+'falta la foto del cierre (va abajo, sobre el fondo gris).');if(!p.cita.trim())add('e',n+'falta el título del cierre.');if(r.choca)add('e',n+'el texto del cierre es muy largo: pisa la foto.');}
   if(p.gen&&p.gen.ok&&p.foto&&p.tipo!=='portada'&&p.tipo!=='cita')add('w',n+'imagen generada: revisá que no tenga texto, personas ni logos antes de publicar.');
-  if(p.tipo==='cita'){if(!p.cita.trim())add('e',n+'falta la cita.');if(r.entra===false)add('e',n+'el texto no entra: acortalo.');if(r.kws>1)add('e',n+'hay más de una palabra clave entre corchetes: dejá una sola.');
-   if(st.tool!=='color'&&r.kws===0)add('w',n+`${TOOLS[st.tool]}: marcá la palabra clave [entre corchetes].`);}});
+  if(p.tipo==='cita'){if(!p.cita.trim())add('e',n+'falta la cita.');if(r.entra===false)add('e',n+'el texto no entra: acortalo.');if(r.kws>1)add('e',n+'hay más de una palabra clave marcada: dejá una sola.');
+   if(st.tool!=='color'&&r.kws===0)add('w',n+`${TOOLS[st.tool]}: marcá la palabra clave //entre doble barra//.`);}});
  if(st.pre==='carrusel'){if(!portadas)add('e','El carrusel no tiene portada.');if(!st.placas.some(p=>p.tipo==='cierre'))add('w','Falta la placa de cierre.');
   if(st.placas.length>10)add('e','Instagram acepta hasta 10 placas por carrusel.');else add('ok',`Carrusel de ${st.placas.length} placas.`);}
  if(st.tool==='luz')add('w','Luz de pizarra: solo piezas especiales.');

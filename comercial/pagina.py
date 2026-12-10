@@ -172,7 +172,10 @@ def _formulario() -> None:
                      horizontal=True)
         st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Mr. Ámbito también la puede elegir
         st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
-                 help="El modelo decide cuántas diapositivas hacen falta; esto marca cuánto detalle va en cada una.")
+                 help="Esto marca cuánto detalle va en cada diapositiva.")
+        st.session_state.setdefault("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
+        st.number_input("Máximo de slides", min_value=6, max_value=20, step=1, key="pp_max_slides",
+                        help="Contando portada y cierre. Por defecto 6: subilo solo si el cliente pide una propuesta más larga.")
         st.text_area("Brief o texto de la propuesta", key="pp_brief", height=180,
                      placeholder="Cliente, objetivo, qué se propone, cifras, plazos, inversión, contacto…")
         c3, c4 = st.columns(2)
@@ -207,7 +210,8 @@ def _formulario() -> None:
             try:
                 st.session_state.pp_deck = gp.generar(
                     brief, st.session_state.get("pp_densidad", "Estándar"), dz.TEMAS[tema]["nombre"],
-                    on_espera=lambda: estado.update(label=ai_client.ESPERA_MOTOR), catalogo=_catalogo())
+                    on_espera=lambda: estado.update(label=ai_client.ESPERA_MOTOR), catalogo=_catalogo(),
+                    max_slides=st.session_state.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO))
             except gp.ErrorGenerador as e:  # el brief es muy corto: el mensaje es para la persona
                 estado.update(label="No se pudo completar", state="error")
                 aviso = str(e)

@@ -62,6 +62,7 @@ ESQUEMA = {
                                                      "deshacer_ultimo_cambio", "navegar_y_preparar"]},
                 "estetica": {"type": "string", "enum": list(ESTETICAS)},
                 "densidad": {"type": "string", "enum": DENSIDADES},
+                "slides": {"type": "integer"},
                 "brief": _TEXTO,
                 "operaciones": {
                     "type": "array",
@@ -153,7 +154,8 @@ ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
   pedida; si no la dicen, "comercial" para anunciantes y "ambito_general" para lo institucional. "brief" es
   OBLIGATORIO y completo (150 a 300 palabras, texto plano): Cliente, Objetivo, Contexto, Qué proponemos,
   Formatos y entregables, Próximos pasos. Sin inventar cifras, precios, fechas, nombres ni contactos ("a
-  confirmar"). Si no dicen de qué trata, no actúes: preguntá tema y cliente.
+  confirmar"). Si no dicen de qué trata, no actúes: preguntá tema y cliente. "slides": solo si la persona pide
+  EXPLÍCITAMENTE una cantidad de diapositivas (ej. «en 10 slides»); si no, 0 (el tope por defecto es 6).
 - editar_slides_actuales: cambios a la presentación en curso, con el número de diapositiva (desde 1).
   "modificar": solo los campos que cambian. "agregar": va DESPUÉS de "indice" (0 = al principio) con layout y
   textos. "borrar". "mover": a "nueva_posicion".
@@ -296,7 +298,9 @@ def _crear(a: dict, aviso: list, pedido: str = "", on_espera=None) -> str:
         brief = _expandir_brief(f"{pedido}\n{brief}".strip(), on_espera) or f"{pedido}\n{brief}".strip()
     catalogo = {k: s.get("pp_cat_" + k) for k in ("historias", "historias_n", "jueves", "jueves_n", "especial", "redes",
                                                   "redes_lista", "presencial", "presencial_tipo", "etapas")}
-    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera, catalogo=catalogo)
+    pedidas = a.get("slides") if isinstance(a.get("slides"), int) and a.get("slides") > 0 else 0
+    max_slides = min(max(pedidas, 6), 20) if pedidas else s.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
+    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera, catalogo=catalogo, max_slides=max_slides)
     if _deck():
         s.mr_deshacer = copy.deepcopy(_deck())
     s.pp_deck = deck

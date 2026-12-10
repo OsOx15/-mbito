@@ -42,6 +42,7 @@ DENSIDADES = {
 PUNTOS_POR_DENSIDAD = {"Ejecutivo / Conciso": 3, "Estándar": 4, "Detallado": 5}
 ENTREGABLES_POR_ETAPA = {"Ejecutivo / Conciso": 2, "Estándar": 3, "Detallado": 4}
 MAX_DIAPOSITIVAS = 30
+MAX_SLIDES_DEFECTO = 6  # tope por defecto de la propuesta generada (con portada y cierre); más, solo si se pide
 
 # ---------------------------------------------------------------- catálogo de activos y entregables
 
@@ -506,6 +507,59 @@ def bloques_a_diapositivas(datos: dict, entregables_: list[tuple[str, int]]) -> 
     return sl
 
 
+def _corto(t: str, n: int = 160) -> str:
+    t = " ".join((t or "").split())
+    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def compactar(sl: list[dict], max_slides: int = MAX_SLIDES_DEFECTO) -> list[dict]:
+    """Lleva el deck de bloques a `max_slides` diapositivas contando el cierre (que agrega normalizar), sin cambiar
+    el orden editorial: primero agrupa (activos en una, objetivo + concepto en dos columnas, acción opcional dentro
+    de los contenidos) y después saca lo accesorio en este orden: roles, público, valor, medición. Portada,
+    contenidos, cronograma y tabla de entregables quedan siempre (mínimo 5 + cierre)."""
+    try:
+        objetivo = max(int(max_slides), 6) - 1  # 6 es el mínimo con el que entra lo esencial
+    except (TypeError, ValueError):
+        objetivo = MAX_SLIDES_DEFECTO - 1
+    sl = list(sl)
+    if len(sl) <= objetivo:
+        return sl
+    por = lambda b: [d for d in sl if d.get("bloque") == b]
+    # 1) todos los activos en una sola diapositiva
+    activos = por(3)
+    if len(activos) > 1:
+        puntos = []
+        for a in activos:
+            alcance = next((p[len("Alcance: "):] for p in a.get("puntos") or [] if p.startswith("Alcance: ")), "")
+            puntos.append(f"{a.get('titulo', '')}: {_corto(alcance, 140)}" if alcance else a.get("titulo", ""))
+        una = nueva_diapositiva("contenido_bullets", bloque=3, volanta="Propuesta de contenidos",
+                                titulo="Qué proponemos", puntos=puntos)
+        i = sl.index(activos[0])
+        sl = [d for d in sl if d.get("bloque") != 3]
+        sl.insert(i, una)
+    # 2) objetivo + concepto en dos columnas
+    if len(sl) > objetivo and por(1) and por(2):
+        o, c = por(1)[0], por(2)[0]
+        col1 = "\n".join(x for x in (o.get("titulo"), _corto(o.get("texto"), 220)) if x)
+        col2 = "\n".join(x for x in (c.get("titulo"), _corto(c.get("texto"), 220)) if x)
+        dos = nueva_diapositiva("dos_columnas", bloque=1, volanta="Objetivo y concepto", titulo=o.get("titulo") or "Objetivo",
+                                col1_titulo="Objetivo", col1_texto=col1, col2_titulo="Concepto creativo", col2_texto=col2)
+        i = sl.index(o)
+        sl = [d for d in sl if d not in (o, c)]
+        sl.insert(i, dos)
+    # 3) la acción opcional pasa a ser un punto de la propuesta de contenidos
+    if len(sl) > objetivo and por(10) and por(3):
+        acc, cont = por(10)[0], por(3)[0]
+        cont["puntos"] = list(cont.get("puntos") or []) + [f"Acción adicional opcional: {acc.get('titulo', '')}"]
+        sl.remove(acc)
+    # 4) lo accesorio, de menos a más importante
+    for bloque in (6, 4, 8, 7):
+        if len(sl) <= objetivo:
+            break
+        sl = [d for d in sl if d.get("bloque") != bloque]
+    return sl
+
+
 # ---------------------------------------------------------------- consistencia texto <-> tabla
 
 _NUMERO = re.compile(r"(?<![\d.,])(\d+)\s+(notas?|entrevistas?|cápsulas?|publicaciones?|informes?|etapas?)\b",
@@ -642,7 +696,7 @@ def _pedido(brief: str, estetica: str, catalogo: dict | None) -> tuple[str, str]
 
 
 def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espera=None,
-            catalogo: dict | None = None) -> list[dict]:
+            catalogo: dict | None = None, max_slides: int = MAX_SLIDES_DEFECTO) -> list[dict]:
     """Le pide los textos de los 10 bloques a la IA y devuelve la lista de diapositivas.
 
     `catalogo` es el catálogo de activos de la pantalla (claves sin prefijo: historias, historias_n, jueves, …);
@@ -665,6 +719,7 @@ def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espe
     trabajo = completar(datos, cat, densidad)
     slides = bloques_a_diapositivas(trabajo, trabajo["entregables"])
     consistencia(slides)
+    slides = compactar(slides, max_slides)
     titulo = slides[0]["titulo"]
     return normalizar({"titulo_presentacion": titulo, "diapositivas": slides})
 

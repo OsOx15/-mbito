@@ -274,6 +274,7 @@ def analizar_audio(archivo) -> bool:
         limpiar_subidas()
 
         json_dg = base.with_name(base.name + "_deepgram.json")
+        audio.write_bytes(datos)  # para Deepgram y para recortar los fragmentos; se borra al final (finally)
         if json_dg.exists():
             barra.progress(40, text="Este audio ya estaba transcripto: reutilizo la transcripción de Deepgram.")
             dg = json.loads(json_dg.read_text(encoding="utf-8"))
@@ -282,7 +283,6 @@ def analizar_audio(archivo) -> bool:
             if not clave:
                 raise RuntimeError("Falta configurar DEEPGRAM_API_KEY (variable de entorno o archivo .env)")
             barra.progress(10, text="Paso 1 de 2 · Transcribiendo con Deepgram (nova-3, con hablantes)…")
-            audio.write_bytes(datos)
             dg = me.transcribir(audio, clave, tipo)
             json_dg.write_text(json.dumps(dg, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -290,11 +290,25 @@ def analizar_audio(archivo) -> bool:
         texto = me.transcripcion_como_texto(bloques)
         base.with_name(base.name + "_transcripcion.txt").write_text(texto, encoding="utf-8")
 
-        barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Gemini ({len(bloques)} intervenciones)…")
         enfoque = " ".join(str(st.session_state.get("enfoque_input", "")).split())
-        resultado = me.analizar(bloques, ui_comun.memoria_para("audio"),
-                                lambda: barra.progress(55, text=ai_client.ESPERA_MOTOR), enfoque=enfoque)
+        memoria = ui_comun.memoria_para("audio")
+        # mismo audio + mismas reglas + mismo enfoque = mismo pedido: se reutiliza el análisis sin volver a Gemini
+        huella_an = hashlib.sha1(f"{me.sistema(memoria)}\n{texto}\n{enfoque}".encode("utf-8")).hexdigest()[:12]
+        cache_an = base.with_name(f"{base.name}_analisis_{huella_an}.json")
+        if cache_an.exists():
+            barra.progress(80, text="Este audio ya estaba analizado con las mismas reglas y el mismo enfoque: lo reutilizo.")
+            resultado = json.loads(cache_an.read_text(encoding="utf-8"))
+        else:
+            barra.progress(55, text=f"Paso 2 de 2 · Analizando la entrevista con Gemini ({len(bloques)} intervenciones)…")
+            resultado = me.analizar(bloques, memoria,
+                                    lambda: barra.progress(55, text=ai_client.ESPERA_MOTOR), enfoque=enfoque)
+            cache_an.write_text(json.dumps(resultado, ensure_ascii=False), encoding="utf-8")
         me.revisar(resultado["cortes"], bloques, ui_comun.reglas_cache("audio"))
+        barra.progress(90, text="Recortando cada fragmento para escucharlo…")
+        try:
+            me.recortar_fragmentos(audio, base, resultado["cortes"])
+        except Exception:  # sin recortes la tarjeta no muestra reproductor; el análisis sigue
+            logging.exception("Analista Audio: no se pudieron recortar los fragmentos")
 
         s = st.session_state
         s.update(resultado=resultado, bloques=bloques, transcripcion=texto,
@@ -396,6 +410,12 @@ def tarjeta(c: dict) -> None:
             f'<span class="amb-tc">{mmss(c["inicio_seg"])} → {mmss(c["fin_seg"])}</span>'
             f'<span class="amb-meta">{dur:.0f} s · {e(c["hablante"])}</span>',
             unsafe_allow_html=True)
+        base = st.session_state.get("base")
+        fragmento = me.ruta_fragmento(base, c) if base else None
+        if fragmento is not None and fragmento.exists():
+            st.audio(str(fragmento), format="audio/mp4")  # solo este tramo: arranca en el inicio del corte
+        elif base:
+            st.caption("🔇 Sin audio de este tramo: subí de nuevo la entrevista para escucharlo acá.")
         k_tit, k_por = f"c{rev}_{n}_titulo", f"c{rev}_{n}_por_que"
         st.text_input("Título", c["titulo"], key=k_tit, label_visibility="collapsed",
                       on_change=al_editar, args=(k_tit, n, "titulo"))

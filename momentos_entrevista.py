@@ -370,6 +370,53 @@ def transcribir(audio: Path, api_key: str, tipo: str | None = None) -> dict:
     return r.json()
 
 
+# ---------------------------------------------------------------- fragmentos para escuchar en cada tarjeta
+# El audio completo no queda en el servidor: solo se guarda un recorte chico (AAC mono 64 kb/s) de cada corte.
+# El nombre lleva los tiempos, así un corte que cambia de tiempos (por el chat) no reproduce el tramo viejo.
+
+def ruta_fragmento(base: Path, c: dict) -> Path:
+    return base.with_name(f"{base.name}_frag_{round(c['inicio_seg'] * 10)}_{round(c['fin_seg'] * 10)}.m4a")
+
+
+def _ffmpeg() -> str | None:
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        import shutil
+        return shutil.which("ffmpeg")
+
+
+def recortar_fragmentos(audio: Path, base: Path, cortes: list[dict]) -> int:
+    """Recorta en paralelo un .m4a por corte (con medio segundo de aire). Devuelve cuántos quedaron listos."""
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+
+    ff = _ffmpeg()
+    if not ff or not audio.exists():
+        return 0
+
+    def uno(c: dict) -> bool:
+        salida = ruta_fragmento(base, c)
+        if salida.exists():
+            return True
+        ini = max(float(c["inicio_seg"]) - 0.3, 0.0)
+        dur = max(float(c["fin_seg"]) - float(c["inicio_seg"]), 0.5) + 0.8
+        tmp = salida.with_suffix(".tmp.m4a")
+        r = subprocess.run([ff, "-v", "error", "-y", "-ss", f"{ini:.2f}", "-i", str(audio), "-t", f"{dur:.2f}",
+                            "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", str(tmp)],
+                           capture_output=True, timeout=90)
+        if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+            tmp.replace(salida)
+            return True
+        tmp.unlink(missing_ok=True)
+        print("No se pudo recortar el fragmento:", r.stderr[-300:].decode("utf-8", "replace"))
+        return False
+
+    with ThreadPoolExecutor(max_workers=4) as hilos:
+        return sum(hilos.map(uno, cortes))
+
+
 def intervenciones(respuesta: dict) -> list[dict]:
     """Cada utterance de Deepgram con su hablante y sus tiempos (sin unirlas, para que
     el modelo tenga timecodes finos dentro de cada respuesta larga)."""
@@ -620,7 +667,7 @@ Si algo no está en el audio, decilo sin rodeos. Si la editora aporta contexto o
 directiva para el resto de la charla, sin contradecir las reglas del medio.
 - "titular" y "bajada": una propuesta de pieza para redes basada en tu respuesta, siempre que tenga sentido. \
 "titular": de 6 a 14 palabras, sin comillas, con la palabra clave (de una a cuatro palabras, literal del titular) \
-entre paréntesis una sola vez, por ejemplo: Milei apuesta a que (LLA) gane. La palabra clave es lo más noticioso \
+entre dobles barras una sola vez, por ejemplo: Milei apuesta a que //LLA// gane. La palabra clave es lo más noticioso \
 (un nombre propio, una cifra o la acción central: «vuelve a exportar»), nunca un sustantivo genérico como \
 «productos» o «consumo». "bajada": una o dos oraciones que \
 completen el titular sin repetirlo. Nada que no esté en el audio. Si la consulta no da para una pieza (por ejemplo, \

@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import base64
 import json
+import logging
 import mimetypes
 import re
 import threading
@@ -264,7 +265,8 @@ async def imagen(request):
         return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
     if not r.get("ok"):
         return JSONResponse({"ok": False, "codigo": r.get("codigo", "red")}, headers=sin_cache)
-    return JSONResponse({"ok": True, "imagen": r["data_url"], "proveedor": r["proveedor"], "prompt": r.get("prompt", "")},
+    return JSONResponse({"ok": True, "imagen": r["data_url"], "proveedor": r["proveedor"], "prompt": r.get("prompt", ""),
+                         "aviso": r.get("aviso", "")},
                         headers=sin_cache)
 
 
@@ -278,6 +280,31 @@ def _quitar_fondo(datos: bytes) -> bytes:
     from services import bg_remover
 
     return bg_remover.quitar_fondo(datos)
+
+
+async def reglas_imagen(request):
+    """GET ?plantilla=&tematica= -> el perfil visual de esa temática. POST {plantilla, tematica, estilo, reglas}."""
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    from services import image_generator as ig
+
+    try:
+        if request.method == "GET":
+            q = request.query_params
+            tema = ig.tema_de(q.get("plantilla", ""), q.get("tematica", ""))
+            perfil = await run_in_threadpool(lambda: ig.leer_perfiles().get(tema, {}))
+            return JSONResponse({"ok": True, "tema": tema, **perfil}, headers=sin_cache)
+        cuerpo = await request.body()
+        if len(cuerpo) > 20000:
+            return JSONResponse({"ok": False, "codigo": "grande"}, headers=sin_cache)
+        d = json.loads(cuerpo)
+        tema = ig.tema_de(str(d.get("plantilla", "")), str(d.get("tematica", "")))
+        perfil = await run_in_threadpool(ig.guardar_perfil, tema, str(d.get("estilo", "")), str(d.get("reglas", "")))
+        return JSONResponse({"ok": True, "tema": tema, **perfil}, headers=sin_cache)
+    except Exception as error:
+        logging.warning("reglas-imagen: %s", type(error).__name__)
+        return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
 
 
 async def quitar_fondo(request):
@@ -418,6 +445,7 @@ app = st.App(
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
+        Route("/ambito/api/reglas-imagen", reglas_imagen, methods=["GET", "POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

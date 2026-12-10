@@ -18,7 +18,7 @@ header{background:var(--noche);color:#fff;padding:14px 24px;display:flex;align-i
 header img{height:26px}
 header h1{font:900 18px Lato;letter-spacing:.02em}
 header p{font-size:13px;opacity:.75;margin-left:auto}
-.wrap{display:grid;grid-template-columns:400px 1fr 300px;gap:0;min-height:calc(100vh - 54px)}
+.wrap{display:grid;grid-template-columns:400px 1fr;gap:0;min-height:calc(100vh - 54px)}
 .pan{background:#fff;padding:18px 20px 30px;overflow:auto;border-right:1px solid #dde3e8}
 .pan.r{border-right:0;border-left:1px solid #dde3e8}
 .step{margin-bottom:18px}
@@ -54,6 +54,15 @@ input[type=range]{width:100%}
 .btn.y{background:var(--amarillo);color:var(--tinta)}
 .btn.g{background:#fff;color:var(--oscuro);box-shadow:inset 0 0 0 1.5px var(--oscuro)}
 .btn:disabled{opacity:.4;cursor:wait}
+.kwtip{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border-radius:999px;background:#e8f4fb;color:#02407a;font-size:12.5px;line-height:1.3}.kwtip b{font-family:ui-monospace,Consolas,monospace;font-weight:700}
+.ai-reglas{margin-top:8px;border:1px dashed #c9d6e3;border-radius:10px;padding:6px 10px;background:#fbfdff}
+.ai-reglas summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#02407a;list-style:none}
+.ai-reglas summary::-webkit-details-marker{display:none}
+.ai-reglas .ar-b{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ai-reglas label{font-size:11.5px;font-weight:600;color:var(--gris);margin:0}
+.ai-reglas input,.ai-reglas textarea{width:100%;box-sizing:border-box;font-size:12.5px}
+.ai-reglas .ar-tema{font-size:11.5px;color:#02407a;font-weight:700}
+.ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font:900 11px Lato;color:#fff;font-style:normal}
@@ -147,11 +156,12 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
     <button type="button" class="btn ai-btn" id="aiBtn"><span class="ai-t">✨ Generar imagen</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
     <small class="ai-msg" id="aiMsg" role="status" aria-live="polite"></small>
     <small class="ai-prompt" id="aiPrompt"></small>
+    <details class="ai-reglas"><summary>⚙️ Reglas visuales de esta temática</summary><div class="ar-b"><small class="ar-tema"></small><label>Estilo (en inglés, se suma a cada imagen)</label><input type="text" class="ar-est" maxlength="300" autocomplete="off" placeholder="ej. sober financial newspaper look, cool tones"><label>Reglas y ejemplos aprendidos</label><textarea class="ar-reg" rows="4" maxlength="2000" placeholder="Qué mostrar y qué evitar en esta temática. Ej.: góndolas y billetes sí; gráficos y flechas no."></textarea><button type="button" class="btn ar-save">Guardar reglas</button><small class="ar-msg" role="status" aria-live="polite"></small></div></details>
    </div>
   </details>
   <small id="phHelp">Usá fotos limpias: sin logos, zócalos ni el "50" de otras piezas. Una sola marca de Ámbito por pieza.</small></div>
  <div class="step"><label data-t="Cintillo"></label><input type="text" id="cin2" placeholder="Lugar · hora (ej.: Casa Rosada · 10:15)"><small id="cinHelp"></small></div>
- <div class="step"><label data-t="Titular" id="titLab"></label><textarea id="tit" rows="3"></textarea><small id="titHelp"></small></div>
+ <div class="step"><label data-t="Titular" id="titLab"></label><textarea id="tit" rows="3"></textarea><span class="kwtip" id="kwTip">💡 Usá <b>//doble barra//</b> para resaltar una frase</span><small id="titHelp"></small></div>
  <div class="step" id="quoteBox"><label data-t="Quién lo dijo"></label>
   <div class="row"><input type="text" id="qNom" placeholder="Nombre y apellido"><input type="text" id="qCar" placeholder="Cargo"></div>
   <textarea id="qCtx" rows="2" placeholder="Dónde y cuándo lo dijo" style="margin-top:6px"></textarea>
@@ -159,7 +169,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
  <div class="step" id="toolStep"><label data-t="Cómo se marca la palabra clave"></label><div class="seg" id="tool"></div><small id="toolHelp"></small>
   <div id="flechaBox" style="margin-top:10px"><div class="row"><div><div class="lab">El dato</div><div class="seg" id="dir"></div></div><div><div class="lab">Cifra (opcional)</div><input type="text" id="cifra" placeholder="▲ 2,1 %"></div></div></div>
   <div id="dichoBox" style="margin-top:10px"><div class="lab">Lo que se dijo antes (va tachado)</div><input type="text" id="viejo" placeholder="ej.: diciembre">
-   <span class="hint">Lo nuevo es la palabra clave entre paréntesis. Ej.: se firma en ~~diciembre~~ (marzo).</span></div>
+   <span class="hint">Lo nuevo es la palabra clave entre //doble barra//. Ej.: se firma en ~~diciembre~~ //marzo//.</span></div>
  </div>
  <div class="step" id="bajBox"><label data-t="Bajada" id="bajLab"></label><textarea id="baj" rows="2" placeholder="Una o dos líneas de contexto"></textarea><small id="bajHelp"></small></div>
  <div class="step" id="pagesBox"><label data-t="Páginas del carrusel"></label><div class="pages" id="pages"></div>
@@ -184,34 +194,18 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
  </div>
  <p class="note" id="vidNote">El video sirve para reels, historias y placas animadas. En Instagram, una imagen fija no se mueve.</p>
 </div>
-<div class="pan r">
- <div class="lab">Control antes de publicar</div>
- <div class="sum" id="sum"></div>
- <ul class="chk" id="chk"></ul>
- <div class="ref">
-  <p><b>Herramientas de palabra clave</b></p>
-  <p><b>Solapa</b>: la de todos los días, en todo menos Economía.</p>
-  <p><b>Flecha que cotiza</b>: solo Economía, cuando un dato sube o baja.</p>
-  <p><b>Dicho y hecho</b>: tacha lo que se dijo y pone lo que pasó. Solo si algo cambió y se puede verificar. Nunca para burlarse.</p>
-  <p><b>Luz de pizarra</b>: piezas especiales, una o dos por semana. Nunca en Último momento.</p>
-  <p style="margin-top:12px">Ante la duda, la solapa.</p>
-  <p style="margin-top:14px"><b>Series</b></p>
-  <p><b>Textuales</b>: frases con nombre, cargo y contexto. En placa (una frase) o carrusel (las frases de la semana).</p>
-  <p><b>Efemérides</b>: fecha en serif como pieza principal; mes, semana o línea de tiempo cuando suman.</p>
- </div>
-</div>
 </div>
 <script>
 'use strict';
 const Y='#F5EF42',OS='#032AAB',TI='#121212',GRA='#4A5160',AZ='#0084CD',PAP='#F2EEE4';
 const SEC={
- mundo:{n:'Mundo',bg:'#0084CD',kw:Y,cb:Y,cf:TI,t:'#0084CD',ej:'Jerusalén · 18:01',h:'Netanyahu necesita 61 bancas y hoy (no le alcanzan)',b:'La oposición se resiste a pactar y el oficialismo busca apoyos de último momento.',help:'Mundo y noticias generales. Azul, el color de la casa.'},
- politica:{n:'Política',bg:'#032AAB',kw:Y,cb:Y,cf:TI,t:'#032AAB',ej:'Casa Rosada · 10:15',h:'El Gobierno convocó a los gobernadores para (firmar el acuerdo) antes de fin de mes',b:'',help:'Política nacional, Gobierno y Congreso.'},
- urgente:{n:'Último momento',bg:'#D62327',kw:'#fff',cb:'#fff',cf:'#D62327',t:'#D62327',live:1,gray:1,ej:'14:32',h:'Suspenden (todos los vuelos) en EEUU por una falla en las comunicaciones',b:'',help:'Solo noticias urgentes o en desarrollo. Foto en blanco y negro (se pone sola) y la hora en el cintillo.'},
- economia:{n:'Economía',bg:'#0B1B3F',kw:Y,cb:Y,cf:TI,t:'#0B1B3F',eco:1,ej:'Mercados · 17:00',h:'El dólar blue tocó su máximo del año y cerró en ($1.485)',b:'',help:'Economía y mercados. La única sección con flecha que cotiza.'},
- cultura:{n:'Cultura',bg:'#C2557F',kw:Y,cb:'#fff',cf:'#C2557F',t:'#C2557F',ej:'Espectáculos',h:'Los recitales del verano ya venden (el doble) que el año pasado',b:'Las productoras suman fechas en enero y febrero y ya hablan de una temporada récord.',help:'Cultura, espectáculos y estilo de vida. Siempre con bajada.'},
- bolsillo:{n:'Tu bolsillo',bg:'#BFE5EE',lt:1,kw:OS,cb:OS,cf:'#fff',t:OS,ej:'Servicios',h:'Cómo pedir el reintegro del 20 % (en compras con débito)',b:'Quiénes pueden pedirlo, el tope por mes y cuándo se acredita.',help:'Trámites, reintegros, servicios, "cómo hacer". Letra negra y palabra clave azul oscuro.'},
- textuales:{n:'Textuales',bg:'#F2EEE4',lt:1,quote:1,kw:AZ,cb:OS,cf:'#fff',t:OS,fmts:('placa','carrusel'),ej:'Economía',h:'Vamos a (bajar la inflación) sin tocar los salarios',b:'',nom:'Nombre Apellido',car:'Ministro/a de Economía',ctx:'En una conferencia de prensa en el Palacio de Hacienda.',help:'Frases textuales con nombre, cargo y contexto. En placa va una frase; en carrusel, "Las frases de la semana". Reemplaza a Opinión.'},
+ mundo:{n:'Mundo',bg:'#0084CD',kw:Y,cb:Y,cf:TI,t:'#0084CD',ej:'Jerusalén · 18:01',h:'Netanyahu necesita 61 bancas y hoy //no le alcanzan//',b:'La oposición se resiste a pactar y el oficialismo busca apoyos de último momento.',help:'Mundo y noticias generales. Azul, el color de la casa.'},
+ politica:{n:'Política',bg:'#032AAB',kw:Y,cb:Y,cf:TI,t:'#032AAB',ej:'Casa Rosada · 10:15',h:'El Gobierno convocó a los gobernadores para //firmar el acuerdo// antes de fin de mes',b:'',help:'Política nacional, Gobierno y Congreso.'},
+ urgente:{n:'Último momento',bg:'#D62327',kw:'#fff',cb:'#fff',cf:'#D62327',t:'#D62327',live:1,gray:1,ej:'14:32',h:'Suspenden //todos los vuelos// en EEUU por una falla en las comunicaciones',b:'',help:'Solo noticias urgentes o en desarrollo. Foto en blanco y negro (se pone sola) y la hora en el cintillo.'},
+ economia:{n:'Economía',bg:'#0B1B3F',kw:Y,cb:Y,cf:TI,t:'#0B1B3F',eco:1,ej:'Mercados · 17:00',h:'El dólar blue tocó su máximo del año y cerró en //$1.485//',b:'',help:'Economía y mercados. La única sección con flecha que cotiza.'},
+ cultura:{n:'Cultura',bg:'#C2557F',kw:Y,cb:'#fff',cf:'#C2557F',t:'#C2557F',ej:'Espectáculos',h:'Los recitales del verano ya venden //el doble// que el año pasado',b:'Las productoras suman fechas en enero y febrero y ya hablan de una temporada récord.',help:'Cultura, espectáculos y estilo de vida. Siempre con bajada.'},
+ bolsillo:{n:'Tu bolsillo',bg:'#BFE5EE',lt:1,kw:OS,cb:OS,cf:'#fff',t:OS,ej:'Servicios',h:'Cómo pedir el reintegro del 20 % //en compras con débito//',b:'Quiénes pueden pedirlo, el tope por mes y cuándo se acredita.',help:'Trámites, reintegros, servicios, "cómo hacer". Letra negra y palabra clave azul oscuro.'},
+ textuales:{n:'Textuales',bg:'#F2EEE4',lt:1,quote:1,kw:AZ,cb:OS,cf:'#fff',t:OS,fmts:('placa','carrusel'),ej:'Economía',h:'Vamos a //bajar la inflación// sin tocar los salarios',b:'',nom:'Nombre Apellido',car:'Ministro/a de Economía',ctx:'En una conferencia de prensa en el Palacio de Hacienda.',help:'Frases textuales con nombre, cargo y contexto. En placa va una frase; en carrusel, "Las frases de la semana". Reemplaza a Opinión.'},
  efemerides:{n:'Efemérides',bg:'#F2EEE4',lt:1,efe:1,kw:OS,cb:OS,cf:'#fff',t:OS,fmts:('placa','historia'),ej:'Hoy',h:'',b:'',help:'Fechas patrias, feriados y aniversarios. La fecha en serif es la pieza; mes, semana y línea de tiempo son recursos para cuando suman.'}
 };
 const FMT={placa:{n:'Placa',w:1080,h:1350,help:'Una sola imagen 4:5 para el feed. Sin contador.'},
@@ -219,7 +213,7 @@ const FMT={placa:{n:'Placa',w:1080,h:1350,help:'Una sola imagen 4:5 para el feed
  historia:{n:'Historia',w:1080,h:1920,help:'9:16. El texto queda entre los 220 y los 1580 px, fuera de los botones de la app. Dejá libre la zona de abajo para el sticker de enlace.'},
  reel:{n:'Portada de reel',w:1080,h:1920,help:'9:16. El texto queda dentro del recorte 3:4 de la grilla del perfil.'}};
 const TOOLS={solapa:'Solapa',flecha:'Flecha que cotiza',dicho:'Dicho y hecho <s style="opacity:.6">tachar</s>',luz:'Luz de pizarra'};
-const DICHO={gen:{h:'El acuerdo con los gobernadores se firma en (marzo)',v:'diciembre',b:'La firma estaba prevista para fin de año, pero todavía faltan cinco provincias.'},eco:{h:'El dólar mayorista terminó el año en ($1.485)',v:'$1.300',b:'El Presupuesto había proyectado $1.300 para diciembre.'}};
+const DICHO={gen:{h:'El acuerdo con los gobernadores se firma en //marzo//',v:'diciembre',b:'La firma estaba prevista para fin de año, pero todavía faltan cinco provincias.'},eco:{h:'El dólar mayorista terminó el año en //$1.485//',v:'$1.300',b:'El Presupuesto había proyectado $1.300 para diciembre.'}};
 const EFER={fecha:{n:'Fecha en serif',help:'La pieza principal: la fecha grande en serif y el año en cursiva azul.',h:'Día de la Independencia',b:'El Congreso reunido en Tucumán declaró la independencia de las Provincias Unidas del Río de la Plata.',c:'Hoy'},
  mes:{n:'Mes marcado',help:'Recurso: el calendario del mes con el día marcado en amarillo.',h:'Día de la Independencia',b:'En 1816, el Congreso de Tucumán declaró la independencia.',c:'Hoy'},
  semana:{n:'Semana marcada',help:'Recurso para feriados: la semana con el feriado marcado. Si toca un fin de semana, se marca el fin de semana largo.',h:'Feriado del 9 de julio: así queda la semana',b:'El jueves 9 es feriado nacional por el Día de la Independencia. La semana tiene cuatro días hábiles.',c:'Julio 2026'},
@@ -247,7 +241,7 @@ function seg(el,opts,cur,on){const ks=Object.keys(opts);
  if(!igual){el.innerHTML='';for(const k of ks){const v=opts[k];const b=document.createElement('button');b.innerHTML=v.html||v;b.dataset.k=k;el.appendChild(b);}}
  ks.forEach((k,i)=>{const v=opts[k],b=el.children[i];b.className=k===cur?'on':'';b.disabled=!!v.dis;b.onclick=()=>on(k);});}
 function defaults(){if(st.custom)return;const s=SEC[st.sec];let h=s.h,b=s.b||'',c=s.ej;
- if(s.quote&&st.fmt==='carrusel'){h='Las frases de la (semana)';b='Lo que dijeron esta semana los protagonistas de la política y la economía.';c='Semana del 16 al 20 de noviembre';}
+ if(s.quote&&st.fmt==='carrusel'){h='Las frases de la //semana//';b='Lo que dijeron esta semana los protagonistas de la política y la economía.';c='Semana del 16 al 20 de noviembre';}
  if(s.efe){const E=EFER[st.efe];h=E.h;b=E.b;c=E.c;}
  if(!s.quote&&!s.efe&&st.tool==='dicho'){const D=s.eco?DICHO.eco:DICHO.gen;h=D.h;b=D.b;$('viejo').value=D.v;}
  $('tit').value=h;$('baj').value=b;$('cin2').value=c;
@@ -274,7 +268,7 @@ function ui(){
  seg($('dir'),{up:'Sube',down:'Baja'},st.dir,k=>{st.dir=k;ui();draw();});
  show('flechaBox',news&&st.tool==='flecha');show('dichoBox',news&&st.tool==='dicho');
  $('toolStep').classList.toggle('hi',st.tool==='dicho');
- $('toolHelp').textContent=!news?(s.quote?'En Textuales la palabra clave va en cursiva azul: no lleva solapa, flecha ni tachado.':'En Efemérides no se marca palabra clave: la pieza se arma con la fecha.'):{solapa:'Pestaña en el margen a la altura de la palabra clave. Va sola.',flecha:'La línea sube o baja con el dato. Con cifra suma la ficha.',dicho:'Lo que se dijo aparece tachado y al lado, en color, lo que pasó. Escribí abajo la palabra vieja; la nueva es la palabra clave entre paréntesis. Solo para cambios reales y verificables.',luz:'La palabra se enciende. Solo piezas especiales, con titular grande.'}[st.tool];
+ $('toolHelp').textContent=!news?(s.quote?'En Textuales la palabra clave va en cursiva azul: no lleva solapa, flecha ni tachado.':'En Efemérides no se marca palabra clave: la pieza se arma con la fecha.'):{solapa:'Pestaña en el margen a la altura de la palabra clave. Va sola.',flecha:'La línea sube o baja con el dato. Con cifra suma la ficha.',dicho:'Lo que se dijo aparece tachado y al lado, en color, lo que pasó. Escribí abajo la palabra vieja; la nueva es la palabra clave entre //doble barra//. Solo para cambios reales y verificables.',luz:'La palabra se enciende. Solo piezas especiales, con titular grande.'}[st.tool];
  $('fmtHelp').textContent=FMT[st.fmt].help+(s.fmts?` En ${s.n}: ${s.fmts.map(k=>FMT[k].n.toLowerCase()).join(' o ')}.`:'');$('secHelp').textContent=s.help;
  const car=st.fmt==='carrusel';
  show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',true);
@@ -284,8 +278,9 @@ function ui(){
  show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
  $('titLab').dataset.t=s.quote?(car?'Título de la portada':'La frase'):s.efe?'Título':'Titular';
  $('bajLab').dataset.t=s.efe?'Texto':(s.quote?'Bajada de la portada':'Bajada');
- $('titHelp').innerHTML=s.quote?(car?'Marcá la palabra clave entre paréntesis: va en cursiva azul. Ej.: Las frases de la (semana).':'Escribí la frase <b>textual</b>, sin comillas: se ponen solas. Marcá la palabra clave entre paréntesis; va en cursiva azul.'):
-  s.efe?'El nombre de la fecha. Ej.: Día de la Independencia.':'Marcá la palabra clave entre paréntesis: Netanyahu necesita 61 bancas y hoy (no le alcanzan). Una sola, de una a cuatro palabras.';
+ show('kwTip',!s.efe);
+ $('titHelp').innerHTML=s.quote?(car?'Marcá la palabra clave entre //doble barra//: va en cursiva azul. Ej.: Las frases de la //semana//.':'Escribí la frase <b>textual</b>, sin comillas: se ponen solas. Marcá la palabra clave entre //doble barra//; va en cursiva azul.'):
+  s.efe?'El nombre de la fecha. Ej.: Día de la Independencia.':'Ej.: Netanyahu necesita 61 bancas y hoy //no le alcanzan//. Una sola marca, de una a cuatro palabras.';
  $('bajHelp').textContent=s.efe?'Una o dos líneas: qué se recuerda y por qué.':s.quote?'Una línea debajo de las fotos.':'Obligatoria si el titular tiene tres renglones o menos, y siempre en Cultura.';
  $('cinHelp').textContent=s.quote?(car?'La semana: "Semana del 16 al 20 de noviembre". "Textuales" se escribe solo.':'El tema de la frase (ej.: Economía). "Textuales" se escribe solo.'):
   s.efe?(st.efe==='semana'?'El mes (ej.: Julio 2026). "Feriados" se escribe solo.':'Hoy, Feriado nacional o la fecha. "Efemérides" se escribe solo.'):
@@ -304,7 +299,7 @@ function ui(){
  P().forEach((p,i)=>{const d=document.createElement('div');d.className='pg';
   if(s.quote){
    d.innerHTML=`<div class="top"><b>Frase ${i+1} · página ${i+2}</b><button class="x">Quitar</button></div>`+
-    `<input type="text" data-f="tg" placeholder="Tema (ej.: Economía)" value="${esc(p.tg)}"><textarea data-f="q" rows="2" placeholder="La frase textual, con la palabra clave (entre paréntesis)">${esc(p.q)}</textarea>`+
+    `<input type="text" data-f="tg" placeholder="Tema (ej.: Economía)" value="${esc(p.tg)}"><textarea data-f="q" rows="2" placeholder="La frase textual, con la palabra clave //entre doble barra//">${esc(p.q)}</textarea>`+
     `<div class="row"><input type="text" data-f="n" placeholder="Nombre y apellido" value="${esc(p.n)}"><input type="text" data-f="c" placeholder="Cargo" value="${esc(p.c)}"></div>`+
     `<input type="text" data-f="ctx" placeholder="Dónde y cuándo lo dijo" value="${esc(p.ctx)}">`+
     `<div class="file"><label>${p.img?(p.demo?'Cambiar la foto de ejemplo':'Cambiar foto'):'Subir foto'}<input type="file" accept="image/*" hidden></label></div>`+
@@ -357,8 +352,8 @@ async function aiGenerar(){
  const titular=$('tit').value.trim();
  if(!titular){aiMsg('Escribí primero el titular para que la imagen tenga de qué hablar.','warn');$('tit').focus();return;}
  const body=JSON.stringify({plantilla:'General redes',tematica:SEC[st.sec].n,formato:FMT[st.fmt].n,cintillo:$('cin2').value.trim().slice(0,500),titular:titular.slice(0,500),texto:$('baj').value.trim().slice(0,500),estetica:aiEst,detalle:$('aiDet').value.trim()});
- const mi=++aiSeq,ctl=new AbortController();aiCtl=ctl;aiBusy=true;aiBtnUI();aiMsg('Esto tarda entre 10 y 30 segundos. Mientras tanto podés seguir editando.');
- const corte=setTimeout(()=>ctl.abort(),45000);
+ const mi=++aiSeq,ctl=new AbortController();aiCtl=ctl;aiBusy=true;aiBtnUI();aiMsg('Esto tarda entre 15 y 30 segundos. Mientras tanto podés seguir editando.');
+ const corte=setTimeout(()=>ctl.abort(),90000);
  let r=null;
  try{const resp=await fetch('/ambito/api/imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body,signal:ctl.signal});
   r=await resp.json();}catch(e){r=null;}
@@ -371,34 +366,37 @@ async function aiGenerar(){
  if(mi!==aiSeq)return;
  if(!cargada){fin(AI_ERR_RED,'warn');return;}
  photoImg=im;st.demo=false;aiGen=true;$('aiPrompt').textContent=r.prompt?'Prompt usado: '+r.prompt:''; // zoom y encuadre se conservan; si falló, queda la imagen anterior
- fin('Imagen generada · podés ajustar zoom y encuadre.','ok');
+ fin(r.aviso?'Imagen generada. '+r.aviso:'Imagen generada · podés ajustar zoom y encuadre.',r.aviso?'warn':'ok');
  aiUI(SEC[st.sec],st.fmt==='carrusel');draw();$('aiBtn').focus();}
 function loadDemo(){if(!DEMO[st.sec])return;const sec=st.sec,im=new Image();im.onload=()=>{if(sec!==st.sec||!st.demo)return;photoImg=im;draw();};im.src=DEMO[st.sec];} // si mientras cargaba cambió la sección o se subió una foto, no la pisa
 function loadTDemo(){st.tpages.forEach((p,i)=>{if(!TDEMO[i])return;const im=new Image();im.onload=()=>{p.img=im;p.demo=true;draw();};im.src=TDEMO[i];});}
 
 /* ---------- texto ---------- */
-// Palabra clave: primer par ( ) o [ ] cerrado y con texto adentro (el que aparezca primero). Una sola.
-// Un paréntesis o corchete sin cerrar, o vacío, no es marca: se dibuja como texto.
-function hallarMarca(t){ // -> {i,j} posiciones del delimitador de apertura y de cierre, o null
+// Palabra clave: //doble barra// (la forma principal). Si no hay, el primer par ( ) o [ ] cerrado y con texto
+// adentro, para que las piezas viejas sigan andando. Una sola. Sin cerrar o vacío no es marca: se dibuja como texto.
+function hallarMarca(t){ // -> {i,j,n}: apertura en i, cierre en j, n = largo del delimitador; o null
+ for(let i=t.indexOf('//');i>=0;i=t.indexOf('//',i+1)){const j=t.indexOf('//',i+2);
+  if(j<0)break;if(t.slice(i+2,j).trim())return {i,j,n:2};}
  for(let i=0;i<t.length;i++){const o=t[i];if(o!=='('&&o!=='[')continue;
   const j=t.indexOf(o==='('?')':']',i+1);
-  if(j>i+1&&t.slice(i+1,j).trim())return {i,j};}
+  if(j>i+1&&t.slice(i+1,j).trim())return {i,j,n:1};}
  return null;}
+const MARCA_RE=/\/\/.+?\/\/|\([^)]+\)|\[[^\]]+\]/; // para avisar si queda otra marca después de la primera
 // La marca se dibuja con la herramienta activa (Solapa, Flecha, Dicho y hecho, Luz; en Textuales, cursiva azul) y SIN delimitadores.
-// Efemérides no tiene herramienta de marcado: ahí los paréntesis son texto normal (ver drawEfe) y los corchetes se siguen quitando.
+// Efemérides no tiene herramienta de marcado: ahí los paréntesis son texto normal (ver drawEfe) y // y [ ] se quitan.
 function parse(t,modo){ // -> tokens {w, kw}. modo 'cor': solo corchetes (texto del cierre del carrusel), como antes
  const out=[];
  const add=(x,kw)=>x.split(/\s+/).filter(Boolean).forEach(w=>out.push({w,kw}));
  if(modo==='cor'){let kw=false,buf='';
   const push=()=>{add(buf,kw);buf='';};
-  for(const ch of t){if(ch==='['){push();kw=true;}else if(ch===']'){push();kw=false;}else buf+=ch;}
+  for(const pz of t.split(/(\/\/|\[|\])/)){if(pz==='['){push();kw=true;}else if(pz===']'){push();kw=false;}else if(pz==='//'){push();kw=!kw;}else buf+=pz;}
   push();return out;}
  const m=hallarMarca(t);
  if(!m){add(t,false);return out;}
  // Lo que va pegado a la marca (p. ej. «(LLA),» o «¡(LLA)») se dibuja sin espacio: glue = sin espacio antes.
- const antes=t.slice(0,m.i),despues=t.slice(m.j+1);
+ const antes=t.slice(0,m.i),despues=t.slice(m.j+m.n);
  add(antes,false);const k=out.length;
- add(t.slice(m.i+1,m.j),true);if(out.length>k&&k>0&&antes&&!/\s$/.test(antes))out[k].glue=true;
+ add(t.slice(m.i+m.n,m.j),true);if(out.length>k&&k>0&&antes&&!/\s$/.test(antes))out[k].glue=true;
  const k2=out.length;add(despues,false);if(out.length>k2&&k2>k&&despues&&!/^\s/.test(despues))out[k2].glue=true;
  return out;}
 function font(w,s,f){return `${w} ${s}px ${f||'Lato'}`;}
@@ -619,7 +617,7 @@ function drawEfe(A,H){A=A||{};const v=H>1350;const r=st.efe;const d=efeDate();co
  ctx.fillStyle=C.bg;ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,C.lt);
  cintillo(72,v?250:80,r==='semana'?'Feriados':'Efemérides',$('cin2').value.trim(),C.lt?{bg:OS,fg:'#fff',txt:TI,a:A.cin}:{bg:Y,fg:TI,txt:'#fff',a:A.cin});
  const g0=A.line?Math.min(1,A.line(0)):1,kp=A.kw==null?1:A.kw;const yr=parseInt($('efeYear').value,10);
- const title=$('tit').value.replace(/[\[\]]/g,'').trim(),text=$('baj').value.trim();
+ const title=$('tit').value.replace(/\/\/|[\[\]]/g,'').trim(),text=$('baj').value.trim();
  let ty=0,bottom=0;ctx.save();ctx.globalAlpha=g0;ctx.textBaseline='alphabetic';setLS(0);
  if(r==='fecha'){const top=v?390:210;let fs=v?180:160;const l1=`${d.d} de ${MES[d.m-1]}`;
   const fit=()=>{ctx.font=font(700,fs,'SSerif');setLS(-0.02*fs);};fit();while(ctx.measureText(l1).width>936&&fs>90){fs-=4;fit();}
@@ -676,6 +674,19 @@ function guiasUI(){const g=$('guia');const on=$('grilla').checked&&GUIA;g.style.
  const h=(yy,c,t)=>{if(yy==null||!isFinite(yy))return;x.strokeStyle=c;x.setLineDash([10*u,7*u]);x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke();x.setLineDash([]);x.fillStyle=c;x.fillText(t,GUIA.x0+6*u,yy-3*u);};
  v(GUIA.x0,'rgba(236,0,140,.85)');v(GUIA.x1,'rgba(236,0,140,.85)');
  h(GUIA.yTit,'rgba(0,136,205,.95)','título');h(GUIA.yBaj,'rgba(14,107,74,.95)','bajada');h(GUIA.yZoc,'rgba(236,120,0,.95)','zócalo');}
+/* ---------- reglas visuales por temática (generador de imágenes) ---------- */
+async function arCargar(box){const m=box.querySelector('.ar-msg');m.textContent='Cargando…';
+ try{const r=await (await fetch('/ambito/api/reglas-imagen?'+new URLSearchParams(arCtx()),{credentials:'same-origin'})).json();if(!r.ok)throw 0;
+  box.querySelector('.ar-tema').textContent='Temática: '+r.tema;box.querySelector('.ar-est').value=r.estilo||'';box.querySelector('.ar-reg').value=r.reglas||'';m.textContent='';}
+ catch(e){m.textContent='No se pudieron cargar las reglas. Probá de nuevo en un rato.';}}
+async function arGuardar(box){const m=box.querySelector('.ar-msg'),b=box.querySelector('.ar-save');b.disabled=true;m.textContent='Guardando…';
+ try{const r=await (await fetch('/ambito/api/reglas-imagen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({...arCtx(),estilo:box.querySelector('.ar-est').value,reglas:box.querySelector('.ar-reg').value})})).json();if(!r.ok)throw 0;
+  m.textContent='Guardado: las próximas imágenes de '+r.tema+' ya usan estas reglas.';}
+ catch(e){m.textContent='No se pudo guardar. Probá de nuevo en un rato.';}finally{b.disabled=false;}}
+document.addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('ai-reglas')&&d.open)arCargar(d);},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ar-save');if(b)arGuardar(b.closest('.ai-reglas'));});
+const arCtx=()=>({plantilla:'General redes',tematica:SEC[st.sec].n});
 function draw(A,pageIdx){const f=FMT[st.fmt];let prev=null;
  if(!A&&pageIdx==null&&cv.width===f.w&&cv.height===f.h){try{prev=ctx.getImageData(0,0,cv.width,cv.height);}catch(e){}}
  try{return dibujar(A,pageIdx);}
@@ -693,9 +704,10 @@ function dibujar(A,pageIdx){const f=FMT[st.fmt];if(cv.width!==f.w||cv.height!==f
  return r;}
 function tabs(){const T=$('tabs');const L=pageList();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
  L.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;draw();};T.appendChild(b);});}
-function check(){const s=SEC[st.sec];const L=[];const add=(lv,t)=>L.push([lv,t]);const news=!s.quote&&!s.efe;const car=st.fmt==='carrusel';
- const tit=$('tit').value;const mk=hallarMarca(tit);const kws=mk?[tit.slice(mk.i,mk.j+1)]:[];
- if(!s.efe){if(!kws.length)add('e','Falta marcar la palabra clave entre paréntesis: Milei apuesta a que (LLA) gane. (Los corchetes [ ] también sirven.)');else if(/\([^)]+\)|\[[^\]]+\]/.test(tit.slice(mk.j+1)))add('e','Hay más de una palabra clave: dejá una sola entre paréntesis. Solo la primera se marca; el resto sale como texto.');
+function check(){if(!$('chk'))return; // el panel «Control antes de publicar» se sacó de la vista
+const s=SEC[st.sec];const L=[];const add=(lv,t)=>L.push([lv,t]);const news=!s.quote&&!s.efe;const car=st.fmt==='carrusel';
+ const tit=$('tit').value;const mk=hallarMarca(tit);const kws=mk?[tit.slice(mk.i,mk.j+mk.n)]:[];
+ if(!s.efe){if(!kws.length)add('e','Falta marcar la palabra clave: Milei apuesta a que //LLA// gane.');else if(MARCA_RE.test(tit.slice(mk.j+mk.n)))add('e','Hay más de una palabra clave: dejá una sola entre //doble barra//. Solo la primera se marca; el resto sale como texto.');
   else{const n=kws[0].slice(1,-1).trim().split(/\s+/).length;if(n>4)add('w',`La palabra clave tiene ${n} palabras: mejor de una a cuatro.`);else add('ok','Una sola palabra clave, de largo justo.');}}
  const r=car?drawCheck():last;
  if(r.bottom>r.limit)add('e',s.quote&&!car?'El texto no entra: acortá la frase o el contexto.':'El texto no entra: acortá el titular o el texto.');else add('ok','El texto entra en la pieza.');
@@ -705,7 +717,7 @@ function check(){const s=SEC[st.sec];const L=[];const add=(lv,t)=>L.push([lv,t])
  if(news){
  if(st.tool==='flecha'&&!s.eco)add('e','La flecha es solo para Economía.');
  if(st.tool==='flecha')add('ok','Economía: flecha que cotiza.');
- if(st.tool==='dicho'){if(!$('viejo').value.trim())add('e','Dicho y hecho: falta lo que se dijo (va tachado).');else if(!kws.length)add('e','Dicho y hecho: marcá entre paréntesis lo que pasó.');else add('ok','Dicho y hecho: tachado y reemplazo listos.');add('w','Dicho y hecho: chequeá que las dos cosas sean verificables y tengan fuente.');}
+ if(st.tool==='dicho'){if(!$('viejo').value.trim())add('e','Dicho y hecho: falta lo que se dijo (va tachado).');else if(!kws.length)add('e','Dicho y hecho: marcá entre //doble barra// lo que pasó.');else add('ok','Dicho y hecho: tachado y reemplazo listos.');add('w','Dicho y hecho: chequeá que las dos cosas sean verificables y tengan fuente.');}
  if(st.tool==='luz'){add('w','Luz de pizarra: solo piezas especiales, una o dos por semana.');}}
  if(s.quote){add('w','Textuales: la frase tiene que ser textual, con nombre, cargo y contexto chequeados.');
   if(car){P().forEach((p,i)=>{if(!(p.q||'').trim())add('e',`Frase ${i+1}: falta la frase.`);if(!(p.n||'').trim()||!(p.c||'').trim())add('e',`Frase ${i+1}: falta el nombre o el cargo.`);
