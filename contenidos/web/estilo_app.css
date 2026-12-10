@@ -10,11 +10,9 @@ body{background:#F8FAFC!important;color:var(--tx)}
 .pan,.mid{height:auto!important;overflow:visible!important;border:1px solid var(--br)!important;border-radius:12px!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
 .mid{will-change:transform}
 #cv{max-height:calc(var(--alto-vista,100vh) - 150px)!important}
-/* pantallas medianas (notebook): las tres columnas siguen lado a lado, más angostas */
-@media(max-width:1200px){.wrap{grid-template-columns:330px 1fr 240px!important}.pan.r{grid-column:auto!important}}
-/* pantallas chicas: el panel derecho pasa debajo de la vista previa */
-@media(max-width:960px){.wrap{grid-template-columns:310px 1fr!important}
- .wrap>.pan:first-child{grid-row:1/3}.pan.r{grid-column:2!important}}
+/* pantallas medianas (o el editor al lado del asistente): dos columnas, controles más angostos */
+@media(max-width:1200px){.wrap{grid-template-columns:330px 1fr!important}}
+@media(max-width:760px){.wrap{grid-template-columns:290px 1fr!important}}
 .pan::-webkit-scrollbar,.mid::-webkit-scrollbar{width:8px}
 .pan::-webkit-scrollbar-thumb,.mid::-webkit-scrollbar-thumb{background:#d5dde6;border-radius:8px}
 .pan::-webkit-scrollbar-track,.mid::-webkit-scrollbar-track{background:transparent}

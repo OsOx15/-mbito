@@ -532,3 +532,6 @@ html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"]:h
 html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"] { background-color:var(--sup2); border-color:var(--borde-f); }
 html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"]:has(input:checked) { border-color:#0088CD; background-color:var(--sup2); }
 html[data-modo="dark"] .st-key-pp_esteticas label[data-testid="stRadioOption"]:hover { border-color:#55B3D8; }
+
+/* espacio al pie: se puede bajar más allá de los botones fijos (tema, Mr. Ámbito) sin que tapen el final */
+.amb-pie-espacio { height:120px; }

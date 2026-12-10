@@ -289,7 +289,7 @@ function ui(){
  const car=st.fmt==='carrusel';
  show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',true);
  show('phBox',!s.efe&&!(s.quote&&car));
- show('pagesBox',car);show('chatBox',car&&!s.quote&&!s.efe);
+ show('pagesBox',car);show('chatBox',false); // el asistente está en el panel derecho de la app
  aiUI(s,car);
  show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
  $('titLab').dataset.t=s.quote?(car?'Título de la portada':'La frase'):s.efe?'Título':'Titular';
@@ -844,7 +844,7 @@ function aplicarPrecarga(){
  let usados=[];try{usados=JSON.parse(sessionStorage.getItem('ambito_precarga_usados')||'[]');}catch(e){}
  if(!pre.nonce||usados.includes(pre.nonce)||(pre.ts&&Date.now()-pre.ts>600000))return;
  usados.push(pre.nonce);try{sessionStorage.setItem('ambito_precarga_usados',JSON.stringify(usados.slice(-20)));}catch(e){}
- const k=Object.keys(SEC).find(x=>SEC[x].n===pre.tema);if(!k)return;
+ const k=pre.tema?Object.keys(SEC).find(x=>SEC[x].n===pre.tema):(SEC[st.sec].quote||SEC[st.sec].efe?'economia':st.sec);if(!k||!SEC[k])return; // sin tema: la sección abierta
  const t=pre.textos||{},s=SEC[k];
  st.sec=k;st.fmt=pre.formato==='CARRUSEL'?'carrusel':'placa';
  if(s.fmts&&!s.fmts.includes(st.fmt))st.fmt=s.fmts[0];

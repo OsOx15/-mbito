@@ -998,5 +998,6 @@ except Exception as error:  # ScriptControlException (rerun/stop) es BaseExcepti
     print(traceback.format_exc(), file=sys.stderr, flush=True)
     st.error("Esta sección tuvo un problema y no se pudo mostrar. Probá de nuevo o cambiá de pestaña; "
              "el resto de la app sigue funcionando.")
+st.markdown('<div class="amb-pie-espacio" aria-hidden="true"></div>', unsafe_allow_html=True)
 # al final, en su fragmento: no demora ni corre el contenido de la pestaña
 mr.panel(RUTA, st.session_state["amb_paginas"], contexto_mr)

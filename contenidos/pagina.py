@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import json
+import uuid
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -41,8 +42,9 @@ DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=
               "function seguir(){if(!f.isConnected){P.document.removeEventListener('scroll',pedir,true);return}"
               "var m=D.querySelector('.mid'),W=w();if(!m||!W)return;"
               "if(P.innerWidth<=960){m.style.transform='';m.dataset.d=0;return}"
-              "var d0=parseFloat(m.dataset.d)||0,libre=W.getBoundingClientRect().bottom-(m.getBoundingClientRect().top-d0)-m.offsetHeight;"
-              "var d=Math.max(0,Math.min(libre,12-f.getBoundingClientRect().top));"
+              "var d0=parseFloat(m.dataset.d)||0,nt=m.getBoundingClientRect().top-d0,libre=W.getBoundingClientRect().bottom-nt-m.offsetHeight;"
+              "var vh=P.innerHeight,mh=m.offsetHeight,meta=mh<=vh-24?12:vh-96-mh;"  # alta: queda pegada abajo, sobre los botones fijos
+              "var d=Math.max(0,Math.min(libre,meta-f.getBoundingClientRect().top-nt));"
               "m.dataset.d=d;m.style.transform=d?'translateY('+d+'px)':''}"
               "function alto(){D.documentElement.style.setProperty('--alto-vista',P.innerHeight+'px');var W=w();if(!W)return;"
               "var h=Math.ceil(W.getBoundingClientRect().bottom+scrollY)+6;"
@@ -85,6 +87,83 @@ def _entregar_precarga(pre: dict) -> None:
                   "localStorage.setItem('ambito_precarga',JSON.stringify(p))}catch(e){}</script>", height=1)
 
 
+def _temas_redes() -> list[str]:
+    """Secciones de General redes que arman carrusel de noticia (sin Textuales ni Efemérides), en el orden del editor."""
+    texto = (WEB / "redes.html").read_text(encoding="utf-8")
+    bloque = texto[texto.index("const SEC={"):texto.index("};", texto.index("const SEC={"))]
+    return [m.group(2) for m in re.finditer(r"^ (\w+):\{n:'([^']+)'(.*)$", bloque, re.M)
+            if "quote:" not in m.group(3) and "efe:" not in m.group(3)]
+
+
+def _distribuir(archivo: str) -> None:
+    """Botón «Distribuir en Placas»: arma las placas con Gemini y las manda al editor abierto."""
+    from services import armado_placas
+
+    texto = st.session_state.get("asis_texto", "").strip()
+    if len(texto) < 40:
+        st.session_state["asis_err"] = "Pegá primero el texto en bruto (al menos un párrafo)."
+        return
+    n = int(st.session_state.get("asis_n", 5))
+    logica = st.session_state.get("asis_logica", "").strip() or "Gancho, Claves, Cierre"
+    pedido = f"Armalo en {n} placas en total, contando portada y cierre. Lógica narrativa: {logica}."
+    jueves = archivo == "jueves.html"
+    tema = "" if jueves else st.session_state.get("asis_tema", "")
+    try:
+        r = armado_placas.armar("Jueves de CEOs" if jueves else "General redes", texto, pedido, seccion=tema)
+    except Exception as error:
+        print(f"asistente de contenido: {type(error).__name__}: {error}")
+        st.session_state["asis_err"] = "No se pudo armar ahora (la IA no respondió). Probá de nuevo en un rato."
+        return
+    if jueves:
+        placas = [p for p in r.get("placas", []) if isinstance(p, dict)]
+        textos = {"placas": placas, "ficha": r.get("ficha") or {}}
+        resumen = [f"{i + 1}. {p.get('tipo', '').capitalize()}: {(p.get('cita') or p.get('texto') or '')[:70]}"
+                   for i, p in enumerate(placas)]
+        pre = {"plantilla": "jueves", "pieza": "carrusel", "textos": textos}
+    else:
+        paginas = [{"a": x.get("a", ""), "c": x.get("c", "")} for x in r.get("paginas", []) if isinstance(x, dict)]
+        cierre = r.get("cierre") or {}
+        textos = {"tit": r.get("titular", ""), "baj": r.get("bajada", ""), "paginas": paginas,
+                  "cierre": {"t": cierre.get("t", ""), "b": cierre.get("b", "")}}
+        resumen = ([f"1. Portada: {textos['tit'].replace('//', '')[:70]}"]
+                   + [f"{i + 2}. {x['a']}" for i, x in enumerate(paginas)]
+                   + [f"{len(paginas) + 2}. Cierre: {cierre.get('t', '')}"])
+        pre = {"plantilla": "redes", "formato": "CARRUSEL", "tema": tema, "textos": textos}
+    pre["nonce"] = uuid.uuid4().hex
+    st.session_state["asis_envio"] = pre
+    st.session_state["asis_hecho"] = {"respuesta": r.get("respuesta", ""), "resumen": resumen, "archivo": archivo}
+
+
+def asistente(archivo: str) -> None:
+    """Panel derecho «Asistente de Contenido»: texto en bruto -> placas del carrusel del editor abierto."""
+    with st.container(border=True, key="amb_asistente"):
+        st.markdown("#### 💬 Asistente de Contenido - IA Editorial")
+        st.caption("Pegá una nota, gacetilla o desgrabación y elegí cuántas placas querés. Las placas del carrusel "
+                   "se completan solas en el editor; las fotos que ya subiste se conservan.")
+        with st.form("asis_form", border=False):  # todo viaja junto al tocar el botón (sin recargas al escribir)
+            st.text_area("Pegá tu texto en bruto aquí", key="asis_texto", height=240,
+                         placeholder="Pegá el texto completo…")
+            c1, c2 = st.columns([1, 1.4])
+            c1.number_input("Cantidad de slides que querés (ej. 5)", min_value=3, max_value=10, value=5, step=1,
+                            key="asis_n")
+            if archivo == "redes.html":
+                temas = _temas_redes()
+                c2.selectbox("Temática", temas, index=temas.index("Economía") if "Economía" in temas else 0,
+                             key="asis_tema")
+            st.text_input("Lógica narrativa (Gancho, Claves, Cierre)", key="asis_logica",
+                          placeholder="Gancho, Claves, Cierre")
+            st.form_submit_button("🚀 Distribuir en Placas", type="primary", use_container_width=True,
+                                  on_click=_distribuir, args=(archivo,))
+        if err := st.session_state.pop("asis_err", None):
+            st.error(err)
+        hecho = st.session_state.get("asis_hecho")
+        if hecho and hecho.get("archivo") == archivo:
+            st.success("Listo: las placas ya están en el editor." if not hecho["respuesta"] else hecho["respuesta"])
+            st.markdown("\n".join(f"- {html.escape(x)}" for x in hecho["resumen"]))
+            st.caption("Revisá cada placa antes de publicar. Para cambiar algo, ajustá la lógica o la cantidad y "
+                       "volvé a distribuir.")
+
+
 def mostrar() -> None:
     pre = st.session_state.pop("contenido_prefill", None)  # una sola vez: al recargar la página no se repite
     if pre and pre.get("plantilla") in PLANTILLA_A_HERRAMIENTA:
@@ -105,7 +184,13 @@ def mostrar() -> None:
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
     version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
-    with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta (ver estilos_ambito.css)
+    col_principal, col_chat = st.columns([2, 1], gap="medium")
+    with col_chat:
+        asistente(archivo)
+    with col_principal, st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta
         components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=False)
+    envio = st.session_state.pop("asis_envio", None)  # lo que armó el asistente: una sola vez
+    if envio and envio.get("plantilla") == {"redes.html": "redes", "jueves.html": "jueves"}[archivo]:
+        _entregar_precarga(envio)
     if pre:
         _entregar_precarga(pre)

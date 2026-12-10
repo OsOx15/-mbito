@@ -192,8 +192,15 @@ const portadaP=()=>st.placas.find(p=>p.tipo==='portada')||st.placas[0]||placa('p
 /* ---------- imágenes ---------- */
 function cargarImg(src){return new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src;});}
 const tintCache=new Map();
-function tint(im,color){const k=im.src.length+':'+im.width+color;if(tintCache.has(k))return tintCache.get(k);
+function tint(im,color){const k=im.src+'|'+color;if(tintCache.has(k))return tintCache.get(k);
  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);x.globalCompositeOperation='source-in';x.fillStyle=color;x.fillRect(0,0,c.width,c.height);tintCache.set(k,c);return c;}
+// Comillas de Jueves de CEOs en vector (contorno fino, como HONDA-01): nítidas a cualquier tamaño, sin PNG reescalado.
+// Medidas tomadas de assets_esteticas/jueves_de_ceos (par de 83 x 66 en la placa de 1080). w = ancho del par.
+const COMILLA=new Path2D('M0.6 65.4 L0.6 30 C0.6 12.5 11.5 1.2 25 0.6 L35.4 0.6 C20.5 2.2 10.2 12.5 10.2 29.6 L37.4 29.6 L37.4 65.4 Z');
+function comillas(cierra,x,y,w,color,alpha){const k=w/83;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
+ ctx.translate(x,y);ctx.scale(k,k);if(cierra){ctx.translate(83,66);ctx.rotate(Math.PI);}
+ ctx.strokeStyle=color||TX;ctx.lineWidth=1.35;ctx.lineJoin='miter';ctx.miterLimit=10;
+ ctx.stroke(COMILLA);ctx.translate(44.5,0);ctx.stroke(COMILLA);ctx.restore();}
 function graf(n,x,y,w,color,alpha){const im=G[n];if(!im)return;const s=color?tint(im,color):im;const h=w?im.height*w/im.width:im.height;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.drawImage(s,x,y,w||im.width,h);ctx.restore();}
 // foto subida: se achica, se recorta lo transparente y se guarda la versión en gris
 function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;const M=1600,k=Math.min(1,M/Math.max(im.width,im.height));
@@ -276,7 +283,7 @@ function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,
   bloque(p,299,218,523,591);ponerFoto(p,[299,218,822,809],690,545,822,822,1,ph);logoCliente(800,233,115,92,ci);
   graf('seccion_apilado.png',58,67,203,TX,ci);
   const c=cajasCita(p,223,640+4*59.25,52.5*e,59.25*e,592,18,.885,A);
-  graf('comilla_abre.png',87,c.yTop-12,83,TX,ci);graf('comilla_cierra.png',889,c.yTop-12,84,TX,ci);
+  comillas(false,87,c.yTop-12,83,TX,ci);comillas(true,889,c.yTop-12,84,TX,ci);
   const fy=firma(225,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
   GUIA={x0:87,x1:973,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
@@ -284,13 +291,13 @@ function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,
   bloque(p,220,252,640,579);ponerFoto(p,[220,252,860,831],600,555,830,830,k,ph);logoCliente(797,307,114,93,ci);
   graf('seccion_apilado.png',237,290,158,TX,ci);
   const c=cajasCita(p,205,747+5*87.4,68.5*e,87.4*e,640,23,.885,A);
-  graf('comilla_abre.png',79,c.yTop+18,92,TX,ci);graf('comilla_cierra.png',907,c.yTop+18,93,TX,ci);
+  comillas(false,79,c.yTop+18,92,TX,ci);comillas(true,907,c.yTop+18,93,TX,ci);
   const fy=firma(221,c.yFin+62,40,34,52,50,400,fa);GUIA={x0:79,x1:1000,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
  bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  graf('seccion_apilado.png',112,88,228,TX,ci);
  const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24,.93,A);
- graf('comilla_abre.png',112,c.yTop-3,93,TX,ci);graf('comilla_cierra.png',c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
+ comillas(false,112,c.yTop-3,93,TX,ci);comillas(true,c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
  const fy=firma(233,c.yFin+142,38,34,44,44,800,fa);graf('icono_50_negro.png',108,942,80);
  GUIA={x0:112,x1:1040,yTit:c.yTop,yBaj:c.yFin+142-38,yZoc:1000};
  return {lineas:c.lineas,choca:c.yTop<300||c.xFin>1040||fy>1000,foto:p.foto};}
@@ -307,7 +314,7 @@ function contexto(p,A){A=A||{};fondo(GRI,1080,1350);bloque(p,0,233,1080,517);
 
 function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,1350);
  const color=p.color==='azul'?AZ:TX,kc=p.color==='azul'?TX:AZ;const ci=A.cin;
- graf('comilla_abre.png',55,107,88,color,ci);graf('comilla_cierra.png',927,107,89,color,ci);
+ comillas(false,55,107,88,color,ci);comillas(true,927,107,89,color,ci);
  const e=p.escala||1;const tc=()=>tokens(p.cita,true),tt=()=>tokens(p.texto,true);
  const medir=(t,il)=>{const k=t/40.3;const rc=partir(tc(),()=>F.loraIt(56*k),650),rt=partir(tt(),b=>F.lato(t,b),703);return 216+il*72/59*(rc.length-1)+(p.texto?128*k:0)+il*(rt.length-1);};
  const [t,il,ok]=ajustar(40.3*e,59*e,medir,1180);const k=t/40.3;
@@ -499,7 +506,7 @@ function ui(){const car=st.pre==='carrusel';
  seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();},!usaTool);
  $('toolHelp').textContent=usaTool?{color:'La palabra clave entre //doble barra// cambia de color. Sin marca, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
  show('docBox',car);show('toolStep',true);show('addPg',car);
- $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':st.pre==='video'?'El video':'La portada';show('chatBox',car);
+ $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':st.pre==='video'?'El video':'La portada';show('chatBox',false); // el asistente está en el panel derecho de la app
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
  const PG=$('pages');PG.innerHTML='';
  if(car)st.placas.forEach((p,i)=>PG.appendChild(tarjeta(p,i)));else PG.appendChild(tarjeta(st.pre==='cita'?st.unica:st.pre==='video'?st.vid:portadaP(),0));
@@ -677,6 +684,11 @@ function aplicarPrecarga(){
  if(!pre.nonce||usados.includes(pre.nonce)||(pre.ts&&Date.now()-pre.ts>600000))return;
  usados.push(pre.nonce);try{sessionStorage.setItem('ambito_precarga_usados',JSON.stringify(usados.slice(-20)));}catch(e){}
  const t=pre.textos||{};
+ if(Array.isArray(t.placas)&&t.placas.length){ // del Asistente de Contenido: placas ya armadas (las fotos se conservan)
+  let nc=0;const pl=t.placas.map(x=>{const o={cita:x.cita||'',texto:x.texto||''};if(x.tipo==='cita'){Object.assign(o,nc%2?{fondo:'gris',color:'azul'}:{fondo:'celeste',color:'gris'});nc++;}return placa(TIPOS[x.tipo]?x.tipo:'cita',o);});
+  const fotos=st.placas.filter(p=>p.foto);pl.forEach(p=>{const v=fotos.find(f=>f.tipo===p.tipo);if(v&&p.tipo!=='cita')['foto','zoom','dx','dy','fit','caja','bn','trama','bloque','fotoArriba'].forEach(k=>p[k]=v[k]);});
+  st.pre='carrusel';st.placas=pl;st.page=0;const fi=t.ficha||{};if(fi.nombre)$('fNom').value=fi.nombre;if(fi.cargo)$('fCar').value=fi.cargo;if(fi.empresa)$('fEmp').value=fi.empresa;
+  ui();draw();return;}
  const clave=PRE[pre.pieza]?pre.pieza:(pre.formato==='CARRUSEL'?'carrusel':'cita');
  st.pre=clave;st.page=0;
  $('fNom').value=t.nombre||'';$('fCar').value=t.cargo||'';$('fEmp').value=t.empresa||'';
