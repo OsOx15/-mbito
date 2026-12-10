@@ -103,3 +103,6 @@ input[type=range],input[type=checkbox]{accent-color:var(--a)}
 :root[data-modo=dark] .ref{border-color:#2a3148!important}
 :root[data-modo=dark] .ref b,:root[data-modo=dark] .pg .top b{color:#eef0f6!important}
 :root[data-modo=dark] .msg{color:#6fd39a!important}
+/* barra de acciones y borradores de Jueves de CEOs en modo oscuro */
+:root[data-modo=dark] .acciones,:root[data-modo=dark] .bors,:root[data-modo=dark] .bor{background:#151a2b!important;border-color:#2a3148!important;color:#eef0f6}
+:root[data-modo=dark] .acciones{border-color:#0088CD!important}:root[data-modo=dark] .bors h2{color:#eef0f6}

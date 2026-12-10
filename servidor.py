@@ -318,6 +318,56 @@ async def reglas_imagen(request):
         return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
 
 
+PLANTILLAS_BORRADOR = {"jueves", "redes"}
+
+
+async def borradores_api(request):
+    """Borradores de Contenidos en el servidor. GET ?plantilla=  (lista) · GET ?plantilla=&id= (uno) ·
+    POST {plantilla, titulo, placas, datos} · DELETE ?plantilla=&id="""
+    from services import borradores
+
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request, "contenidos"):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    try:
+        if request.method == "POST":
+            cuerpo = await request.body()
+            if len(cuerpo) > borradores.MAXIMO_BYTES:
+                return JSONResponse({"ok": False, "error": "El borrador pesa demasiado (fotos muy grandes)."},
+                                    status_code=413, headers=sin_cache)
+            d = json.loads(cuerpo)
+            plantilla = str(d.get("plantilla", ""))
+            if plantilla not in PLANTILLAS_BORRADOR or not isinstance(d.get("datos"), dict):
+                return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
+            u = _usuario(request) or {}
+            nuevo = await run_in_threadpool(borradores.guardar, plantilla, str(d.get("titulo", "")), d["datos"],
+                                            int(d.get("placas") or 0), str(u.get("nombre") or u.get("email") or ""))
+            return JSONResponse({"ok": True, "id": nuevo}, headers=sin_cache)
+        plantilla = request.query_params.get("plantilla", "")
+        if plantilla not in PLANTILLAS_BORRADOR:
+            return JSONResponse({"ok": False, "error": "plantilla"}, status_code=400, headers=sin_cache)
+        id_txt = request.query_params.get("id", "")
+        if request.method == "DELETE":
+            await run_in_threadpool(borradores.eliminar, plantilla, int(id_txt))
+            return JSONResponse({"ok": True}, headers=sin_cache)
+        if id_txt:
+            datos = await run_in_threadpool(borradores.obtener, plantilla, int(id_txt))
+            if datos is None:
+                return JSONResponse({"ok": False, "error": "Ese borrador ya no existe."}, status_code=404,
+                                    headers=sin_cache)
+            return JSONResponse({"ok": True, "datos": datos}, headers=sin_cache)
+        lista = await run_in_threadpool(borradores.listar, plantilla)
+        return JSONResponse({"ok": True, "borradores": lista}, headers=sin_cache)
+    except borradores.ErrorBorrador as error:
+        return JSONResponse({"ok": False, "error": str(error)}, status_code=409, headers=sin_cache)
+    except (ValueError, TypeError):
+        return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
+    except Exception as error:
+        print(f"borradores: {type(error).__name__}: {error}")
+        return JSONResponse({"ok": False, "error": "No se pudo guardar ahora. Probá de nuevo en un momento."},
+                            status_code=503, headers=sin_cache)
+
+
 async def armar_placas(request):
     """POST {plantilla, texto, pedido, historial, seccion} -> placas armadas por Gemini (mini-chat de Contenidos)."""
     sin_cache = {"Cache-Control": "no-store"}
@@ -483,6 +533,7 @@ app = st.App(
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
         Route("/ambito/api/reglas-imagen", reglas_imagen, methods=["GET", "POST"]),
         Route("/ambito/api/armar-placas", armar_placas, methods=["POST"]),
+        Route("/ambito/api/borradores", borradores_api, methods=["GET", "POST", "DELETE"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),
