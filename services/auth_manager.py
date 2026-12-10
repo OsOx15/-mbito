@@ -43,7 +43,8 @@ ESTADOS = ("pending", "approved", "rejected", "suspended")
 CUENTA_EQUIPO = "equipo"  # sesión del acceso viejo con APP_PASSWORD (solo mientras no hay admins)
 
 _ITERACIONES = 240_000
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$")  # sin comillas ni espacios pegados
+_BORDES = " \t\r\n\"'`´“”‘’"  # lo que suele colarse al copiar la variable (comillas, backticks, saltos)
 
 TABLA = """
 CREATE TABLE IF NOT EXISTS usuarios_app (
@@ -79,7 +80,7 @@ def verificar(clave: str, guardado: str) -> bool:
 
 
 def normalizar(email: str) -> str:
-    return (email or "").strip().lower()
+    return (email or "").strip(_BORDES).lower()
 
 
 def permisos_completos() -> dict:
@@ -245,19 +246,36 @@ def cuentas_admin() -> list[tuple[str, str]]:
     ADMIN_ACCOUNTS = "email1:clave1,email2:clave2" (la contraseña va después del primer «:», así puede tener «:»;
     no puede tener comas). Las entradas mal escritas se ignoran (y se avisa en el registro, sin mostrar claves).
     """
-    crudo = os.getenv("ADMIN_ACCOUNTS", "").strip()
+    crudo = _variable("ADMIN_ACCOUNTS")
     if not crudo:
-        clave = os.getenv("ADMIN_DEFAULT_PASSWORD", "")
-        return [(normalizar(e), clave) for e in os.getenv("ADMIN_EMAILS", "").split(",") if _EMAIL.match(normalizar(e))]
+        clave = _variable("ADMIN_DEFAULT_PASSWORD")
+        return [(normalizar(e), clave) for e in re.split(r"[,;\n]", _variable("ADMIN_EMAILS"))
+                if _EMAIL.match(normalizar(e))]
     cuentas = {}
-    for i, par in enumerate(p for p in crudo.split(",") if p.strip()):
-        email, sep, clave = par.strip().partition(":")
-        email = normalizar(email)
-        if not sep or not _EMAIL.match(email) or len(clave) < 8:
-            print(f"usuarios: ADMIN_ACCOUNTS, entrada {i + 1} ignorada (formato email:clave, clave de 8 o más)")
+    for i, par in enumerate(p for p in re.split(r"[,;\n]", crudo) if p.strip(_BORDES)):
+        email, sep, clave = par.strip(_BORDES).partition(":")
+        email, clave = normalizar(email), clave.strip(_BORDES)
+        motivo = ("falta el «:» entre email y clave" if not sep else "el email no es válido" if not _EMAIL.match(email)
+                  else "la clave tiene menos de 8 caracteres" if len(clave) < 8 else "")
+        if motivo:
+            print(f"usuarios: ADMIN_ACCOUNTS, entrada {i + 1} ignorada: {motivo}")
             continue
         cuentas[email] = clave
     return list(cuentas.items())
+
+
+def _variable(nombre: str) -> str:
+    """Variable de entorno sin espacios, saltos ni comillas pegadas en los bordes (ni «NOMBRE=» copiado de más)."""
+    v = os.getenv(nombre, "").strip(_BORDES)
+    if v.upper().startswith(nombre + "="):
+        v = v[len(nombre) + 1:].strip(_BORDES)
+    return v
+
+
+def donde_se_guarda() -> str:
+    if _base() is not None:
+        return "base Neon (DATABASE_URL), tabla usuarios_app"
+    return f"archivo {ARCHIVO_LOCAL}"
 
 
 def admins_configurados() -> list[str]:
@@ -271,19 +289,30 @@ def asegurar_admins() -> None:
     """Crea o actualiza los admins iniciales (aprobados, rol admin, todo habilitado). Corre una vez por proceso."""
     if _admins_listos["hecho"]:
         return
-    individuales = bool(os.getenv("ADMIN_ACCOUNTS", "").strip())
-    for email, clave in cuentas_admin():
+    individuales = bool(_variable("ADMIN_ACCOUNTS"))
+    cuentas = cuentas_admin()
+    origen = "ADMIN_ACCOUNTS" if individuales else "ADMIN_EMAILS + ADMIN_DEFAULT_PASSWORD"
+    print(f"usuarios: {len(cuentas)} admin(s) leídos de {origen}; se guardan en {donde_se_guarda()}", flush=True)
+    if _base() is None and os.getenv("RENDER"):
+        print("usuarios: AVISO: falta DATABASE_URL en Render; las cuentas se borran en cada despliegue", flush=True)
+    for email, clave in cuentas:
         u = obtener(email)
         if u is None:
             if len(clave) < 8:
+                print(f"usuarios: {email}: sin contraseña inicial válida, no se creó", flush=True)
                 continue  # sin contraseña inicial válida no se puede crear la cuenta
             u = {"email": email, "nombre": email.split("@")[0], "area": "", "hash": hashear(clave),
                  "semilla": hashear(clave), "creado": time.strftime("%Y-%m-%d %H:%M")}
+            accion = "creado"
         elif individuales and len(clave) >= 8 and not verificar(clave, u.get("semilla", "")):
             u["hash"] = hashear(clave)  # la contraseña de la variable cambió (o nunca se había aplicado)
             u["semilla"] = hashear(clave)
+            accion = "actualizado con la clave de la variable"
+        else:
+            accion = "ya existía (se mantiene su clave)"
         u.update(estado="approved", rol="admin", permisos=permisos_completos())
         _guardar(u)
+        print(f"usuarios: {email}: {accion}, admin aprobado", flush=True)
     _admins_listos["hecho"] = True
 
 
@@ -338,7 +367,8 @@ def ingresar(email: str, clave: str) -> dict:
     email = normalizar(email)
     _frenar(email)
     u = obtener(email) if email else None
-    if not u or not verificar(clave, u.get("hash", "")):
+    if not u or not (verificar(clave, u.get("hash", "")) or
+                     (clave.strip() != clave and verificar(clave.strip(), u.get("hash", "")))):
         _intentos.setdefault(email, []).append(time.time())
         raise ErrorAcceso("El email o la contraseña no son correctos.")
     if u["estado"] == "pending":
