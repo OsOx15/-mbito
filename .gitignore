@@ -42,3 +42,4 @@ config.json
 
 # modelo de «Quitar fondo» (se descarga en el build)
 modelos/
+planilla/areas_locales.json

@@ -133,46 +133,97 @@ D.head.appendChild(s);
 </script>"""
 
 
+def _entrar(marco, usuario: dict) -> None:
+    st.session_state.usuario = usuario
+    st.session_state.autenticado = True
+    st.session_state.sesion_nueva = sesion.crear(usuario["email"])  # la cabecera la guarda como cookie
+    marco.empty()
+    st.rerun()
+
+
 def acceso() -> bool:
-    """Pide la contraseña única (APP_PASSWORD). Sin ella no se muestra la herramienta ni se usan las APIs."""
-    if st.session_state.get("autenticado"):
-        return True
-    if sesion.valida(st.context.cookies.get(sesion.COOKIE)):  # entró en las últimas 24 h desde este navegador
+    """Iniciar sesión o solicitar acceso. Cada persona entra con su email; el admin aprueba los pedidos."""
+    from services import auth_manager as am
+
+    try:
+        am.asegurar_admins()
+    except Exception as error:  # sin base un momento: se reintenta en la próxima vuelta
+        print(f"usuarios: no se pudieron preparar los admins ({type(error).__name__})")
+    actual = st.session_state.get("usuario")
+    if actual:  # se revalida (con caché corta): un admin pudo suspender la cuenta o cambiar permisos
+        u = am.usuario_activo(actual["email"])
+        if u:
+            st.session_state.usuario = {k: v for k, v in u.items() if k != "hash"}
+            return True
+        st.session_state.pop("usuario", None)
+        st.session_state.pop("autenticado", None)
+    email = sesion.usuario(st.context.cookies.get(sesion.COOKIE))  # entró en las últimas 24 h desde este navegador
+    u = am.usuario_activo(email) if email else None
+    if u:
+        st.session_state.usuario = {k: v for k, v in u.items() if k != "hash"}
         st.session_state.autenticado = True
         return True
-    clave = os.getenv("APP_PASSWORD", "")
     # todo el acceso va en un solo lugar: al entrar se vacía antes de volver a correr la app,
     # así la tarjeta no queda visible mientras se dibuja el panel (Streamlit deja lo anterior en pantalla)
     marco = st.empty()
     with marco.container():
         with st.container(key="amb_scripts"):  # scripts sin alto: fuera del flujo, no dejan hueco
             components.html(TEMA_JS, height=0)
-        _, centro, _ = st.columns([1, 1, 1])
+        _, centro, _ = st.columns([1, 1.15, 1])
     with centro:
         st.markdown(
             f'<div class="amb-acceso-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>'
             '<div class="amb-lema">El valor de la información</div>',
             unsafe_allow_html=True,
         )
-        if not clave:
-            st.error("La herramienta está cerrada: falta configurar la contraseña del equipo (APP_PASSWORD) "
-                     "en el servidor.")
+        if not (os.getenv("SESSION_SECRET") or os.getenv("APP_PASSWORD")):
+            st.error("La herramienta está cerrada: falta configurar SESSION_SECRET (o APP_PASSWORD) en el servidor.")
             return False
-        with st.form("acceso", border=True):
-            st.markdown('<div class="amb-login-titulo">Acceso del equipo</div>'
-                        '<div class="amb-login-texto">Ingresá la contraseña del equipo. La sesión queda abierta '
-                        '24 horas en este navegador.</div>',
-                        unsafe_allow_html=True)
-            ingresada = st.text_input("Contraseña", type="password", label_visibility="collapsed",
-                                      placeholder="Contraseña")
-            entrar = st.form_submit_button("Entrar", type="primary", use_container_width=True)
-        if entrar:
-            if hmac.compare_digest(ingresada.encode("utf-8"), clave.encode("utf-8")):
-                st.session_state.autenticado = True
-                st.session_state.sesion_nueva = sesion.crear()  # la cabecera la guarda como cookie
-                marco.empty()
-                st.rerun()
-            st.error("La contraseña no es correcta. Revisala y probá de nuevo.")
+        equipo = am.modo_equipo()
+        ingreso, pedido = st.tabs(["Iniciar sesión", "Solicitar acceso"])
+        with ingreso:
+            with st.form("acceso", border=True):
+                st.markdown('<div class="amb-login-titulo">Iniciar sesión</div>'
+                            '<div class="amb-login-texto">Entrá con tu email y tu contraseña. La sesión queda abierta '
+                            '24 horas en este navegador.</div>', unsafe_allow_html=True)
+                mail = st.text_input("Email", placeholder="nombre@ambito.com", autocomplete="email")
+                clave = st.text_input("Contraseña", type="password", autocomplete="current-password")
+                entrar = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+            if equipo:
+                st.caption("Todavía no hay administradores configurados: también se puede entrar dejando el email "
+                           "vacío y escribiendo la contraseña del equipo.")
+            if entrar:
+                if equipo and not mail.strip() and hmac.compare_digest(clave.encode("utf-8"),
+                                                                        os.getenv("APP_PASSWORD", "").encode("utf-8")):
+                    _entrar(marco, am.cuenta_equipo())
+                try:
+                    _entrar(marco, am.ingresar(mail, clave))
+                except am.ErrorAcceso as error:
+                    st.error(str(error))
+                except Exception as error:
+                    print(f"usuarios: ingreso falló ({type(error).__name__}: {error})")
+                    st.error("No se pudo verificar el acceso ahora. Probá de nuevo en un momento.")
+        with pedido:
+            with st.form("registro", border=True, clear_on_submit=False):
+                st.markdown('<div class="amb-login-titulo">Solicitar acceso</div>'
+                            '<div class="amb-login-texto">Completá tus datos. El administrador aprueba el pedido y '
+                            'te habilita las secciones que uses.</div>', unsafe_allow_html=True)
+                nombre = st.text_input("Nombre y apellido")
+                mail_n = st.text_input("Email", key="reg_mail", placeholder="nombre@ambito.com", autocomplete="email")
+                area = st.selectbox("Área", am.AREAS_REGISTRO, index=None, placeholder="Elegí tu área")
+                clave_n = st.text_input("Contraseña (mínimo 8 caracteres)", type="password", key="reg_clave",
+                                        autocomplete="new-password")
+                pedir = st.form_submit_button("Solicitar acceso", type="primary", use_container_width=True)
+            if pedir:
+                try:
+                    am.registrar(nombre, mail_n, area or "", clave_n)
+                    st.success("Listo: tu pedido quedó registrado. Cuando el administrador lo apruebe vas a poder "
+                               "entrar con tu email y contraseña.")
+                except am.ErrorAcceso as error:
+                    st.error(str(error))
+                except Exception as error:
+                    print(f"usuarios: registro falló ({type(error).__name__}: {error})")
+                    st.error("No se pudo registrar el pedido ahora. Probá de nuevo en un momento.")
     return False
 
 
@@ -824,9 +875,9 @@ def pagina_contenidos() -> None:
 def pagina_planilla() -> None:
     from planilla import pagina as planilla
 
-    st.markdown('<div class="amb-bar amb-sola">Planilla del equipo<span>Pauta compartida</span></div>',
+    st.markdown('<div class="amb-bar amb-sola">Planillas del equipo<span>Audiovisual · Redes · Redacción · Pauta de piezas</span></div>',
                 unsafe_allow_html=True)
-    planilla.mostrar()
+    planilla.mostrar(st.session_state.get("usuario"))
 
 
 def pagina_comercial() -> None:
@@ -835,23 +886,55 @@ def pagina_comercial() -> None:
     propuestas.mostrar()
 
 
-PAGINAS = [
-    st.Page(pagina_guionado, title="Analista Audio", url_path="guionado", default=True),
-    st.Page(pagina_editorial, title="Analista Editorial", url_path="analista-editorial"),
-    st.Page(pagina_contenidos, title="Contenidos", url_path="contenidos"),
-    st.Page(pagina_planilla, title="Planilla", url_path="planilla"),
-    st.Page(pagina_comercial, title="Comercial", url_path="comercial"),
+def pagina_admin() -> None:
+    from services import panel_admin
+
+    st.markdown('<div class="amb-bar amb-sola">Panel Admin<span>Usuarios · permisos · solicitudes</span></div>',
+                unsafe_allow_html=True)
+    panel_admin.mostrar(st.session_state.usuario)
+
+
+def sin_secciones() -> None:
+    estado_vacio("🔒", "Todavía no tenés secciones habilitadas",
+                 "Tu cuenta está aprobada, pero el administrador todavía no te asignó secciones. Pedile que te "
+                 "habilite las que necesites.")
+
+
+# (función, título, ruta, sección que hace falta)
+SECCIONES_APP = [
+    (pagina_guionado, "Analista Audio", "guionado", "audio"),
+    (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
+    (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
+    (pagina_planilla, "Planillas", "planilla", "planillas"),
+    (pagina_comercial, "Comercial", "comercial", "presentaciones"),
+    (pagina_admin, "⚙️ Panel Admin", "admin", "admin"),
 ]
+
+
+def _paginas_permitidas() -> list:
+    from services import auth_manager as am
+
+    u = st.session_state.usuario
+    lista = [(f, t, r) for f, t, r, sec in SECCIONES_APP if am.puede(u, sec)]
+    if not lista:
+        return [st.Page(sin_secciones, title="Sin secciones", url_path="sin-secciones", default=True)]
+    return [st.Page(f, title=t, url_path=r, default=(i == 0)) for i, (f, t, r) in enumerate(lista)]
+
+
+PAGINAS = _paginas_permitidas()  # solo las secciones habilitadas: las demás no existen para esta sesión
+RUTA_INICIO = next((r for f, t, r, sec in SECCIONES_APP if PAGINAS[0].title == t), "sin-secciones")
 actual = st.navigation(PAGINAS, position="hidden")
-st.session_state["amb_paginas"] = {p.url_path or "guionado": p for p in PAGINAS}  # para st.switch_page / page_link desde otras vistas
+RUTA = actual.url_path or RUTA_INICIO  # la página de inicio no tiene ruta propia en la URL
+st.session_state["amb_paginas"] = {p.url_path or RUTA_INICIO: p for p in PAGINAS}  # para st.switch_page / page_link desde otras vistas
 
 # la línea que explica cada sección, centrada debajo del menú
 INCISOS = {
     "guionado": "Subí tus entrevistas en audio y encontrá sus mejores momentos para redes.",
     "analista-editorial": "Pegá una nota y obtené placas, carrusel, dato duro y copy con el criterio de Ámbito.",
     "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
-    "planilla": "Organizá el mes: piezas en curso, listas y publicadas.",
+    "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
     "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
+    "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
 }
 
 
@@ -868,10 +951,10 @@ def cabecera() -> None:
                     st.markdown(f'<div class="amb-menu-activo">{html.escape(pagina.title)}</div>', unsafe_allow_html=True)
                 else:
                     st.page_link(pagina, label=pagina.title)
-    inciso = INCISOS.get(actual.url_path or "guionado")  # la página de inicio no tiene ruta propia
+    inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
-    mr.aviso_destino(actual.url_path or "guionado")  # qué cambió Mr. Ámbito en esta vista, si la trajo él
+    mr.aviso_destino(RUTA)  # qué cambió Mr. Ámbito en esta vista, si la trajo él
     with st.container(key="amb_scripts"):  # scripts sin alto: fuera del flujo, no dejan hueco
         components.html(TEMA_JS, height=0)
         components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
@@ -916,4 +999,4 @@ except Exception as error:  # ScriptControlException (rerun/stop) es BaseExcepti
     st.error("Esta sección tuvo un problema y no se pudo mostrar. Probá de nuevo o cambiá de pestaña; "
              "el resto de la app sigue funcionando.")
 # al final, en su fragmento: no demora ni corre el contenido de la pestaña
-mr.panel(actual.url_path or "guionado", {p.url_path or "guionado": p for p in PAGINAS}, contexto_mr)
+mr.panel(RUTA, st.session_state["amb_paginas"], contexto_mr)

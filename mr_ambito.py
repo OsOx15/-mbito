@@ -473,7 +473,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
     if aviso:
         destino, texto = aviso[-1]
         s.mr_aviso = {"pagina": destino, "texto": texto}
-        if destino != pagina:
+        if destino != pagina and destino in paginas:  # solo a secciones habilitadas para esta persona
             st.switch_page(paginas[destino])
         st.rerun(scope="app")
 

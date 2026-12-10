@@ -83,7 +83,7 @@ async def planilla(request):
     from planilla import datos  # recién cuando se usa
 
     sin_cache = {"Cache-Control": "no-store"}
-    if not _autorizado(request):
+    if not _autorizado(request) or not _sesion_valida(request, "planillas"):
         return JSONResponse({"error": "sin permiso"}, status_code=403, headers=sin_cache)
     try:
         if request.method == "GET":
@@ -139,10 +139,21 @@ HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "p
 _html_armado: dict[str, tuple[float, bytes, str]] = {}  # nombre -> (versión, cuerpo, etag)
 
 
-def _sesion_valida(request) -> bool:
+def _usuario(request) -> dict | None:
+    """El usuario aprobado de la cookie de sesión (None si no hay sesión o la cuenta ya no está habilitada)."""
     import sesion
+    from services import auth_manager
 
-    return sesion.valida(request.cookies.get(sesion.COOKIE))
+    email = sesion.usuario(request.cookies.get(sesion.COOKIE))
+    return auth_manager.usuario_activo(email) if email else None
+
+
+def _sesion_valida(request, seccion: str = "") -> bool:
+    """Sesión vigente de un usuario habilitado y, si se indica, con permiso para esa sección."""
+    from services import auth_manager
+
+    u = _usuario(request)
+    return u is not None and (not seccion or auth_manager.puede(u, seccion))
 
 
 def _armar_herramienta(nombre: str):
@@ -169,8 +180,8 @@ async def herramienta(request):
     nombre = request.path_params["nombre"]
     if nombre not in HERRAMIENTAS_HTML:
         return PlainTextResponse("no encontrado", status_code=404)
-    if not _sesion_valida(request):
-        return PlainTextResponse("Sesión vencida: recargá la página", status_code=401,
+    if not _sesion_valida(request, "planillas" if nombre == "planilla.html" else "contenidos"):
+        return PlainTextResponse("Sesión vencida o sin permiso: recargá la página", status_code=401,
                                  headers={"Cache-Control": "no-store"})
     tipo = "text/html; charset=utf-8"
     if nombre == "planilla.html":
@@ -240,7 +251,7 @@ def _generar_imagen(ctx: dict) -> dict:
 
 async def imagen(request):
     sin_cache = {"Cache-Control": "no-store"}
-    if not _sesion_valida(request):
+    if not _sesion_valida(request, "contenidos"):
         return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
     try:
         cuerpo = await request.body()
@@ -285,7 +296,7 @@ def _quitar_fondo(datos: bytes) -> bytes:
 async def reglas_imagen(request):
     """GET ?plantilla=&tematica= -> el perfil visual de esa temática. POST {plantilla, tematica, estilo, reglas}."""
     sin_cache = {"Cache-Control": "no-store"}
-    if not _sesion_valida(request):
+    if not _sesion_valida(request, "contenidos"):
         return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
     from services import image_generator as ig
 
@@ -310,7 +321,7 @@ async def reglas_imagen(request):
 async def armar_placas(request):
     """POST {plantilla, texto, pedido, historial, seccion} -> placas armadas por Gemini (mini-chat de Contenidos)."""
     sin_cache = {"Cache-Control": "no-store"}
-    if not _sesion_valida(request):
+    if not _sesion_valida(request, "contenidos"):
         return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
     if not _cupo_imagenes(request, "armado", 60):
         return JSONResponse({"ok": False, "codigo": "cupo"}, headers=sin_cache)
@@ -334,7 +345,7 @@ async def armar_placas(request):
 
 async def quitar_fondo(request):
     sin_cache = {"Cache-Control": "no-store"}
-    if not _sesion_valida(request):
+    if not _sesion_valida(request, "contenidos"):
         return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
     try:
         cuerpo = await request.body()

@@ -1,0 +1,364 @@
+"""Usuarios, aprobación y permisos por sección.
+
+- Con DATABASE_URL (Render): tabla `usuarios_app` en Neon, así los usuarios sobreviven a cada despliegue.
+- Sin DATABASE_URL (pruebas locales): archivo resultados/usuarios_local.json (no se sube al repo).
+
+Contraseñas con PBKDF2-SHA256 (240.000 vueltas, sal propia por usuario): nunca se guardan en claro.
+Estados: pending (pidió acceso), approved, rejected, suspended. Roles: admin, user.
+
+Administradores iniciales: ADMIN_EMAILS (separados por coma) con ADMIN_DEFAULT_PASSWORD. Al arrancar se crean
+aprobados con todos los permisos; si ya existían, se asegura que sigan siendo admin aprobados (la contraseña no se
+toca). Mientras no haya ningún admin aprobado, el acceso viejo con la contraseña del equipo (APP_PASSWORD) sigue
+andando para no dejar a nadie afuera.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+
+ARCHIVO_LOCAL = Path(__file__).resolve().parent.parent / "resultados" / "usuarios_local.json"
+_candado = threading.Lock()
+
+SECCIONES = {  # clave -> nombre visible
+    "audio": "Analista de Audio",
+    "editorial": "Analista Editorial",
+    "contenidos": "Contenidos",
+    "presentaciones": "Presentaciones",
+    "planillas": "Planillas",
+}
+AREAS = {"audiovisual": "Audiovisual", "redes": "Redes", "redaccion": "Redacción"}
+AREAS_REGISTRO = ["Audiovisual", "Redes", "Redacción", "Comercial", "Otra"]
+ESTADOS = ("pending", "approved", "rejected", "suspended")
+CUENTA_EQUIPO = "equipo"  # sesión del acceso viejo con APP_PASSWORD (solo mientras no hay admins)
+
+_ITERACIONES = 240_000
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+TABLA = """
+CREATE TABLE IF NOT EXISTS usuarios_app (
+    email       TEXT PRIMARY KEY,
+    nombre      TEXT NOT NULL,
+    area        TEXT NOT NULL DEFAULT '',
+    hash        TEXT NOT NULL,
+    estado      TEXT NOT NULL DEFAULT 'pending',
+    rol         TEXT NOT NULL DEFAULT 'user',
+    permisos    JSONB NOT NULL DEFAULT '{}'::jsonb,
+    creado      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actualizado TIMESTAMPTZ NOT NULL DEFAULT now()
+)
+"""
+
+
+# ---------------------------------------------------------------- contraseñas
+
+def hashear(clave: str) -> str:
+    sal = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", clave.encode("utf-8"), bytes.fromhex(sal), _ITERACIONES)
+    return f"pbkdf2_sha256${_ITERACIONES}${sal}${dk.hex()}"
+
+
+def verificar(clave: str, guardado: str) -> bool:
+    try:
+        _, vueltas, sal, dk = guardado.split("$")
+        prueba = hashlib.pbkdf2_hmac("sha256", clave.encode("utf-8"), bytes.fromhex(sal), int(vueltas))
+        return hmac.compare_digest(prueba.hex(), dk)
+    except (ValueError, AttributeError):
+        return False
+
+
+def normalizar(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def permisos_completos() -> dict:
+    return {"secciones": list(SECCIONES), "areas": ["todas"]}
+
+
+def permisos_iniciales(area: str) -> dict:
+    """Lo que se propone al aprobar: Contenidos y Planillas, con la sub-área de quien pidió acceso."""
+    clave = {"Audiovisual": "audiovisual", "Redes": "redes", "Redacción": "redaccion"}.get(area)
+    return {"secciones": ["contenidos", "planillas"], "areas": [clave] if clave else ["todas"]}
+
+
+# ---------------------------------------------------------------- almacenamiento
+
+def _base():
+    import momentos_entrevista as me
+
+    return me if me.usa_base_de_datos() else None
+
+
+_tabla_ok = False
+
+
+def _con_tabla(trabajo):
+    me = _base()
+
+    def _hacer(con):
+        global _tabla_ok
+        with con.cursor() as cur:
+            if not _tabla_ok:
+                cur.execute(TABLA)
+                _tabla_ok = True
+            return trabajo(cur)
+
+    return me.con_reintento(_hacer)
+
+
+def _local_leer() -> dict:
+    if not ARCHIVO_LOCAL.exists():
+        return {}
+    return json.loads(ARCHIVO_LOCAL.read_text(encoding="utf-8"))
+
+
+def _local_escribir(d: dict) -> None:
+    ARCHIVO_LOCAL.parent.mkdir(exist_ok=True)
+    tmp = ARCHIVO_LOCAL.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(ARCHIVO_LOCAL)
+
+
+_COLS = ("email", "nombre", "area", "hash", "estado", "rol", "permisos", "creado")
+
+
+def _fila(f) -> dict:
+    u = dict(zip(_COLS, f))
+    u["creado"] = str(u["creado"])[:16]
+    if not isinstance(u["permisos"], dict):
+        u["permisos"] = {}
+    return u
+
+
+def listar() -> list[dict]:
+    """Todos los usuarios (sin el hash), los pendientes primero."""
+    if _base() is None:
+        with _candado:
+            usuarios = list(_local_leer().values())
+    else:
+        usuarios = _con_tabla(lambda cur: (cur.execute(f"SELECT {', '.join(_COLS)} FROM usuarios_app"),
+                                           [_fila(f) for f in cur.fetchall()])[1])
+    orden = {"pending": 0, "approved": 1, "suspended": 2, "rejected": 3}
+    usuarios.sort(key=lambda u: (orden.get(u["estado"], 9), u["nombre"].lower()))
+    return [{k: v for k, v in u.items() if k != "hash"} for u in usuarios]
+
+
+def obtener(email: str) -> dict | None:
+    email = normalizar(email)
+    if _base() is None:
+        with _candado:
+            u = _local_leer().get(email)
+            return dict(u) if u else None
+
+    def _leer(cur):
+        cur.execute(f"SELECT {', '.join(_COLS)} FROM usuarios_app WHERE email = %s", (email,))
+        f = cur.fetchone()
+        return _fila(f) if f else None
+
+    return _con_tabla(_leer)
+
+
+def _guardar(u: dict, solo_si_nuevo: bool = False) -> bool:
+    """Crea o actualiza. Con solo_si_nuevo devuelve False si el email ya existía."""
+    if _base() is None:
+        with _candado:
+            d = _local_leer()
+            if solo_si_nuevo and u["email"] in d:
+                return False
+            d[u["email"]] = u
+            _local_escribir(d)
+            _cache_borrar(u["email"])
+            return True
+    from psycopg2.extras import Json
+
+    def _escribir(cur):
+        if solo_si_nuevo:
+            cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO NOTHING",
+                        (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"])))
+            return cur.rowcount == 1
+        cur.execute("INSERT INTO usuarios_app (email, nombre, area, hash, estado, rol, permisos) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (email) DO UPDATE SET nombre = EXCLUDED.nombre, "
+                    "area = EXCLUDED.area, hash = EXCLUDED.hash, estado = EXCLUDED.estado, rol = EXCLUDED.rol, "
+                    "permisos = EXCLUDED.permisos, actualizado = now()",
+                    (u["email"], u["nombre"], u["area"], u["hash"], u["estado"], u["rol"], Json(u["permisos"])))
+        return True
+
+    ok = _con_tabla(_escribir)
+    _cache_borrar(u["email"])
+    return ok
+
+
+# ---------------------------------------------------------------- caché corta (el servidor consulta en cada pedido)
+
+_cache: dict[str, tuple[float, dict | None]] = {}
+_TTL = 30.0
+
+
+def _cache_borrar(email: str) -> None:
+    _cache.pop(email, None)
+
+
+def usuario_activo(email: str) -> dict | None:
+    """El usuario si está aprobado (con caché de 30 s). La cuenta del equipo vale solo mientras no hay admins."""
+    email = normalizar(email)
+    if email == CUENTA_EQUIPO:
+        return cuenta_equipo() if modo_equipo() else None
+    ahora = time.monotonic()
+    guardado = _cache.get(email)
+    if guardado and ahora < guardado[0]:
+        u = guardado[1]
+    else:
+        try:
+            u = obtener(email)
+        except Exception:  # sin base un momento: no se deja entrar
+            return None
+        _cache[email] = (ahora + _TTL, u)
+    return u if u and u["estado"] == "approved" else None
+
+
+def cuenta_equipo() -> dict:
+    return {"email": CUENTA_EQUIPO, "nombre": "Equipo", "area": "", "estado": "approved", "rol": "admin",
+            "permisos": permisos_completos(), "creado": ""}
+
+
+# ---------------------------------------------------------------- administradores iniciales
+
+def admins_configurados() -> list[str]:
+    return [normalizar(e) for e in os.getenv("ADMIN_EMAILS", "").split(",") if _EMAIL.match(normalizar(e))]
+
+
+_admins_listos = {"hecho": False, "hay": False, "hasta": 0.0}
+
+
+def asegurar_admins() -> None:
+    """Crea (o vuelve admin aprobado) cada email de ADMIN_EMAILS. Corre una vez por proceso."""
+    if _admins_listos["hecho"]:
+        return
+    clave = os.getenv("ADMIN_DEFAULT_PASSWORD", "")
+    for email in admins_configurados():
+        u = obtener(email)
+        if u is None:
+            if len(clave) < 8:
+                continue  # sin contraseña inicial válida no se puede crear la cuenta
+            u = {"email": email, "nombre": email.split("@")[0], "area": "", "hash": hashear(clave),
+                 "creado": time.strftime("%Y-%m-%d %H:%M")}
+        u.update(estado="approved", rol="admin", permisos=permisos_completos())
+        _guardar(u)
+    _admins_listos["hecho"] = True
+
+
+def modo_equipo() -> bool:
+    """True mientras no hay ningún admin aprobado: se puede entrar con la contraseña del equipo."""
+    ahora = time.monotonic()
+    if ahora >= _admins_listos["hasta"]:
+        try:
+            hay = any(u["rol"] == "admin" and u["estado"] == "approved" for u in listar())
+        except Exception:
+            hay = False
+        _admins_listos.update(hay=hay, hasta=ahora + _TTL)
+    return not _admins_listos["hay"] and bool(os.getenv("APP_PASSWORD"))
+
+
+# ---------------------------------------------------------------- acciones
+
+class ErrorAcceso(Exception):
+    """Mensaje para mostrar tal cual en la pantalla de acceso."""
+
+
+_intentos: dict[str, list[float]] = {}
+
+
+def _frenar(email: str) -> None:
+    ahora = time.time()
+    lista = [t for t in _intentos.get(email, []) if ahora - t < 600]
+    _intentos[email] = lista
+    if len(lista) >= 6:
+        raise ErrorAcceso("Demasiados intentos con este email. Esperá 10 minutos y probá de nuevo.")
+
+
+def registrar(nombre: str, email: str, area: str, clave: str) -> None:
+    nombre, email = " ".join((nombre or "").split()), normalizar(email)
+    if len(nombre) < 2:
+        raise ErrorAcceso("Escribí tu nombre y apellido.")
+    if not _EMAIL.match(email) or len(email) > 120:
+        raise ErrorAcceso("Revisá el email: no parece válido.")
+    if area not in AREAS_REGISTRO:
+        raise ErrorAcceso("Elegí tu área.")
+    if len(clave) < 8:
+        raise ErrorAcceso("La contraseña tiene que tener al menos 8 caracteres.")
+    u = {"email": email, "nombre": nombre[:80], "area": area, "hash": hashear(clave), "estado": "pending",
+         "rol": "user", "permisos": permisos_iniciales(area), "creado": time.strftime("%Y-%m-%d %H:%M")}
+    if not _guardar(u, solo_si_nuevo=True):
+        raise ErrorAcceso("Ya hay una cuenta o un pedido con ese email. Si no te acordás la contraseña, "
+                          "pedile al administrador que te asigne una nueva.")
+
+
+def ingresar(email: str, clave: str) -> dict:
+    """Devuelve el usuario aprobado o levanta ErrorAcceso con el motivo."""
+    email = normalizar(email)
+    _frenar(email)
+    u = obtener(email) if email else None
+    if not u or not verificar(clave, u.get("hash", "")):
+        _intentos.setdefault(email, []).append(time.time())
+        raise ErrorAcceso("El email o la contraseña no son correctos.")
+    if u["estado"] == "pending":
+        raise ErrorAcceso("Tu cuenta está esperando la aprobación del administrador. Te va a avisar cuando "
+                          "esté habilitada.")
+    if u["estado"] == "rejected":
+        raise ErrorAcceso("El administrador no aprobó este pedido de acceso.")
+    if u["estado"] == "suspended":
+        raise ErrorAcceso("Tu cuenta está suspendida. Consultá con el administrador.")
+    _intentos.pop(email, None)
+    return {k: v for k, v in u.items() if k != "hash"}
+
+
+def actualizar(email: str, **cambios) -> None:
+    """Cambios del Panel Admin: estado, rol, permisos, nombre o nueva contraseña (clave)."""
+    u = obtener(email)
+    if u is None:
+        raise KeyError(email)
+    if "clave" in cambios:
+        clave = cambios.pop("clave")
+        if len(clave) < 8:
+            raise ErrorAcceso("La contraseña nueva tiene que tener al menos 8 caracteres.")
+        u["hash"] = hashear(clave)
+    if "estado" in cambios and cambios["estado"] not in ESTADOS:
+        raise ValueError("estado")
+    if "rol" in cambios and cambios["rol"] not in ("admin", "user"):
+        raise ValueError("rol")
+    if "permisos" in cambios:
+        p = cambios["permisos"]
+        cambios["permisos"] = {"secciones": [s for s in p.get("secciones", []) if s in SECCIONES],
+                               "areas": [a for a in p.get("areas", []) if a in AREAS or a == "todas"]}
+    u.update({k: v for k, v in cambios.items() if k in ("estado", "rol", "permisos", "nombre")})
+    _guardar(u)
+    _admins_listos["hasta"] = 0.0  # recalcular si hay admins
+
+
+# ---------------------------------------------------------------- consultas de permisos
+
+def puede(u: dict | None, seccion: str) -> bool:
+    if not u:
+        return False
+    if u.get("rol") == "admin":
+        return True
+    if seccion == "admin":
+        return False
+    return seccion in (u.get("permisos") or {}).get("secciones", [])
+
+
+def areas_de(u: dict | None) -> list[str]:
+    """Sub-áreas de Planillas habilitadas, en orden fijo."""
+    if not u:
+        return []
+    a = (u.get("permisos") or {}).get("areas", [])
+    if u.get("rol") == "admin" or "todas" in a:
+        return list(AREAS)
+    return [x for x in AREAS if x in a]
