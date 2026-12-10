@@ -36,6 +36,14 @@ input[type=range]{width:100%}
 .pg .mover .ic{width:auto;padding:4px 8px;font-size:12px}.pg .mover .ic:disabled{opacity:.4;cursor:default}
 .pg .mover label{display:inline-flex;align-items:center;gap:4px;color:var(--gris,#5b6670)}.pg .mover select{width:auto;padding:3px 6px;font-size:12px}
 .tabs button.drop{outline:2px dashed #0088CD;outline-offset:2px}
+.estudio{margin:0 0 16px;border:2px solid #C2557F;border-radius:12px;background:#fff7fa;padding:0 12px 12px}
+.estudio>summary{cursor:pointer;padding:11px 0;font:800 14.5px 'Inter','Roboto',system-ui,sans-serif;color:#7a2449}.estudio>summary small{font-weight:500;color:#9b5574}
+.eg{border-top:1px solid #f0d3df;padding:9px 0}.eg-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.eg-h b{font-size:13px}
+.eg-l{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#7a2449;cursor:pointer;white-space:nowrap}
+.er{display:grid;grid-template-columns:130px 1fr 38px;align-items:center;gap:8px;font-size:12.5px;margin:3px 0}.er output{text-align:right;font-variant-numeric:tabular-nums;color:var(--gris)}
+.er:has(input[type=color]),.er:has(.e-up){grid-template-columns:130px auto auto}.e-up{padding:5px 9px!important;font-size:12px!important;cursor:pointer}
+.e-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.e-msg,.e-info{display:block;font-size:12px;color:var(--gris);margin-top:6px}.e-info{margin:0 0 4px}
+.lock{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:#f3eef1;color:#7a2449;font-size:12px;font-weight:700}.lock-h{display:block;font-size:11.5px;color:var(--gris);margin-top:3px}
 .acciones{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 2px 10px;padding:10px 12px;background:#fff;border:2px solid #0088CD;border-radius:14px;box-shadow:0 2px 8px rgba(0,136,205,.12)}
 .ac{font:700 13.5px/1 'Inter','Roboto',system-ui,sans-serif;padding:10px 14px;border-radius:10px;border:0;cursor:pointer;white-space:nowrap}
 .ac-l{background:#FFF4D6;color:#6b4e00;border:1px solid #f0d58a}.ac-l:hover{background:#ffeab0}
@@ -139,6 +147,7 @@ input[type=range]{width:100%}
 <section class="bors" aria-labelledby="borsT"><h2 id="borsT">📂 Borradores guardados <small>los ve todo el equipo</small></h2><div class="bors-l" id="bList"><small>Cargando…</small></div></section>
 <div class="wrap">
 <div class="pan">
+ <details class="estudio" id="estudio" hidden open><summary>🎨 Estudio de Plantillas <small>(personalización y candados)</small></summary><div id="estudioB"></div></details>
  <div class="step"><label data-t="Pieza"></label><div class="seg" id="pre"></div><small id="preHelp"></small></div>
  <div class="step"><label data-t="Entrevistado"></label>
   <input type="text" id="fNom" placeholder="Nombre y apellido">
@@ -148,7 +157,9 @@ input[type=range]{width:100%}
   <small>Va arriba a la derecha de la portada. Mejor PNG sin fondo.</small>
   <input type="checkbox" id="logoLibre" checked hidden>
   <div id="logoCtl"><small>El logo se mueve libre por toda la placa: horizontal, vertical y tamaño.</small><div class="row"><div><div class="lab">Horizontal (%)</div><input type="range" id="logoX" min="0" max="100" value="85"></div><div><div class="lab">Vertical (%)</div><input type="range" id="logoY" min="0" max="100" value="20"></div></div>
-  <div class="lab">Tamaño (%)</div><input type="range" id="logoE" min="20" max="300" value="100"></div></div>
+  <div class="lab">Tamaño (%)</div><input type="range" id="logoE" min="20" max="300" value="100"></div><div id="logoLock"></div>
+  <div class="lab" style="margin-top:10px">Logo del programa (jueves de CEOs)</div><div id="lpCtl"><div class="row"><div><div class="lab">Horizontal (px)</div><input type="range" id="lpX" min="-300" max="700" value="0"></div><div><div class="lab">Vertical (px)</div><input type="range" id="lpY" min="-60" max="700" value="0"></div></div>
+  <div class="lab">Tamaño (%)</div><input type="range" id="lpE" min="50" max="200" value="100"></div><div id="lpLock"></div></div>
  <div class="step" id="docBox"><label data-t="Texto de redacción"></label>
   <textarea id="doc" rows="5" placeholder="Pegá el texto de la nota con las etiquetas PORTADA, CONTEXTO, PLACA 3, CIERRE…"></textarea>
   <button class="add" id="armar" style="margin-top:8px;width:100%">Armar las placas con este texto</button>
@@ -221,11 +232,13 @@ function tint(im,color){const k=im.src+'|'+color;if(tintCache.has(k))return tint
 // Comillas de Jueves de CEOs en vector (contorno fino, como HONDA-01): nítidas a cualquier tamaño, sin PNG reescalado.
 // Medidas tomadas de assets_esteticas/jueves_de_ceos (par de 83 x 66 en la placa de 1080). w = ancho del par.
 const COMILLA=new Path2D('M0.6 65.4 L0.6 30 C0.6 12.5 11.5 1.2 25 0.6 L35.4 0.6 C20.5 2.2 10.2 12.5 10.2 29.6 L37.4 29.6 L37.4 65.4 Z');
-function comillas(cierra,x,y,w,color,alpha){const k=w/83;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
+function comillas(cierra,x,y,w,color,alpha){const k=w/83;
+ if(GX.__comilla){const im=GX.__comilla,h=im.height*w/im.width;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.translate(x,y);if(cierra){ctx.translate(w,h);ctx.rotate(Math.PI);}ctx.drawImage(im,0,0,w,h);ctx.restore();return;}
+ ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
  ctx.translate(x,y);ctx.scale(k,k);if(cierra){ctx.translate(83,66);ctx.rotate(Math.PI);}
  ctx.strokeStyle=color||TX;ctx.lineWidth=1.35;ctx.lineJoin='miter';ctx.miterLimit=10;
  ctx.stroke(COMILLA);ctx.translate(44.5,0);ctx.stroke(COMILLA);ctx.restore();}
-function graf(n,x,y,w,color,alpha){const im=G[n];if(!im)return;const s=color?tint(im,color):im;const h=w?im.height*w/im.width:im.height;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.drawImage(s,x,y,w||im.width,h);ctx.restore();}
+function graf(n,x,y,w,color,alpha){const im=GX[n]||G[n];if(!im)return;if(GX[n]&&!w&&/^trama_4x5/.test(n))w=1080;const s=color?tint(im,color):im;const h=w?im.height*w/im.width:im.height;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.drawImage(s,x,y,w||im.width,h);ctx.restore();}
 // foto subida: se achica, se recorta lo transparente y se guarda la versión en gris
 function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;const M=1600,k=Math.min(1,M/Math.max(im.width,im.height));
  const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);
@@ -237,7 +250,18 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  const gd=gx.getImageData(0,0,g.width,g.height);const p=gd.data;for(let i=0;i<p.length;i+=4){const v=Math.round(p[i]*.299+p[i+1]*.587+p[i+2]*.114);p[i]=p[i+1]=p[i+2]=v;}gx.putImageData(gd,0,0);
  const keep=recorte?img.toDataURL('image/png'):img.toDataURL('image/jpeg',.9);
  return {img,gris:g,recorte,src:keep};});}
-st.logoL={on:true,x:74,y:21,e:100};st.vid=placa('video',{bn:false,fit:'llenar'});
+st.logoL={on:true,x:74,y:21,e:100};
+/* plantilla oficial (Estudio de Plantillas): la define la diseñadora; con candado, el valor es el de la plantilla para todos */
+const CFG0={logoProg:{dx:0,dy:0,e:100},logoEmp:{x:74,y:21,e:100},mx:0,my:0,tipo:100,firma:100,inter:100,res:'#1E1E1E',fondo:'#F4F4F4',al:'izq',ty:0,rec:{},
+ locks:{logo_programa:false,logo_empresa:false,alineacion:false,texto_y:false,estilos:false}};
+let CFG=JSON.parse(JSON.stringify(CFG0)),PUEDE=false,CFG_INFO='';const GX={};
+const LK=k=>!!CFG.locks[k];
+const escOf=p=>(LK('estilos')?1:(p.escala||1))*CFG.tipo/100;
+const alOf=p=>LK('alineacion')?CFG.al:(p.al||CFG.al);
+const tyOf=p=>(LK('texto_y')?CFG.ty:(p.ty==null?CFG.ty:p.ty))+CFG.my;
+const IL=()=>CFG.inter/100,FIR=()=>CFG.firma/100;
+const lpOf=()=>LK('logo_programa')||!st.lp?CFG.logoProg:st.lp;
+const leOf=()=>LK('logo_empresa')?CFG.logoEmp:st.logoL;st.vid=placa('video',{bn:false,fit:'llenar'});
 // Foto subida: entera dentro de la caja, sin recorte; la CM la acomoda con escala y posición.
 function subirVideo(p,f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
  v.onloadeddata=()=>{genReset(p);p.fotoOrig=null;if(p.foto&&p.foto.video)URL.revokeObjectURL(p.foto.img.src);
@@ -257,7 +281,7 @@ function ponerFoto(p,caja,alto,cx,base,tope,k,alpha){const f=p.foto;if(!f)return
   if(!libre){ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();}ctx.drawImage(im,x0+(w-iw)/2+dx,y0+(h-ih)/2+dy,iw,ih);}
  ctx.restore();}
 function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)return;let e=Math.min(wm/im.width,hm/im.height);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
- if(st.logoL.on){e*=st.logoL.e/100;const w=im.width*e,h=im.height*e;ctx.drawImage(im,cv.width*st.logoL.x/100-w/2,cv.height*st.logoL.y/100-h/2,w,h);} // libre: X/Y = centro del logo en % de la placa
+ const LE=leOf();if(st.logoL.on){e*=LE.e/100;const w=im.width*e,h=im.height*e;ctx.drawImage(im,cv.width*LE.x/100-w/2,cv.height*LE.y/100-h/2,w,h);} // libre: X/Y = centro del logo en % de la placa
  else ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
 
 /* ---------- texto ---------- */
@@ -282,7 +306,7 @@ function escribir(L,font,x,yb,il,color,A,kwColor,lineOff,caja){ctx.textBaseline=
   if(caja){ // una caja por tramo resaltado de cada renglón, con el mismo margen arriba, abajo y a los costados
    let a=null;const tramos=[];l.toks.forEach(t=>{if(t.kw){if(!a){a={x0:t.x,x1:t.x+t.width,b:t.b};tramos.push(a);}else a.x1=t.x+t.width;}else a=null;});
    if(tramos.length){ctx.font=font(false);const m=ctx.measureText('ÁHgjp'),asc=m.fontBoundingBoxAscent||il*.75,des=m.fontBoundingBoxDescent||il*.22,pad=Math.min(il*.12,(asc+des)*.16),px=Math.min(pad*1.6,ctx.measureText(' ').width*.42);
-    ctx.save();ctx.globalAlpha*=kp;ctx.fillStyle=RES;for(const r of tramos)ctx.fillRect(Math.round(x+(l.off||0)+r.x0-px),Math.round(y-asc*.86-pad),Math.round(r.x1-r.x0+2*px),Math.round(asc*.86+des*.78+2*pad));ctx.restore();}}
+    ctx.save();ctx.globalAlpha*=kp;ctx.fillStyle=CFG.res;for(const r of tramos)ctx.fillRect(Math.round(x+(l.off||0)+r.x0-px),Math.round(y-asc*.86-pad),Math.round(r.x1-r.x0+2*px),Math.round(asc*.86+des*.78+2*pad));ctx.restore();}}
   for(const t of l.toks){ctx.font=font(t.b);ctx.fillStyle=t.az?AZ:t.kw&&caja?mix(color,BLA,kp):t.kw&&kwColor?mix(color,kwColor,kp):color;ctx.fillText(t.w,x+(l.off||0)+t.x,y);}ctx.restore();});}
 function ajustar(tam,il,medir,max,min){let e=1;min=min||.6;while(e>min&&medir(tam*e,il*e)>max)e-=.02;return [tam*e,il*e,e>min+1e-9||medir(tam*e,il*e)<=max];}
 function ease(t){t=Math.max(0,Math.min(1,t));return 1-Math.pow(1-t,3);}
@@ -324,58 +348,59 @@ function firma(x,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=
  ctx.restore();return yy;}
 function pie(celeste){let xs,l0,l1,xl;if(celeste){xs=55;l0=305;l1=857;xl=880;}else{ctx.fillStyle=CEL;ctx.fillRect(0,1217,1080,133);xs=48;l0=298;l1=850;xl=873;}
  graf('seccion_linea.png',xs,1254,232,TX);ctx.fillStyle=TX;ctx.fillRect(l0,1270,l1-l0+1,2);graf('logo_ambito_negro.png',xl,1252,146);}
+function logoProg(x,y,w,color,alpha){const lp=lpOf();graf('seccion_apilado.png',x+lp.dx,y+lp.dy,w*lp.e/100,color,alpha);}
 function bloque(p,x,y,w,h){if(p.bloque===false)return;ctx.fillStyle=CEL;ctx.fillRect(x,y,w,h);}
 function fondo(c,w,h){ctx.fillStyle=c;ctx.fillRect(0,0,w,h);}
 
-function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,fa=A.baj;
- if(fmt==='4x5'){fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
-  const ty=p.ty||0,tam=52.5*e,paso=59.25*e,M=medirCita(p,tam,592,18);
+function portada(p,fmt,A){A=A||{};const e=escOf(p);const ph=A.photo,ci=A.cin,fa=A.baj;
+ if(fmt==='4x5'){fondo(CFG.fondo,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
+  const ty=tyOf(p),mx=CFG.mx,tam=52.5*e,paso=59.25*e*IL(),M=medirCita(p,tam,592-2*mx,18);
   // el bloque celeste (y la foto) toma el ancho de la cita y baja hasta donde empieza: nunca queda un borde suelto
-  const al=p.al||'izq',g0=223,g1=851,bw=Math.round(Math.max(420,Math.min(g1-g0,M.w||523))),bx=xAl(al,bw,g0,g1,540),yF=640+4*59.25+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(420,Math.min(1100,yT+paso*tapa(M.L,bw,18,2.85))));
+  const al=alOf(p),g0=223+mx,g1=851-mx,bw=Math.round(Math.max(420,Math.min(g1-g0,M.w||523))),bx=xAl(al,bw,g0,g1,540),yF=640+4*59.25+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(420,Math.min(1100,yT+paso*tapa(M.L,bw,18,2.85))));
   bloque(p,bx,218,bw,by1-218);ponerFoto(p,[bx,218,bx+bw,by1],690*(by1-218)/591,540,by1+13,by1+13,1,ph);logoCliente(800,233,115,92,ci);
-  graf('seccion_apilado.png',58,67,203,TX,ci);
+  logoProg(58,67,203,TX,ci);
   const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,18,.885,A);
   comillas(false,Math.max(16,c.x0-136),c.yTop-12,83,TX,ci);comillas(true,Math.min(1080-16-84,c.x1+38),c.yTop-12,84,TX,ci);
-  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
+  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+67,34.5*FIR(),34.5*FIR(),42*FIR(),42*FIR(),760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
   GUIA={x0:Math.max(16,c.x0-136),x1:Math.min(1064,c.x1+122),yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
  if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);if(p.trama!==false){graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);}
-  const ty=p.ty||0,tam=68.5*e,paso=87.4*e,M=medirCita(p,tam,640,23);
-  const al=p.al||'izq',g0=205,g1=891,bw=Math.round(Math.max(480,Math.min(g1-g0,M.w||640))),bx=xAl(al,bw,g0,g1,540),yF=747+5*87.4+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(520,Math.min(1500,yT+paso*tapa(M.L,bw,23,1.9))));
+  const ty=tyOf(p),mx=CFG.mx,tam=68.5*e,paso=87.4*e*IL(),M=medirCita(p,tam,640-2*mx,23);
+  const al=alOf(p),g0=205+mx,g1=891-mx,bw=Math.round(Math.max(480,Math.min(g1-g0,M.w||640))),bx=xAl(al,bw,g0,g1,540),yF=747+5*87.4+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(520,Math.min(1500,yT+paso*tapa(M.L,bw,23,1.9))));
   bloque(p,bx,252,bw,by1-252);ponerFoto(p,[bx,252,bx+bw,by1],600*(by1-252)/579,540,by1-1,by1-1,k,ph);logoCliente(797,307,114,93,ci);
-  graf('seccion_apilado.png',237,290,158,TX,ci);
+  logoProg(237,290,158,TX,ci);
   const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,23,.885,A);
   comillas(false,Math.max(16,c.x0-118),c.yTop+18,92,TX,ci);comillas(true,Math.min(1080-16-93,c.x1+26),c.yTop+18,93,TX,ci);
-  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+62,40,34,52,50,560,fa);GUIA={x0:Math.max(16,c.x0-118),x1:Math.min(1064,c.x1+119),yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
+  const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+62,40*FIR(),34*FIR(),52*FIR(),50*FIR(),560,fa);GUIA={x0:Math.max(16,c.x0-118),x1:Math.min(1064,c.x1+119),yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
  bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
- graf('seccion_apilado.png',112,88,228,TX,ci);
+ logoProg(112,88,228,TX,ci);
  const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24,.93,A);
  comillas(false,112,c.yTop-3,93,TX,ci);comillas(true,c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
  const fy=firma(233,c.yFin+142,38,34,44,44,800,fa);graf('icono_50_negro.png',108,942,80);
  GUIA={x0:112,x1:1040,yTit:c.yTop,yBaj:c.yFin+142-38,yZoc:1000};
  return {lineas:c.lineas,choca:c.yTop<300||c.xFin>1040||fy>1000,foto:p.foto};}
 
-function contexto(p,A){A=A||{};fondo(GRI,1080,1350);bloque(p,0,233,1080,517);
+function contexto(p,A){A=A||{};fondo(CFG.fondo,1080,1350);bloque(p,0,233,1080,517);
  ctx.save();ctx.beginPath();ctx.rect(0,233,1080,517);ctx.clip();if(p.trama!==false){graf('trama_4x5_abajo.png',0,233,1080,LIN);graf('trama_4x5_abajo.png',0,393,1080,LIN);graf('trama_4x5_arriba.png',0,553,1080,LIN);}ctx.restore();
  ponerFoto(p,[0,233,1080,751],665,560,750,750,1,A.photo);
- const e=p.escala||1;const tk=()=>tokens(p.texto,true);
+ const e=escOf(p);const tk=()=>tokens(p.texto,true);
  const medir=(t,il)=>96*t/36.1+il*(partir(tk(),b=>F.lato(t,b),875).length-1);
- const [t,il,ok]=ajustar(36.1*e,52.5*e,medir,1217-750-50);const L=alinear(partir(tk(),b=>F.lato(t,b),875),p.al,875);
- const ty=p.ty||0;escribir(L,b=>F.lato(t,b),108,750+96*t/36.1+ty,il,TX,A,null,0,true);pie(false);
+ const [t,il,ok]=ajustar(36.1*e,52.5*e*IL(),medir,1217-750-50);const L=alinear(partir(tk(),b=>F.lato(t,b),875),alOf(p),875);
+ const ty=tyOf(p);escribir(L,b=>F.lato(t,b),108,750+96*t/36.1+ty,il,TX,A,null,0,true);pie(false);
  GUIA={x0:108,x1:983,yTit:750+96*t/36.1-t*0.8+ty,yBaj:null,yZoc:1217};
  return {entra:ok,foto:p.foto};}
 
 function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,1350);
  const color=p.color==='azul'?AZ:TX,kc=p.color==='azul'?TX:AZ;const ci=A.cin;
  comillas(false,55,107,88,color,ci);comillas(true,927,107,89,color,ci);
- const e=p.escala||1;const tc=()=>tokens(p.cita,true),tt=()=>tokens(p.texto,true);
+ const e=escOf(p);const tc=()=>tokens(p.cita,true),tt=()=>tokens(p.texto,true);
  const medir=(t,il)=>{const k=t/40.3;const rc=partir(tc(),b=>F.loraIt(56*k,b),650),rt=partir(tt(),b=>F.lato(t,b),703);return 216+il*72/59*(rc.length-1)+(p.texto?128*k:0)+il*(rt.length-1);};
- const [t,il,ok]=ajustar(40.3*e,59*e,medir,1180);const k=t/40.3;
- const rc=alinear(partir(tc(),b=>F.loraIt(56*k,b),650),p.al,650),Y0=216+(p.ty||0);
+ const [t,il,ok]=ajustar(40.3*e,59*e*IL(),medir,1180);const k=t/40.3;
+ const rc=alinear(partir(tc(),b=>F.loraIt(56*k,b),650),alOf(p),650),Y0=216+tyOf(p);
  escribir(rc,b=>F.loraIt(56*k,b),195,Y0,72*k,color,A,kc,0,true);
  marcaClave(rc,195,Y0,72*k,56*k,kc,A,b=>F.loraIt(56*k,b),color);
- if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(alinear(partir(tt(),b=>F.lato(t,b),703),p.al,703),b=>F.lato(t,b),197,Y0+72*k*(rc.length-1)+128*k,il,TX,null,null,0,true);ctx.restore();}
+ if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(alinear(partir(tt(),b=>F.lato(t,b),703),alOf(p),703),b=>F.lato(t,b),197,Y0+72*k*(rc.length-1)+128*k,il,TX,null,null,0,true);ctx.restore();}
  GUIA={x0:55,x1:1016,yTit:Y0-56*k*0.8,yBaj:p.texto?Y0+72*k*(rc.length-1)+128*k-t*0.8:null,yZoc:1217};
  pie(cel);const kws=(p.cita.match(/\/\/.+?\/\/|\[[^\]]*\]/g)||[]).length;return {entra:ok,kws};}
 // herramientas de palabra clave (de las plantillas generales): solapa y luz de pizarra
@@ -383,14 +408,14 @@ function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l
  if(st.tool==='solapa'){const p=A.tab==null?1:A.tab;if(p<=0)return;const top=yb+kw[0][1]*il-0.9*fs,bot=yb+kw[kw.length-1][1]*il+0.25*fs;ctx.fillStyle=kc;ctx.fillRect(0,top,42*ease(p),bot-top);}
  if(st.tool==='luz'){const g=A.glow==null?1:A.glow;if(g<=0)return;ctx.save();ctx.globalAlpha*=g;ctx.textBaseline='alphabetic';
   for(const [t,i] of kw){ctx.font=font(t.b);ctx.fillStyle=kc;ctx.shadowColor='rgba(245,239,66,1)';ctx.shadowBlur=16;const xo=x+(L[i].off||0)+t.x;ctx.fillText(t.w,xo,yb+i*il);ctx.shadowBlur=30;ctx.shadowColor='rgba(245,239,66,.95)';ctx.fillText(t.w,xo,yb+i*il);ctx.shadowBlur=6;ctx.fillText(t.w,xo,yb+i*il);}ctx.restore();}}
-function cierre(p,A){A=A||{};fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
+function cierre(p,A){A=A||{};fondo(CFG.fondo,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
  bloque(p,0,0,178,1215);
  ponerFoto(p,[0,740,1080,1190],450,540,1110,1190,1,A.photo);
- const ty=p.ty||0;graf('flecha.png',221,317+ty,72,TX,A.cin);
- const L=alinear(partir(tokens(p.cita,true),b=>F.lato(86,b),690),p.al,690);escribir(L,b=>F.lato(86,b),312,377+ty,90,TX,A,null,0,true);
+ const ty=tyOf(p);graf('flecha.png',221,317+ty,72,TX,A.cin);
+ const L=alinear(partir(tokens(p.cita,true),b=>F.lato(86,b),690),alOf(p),690);escribir(L,b=>F.lato(86,b),312,377+ty,90,TX,A,null,0,true);
  const ult=L.length-1;if(L.length){const la=A.line?Math.min(1,A.line(ult)):1;ctx.save();ctx.globalAlpha=Math.max(0,la);ctx.fillStyle=TX;ctx.fillRect(315+(L[ult].off||0),377+ty+ult*90+20,L[ult].w*ease(la),4);ctx.restore();}
  const tb=tokens(p.texto,true);tb.forEach(t=>{if(t.w&&t.w[0]==='#'){t.b=true;t.az=true;}}); // el #hashtag va en azul y negrita
- const yb=377+ty+ult*90+108;const LB=alinear(partir(tb,b=>F.lato(42.5,b),545),p.al,545);
+ const yb=377+ty+ult*90+108;const LB=alinear(partir(tb,b=>F.lato(42.5,b),545),alOf(p),545);
  ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(LB,b=>F.lato(42.5,b),305,yb,52,TX,null,null,0,true);ctx.restore();
  graf('logo_ambito_negro.png',445,1190,190);
  GUIA={x0:305,x1:995,yTit:377+ty-86*0.8,yBaj:yb-42.5*0.8,yZoc:1190};
@@ -451,6 +476,7 @@ function show(id,on){$(id).style.display=on?'':'none';}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function rango(lab,campo,min,max,val,paso){return `<div class="lab">${lab}</div><input type="range" data-r="${campo}" min="${min}" max="${max}" step="${paso||1}" value="${val}">`;}
 const AYUDA='<span class="kwtip">💡 Usá <b>**texto**</b> para negrita y <b>//texto//</b> para resaltar</span>';
+function candado(valor){return `<span class="lock">🔒 Bloqueado por Diseño${valor?' · '+valor:''}</span>`+(PUEDE?'<small class="lock-h">Lo definís en el Estudio de Plantillas.</small>':'');}
 function moverPlaca(i,j){if(j<0||j>=st.placas.length||j===i)return;const [x]=st.placas.splice(i,1);st.placas.splice(j,0,x);st.page=j;ui();draw();enfocarPlaca();}
 function enfocarPlaca(){if(st.pre!=='carrusel')return;requestAnimationFrame(()=>{const el=document.querySelectorAll('#pages .pg')[st.page];if(el)el.scrollIntoView({block:'start',behavior:'smooth'});});}
 function tarjeta(p,i,total){const d=document.createElement('div');const car=st.pre==='carrusel';d.className='pg'+(car&&i===st.page?' on':'');
@@ -465,7 +491,8 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
  if(p.tipo==='contexto')body=`<div class="lab">Texto</div><textarea data-f="texto" rows="5" placeholder="Párrafo de contexto, con **negritas**">${esc(p.texto)}</textarea>${AYUDA}`;
  if(p.tipo==='cierre')body=`<div class="lab">Título</div><textarea data-f="cita" rows="2">${esc(p.cita)}</textarea><div class="lab">Bajada</div><textarea data-f="texto" rows="2">${esc(p.texto)}</textarea>${AYUDA}<small>El #hashtag va solo en azul y negrita.</small>`;
- if(p.tipo!=='video')body+=`<div class="lab">Alineación del texto</div><div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-fa="al" data-v="${k}" class="${(p.al||'izq')===k?'on':''}">${t}</button>`).join('')}</div>`+rango('Desplazamiento vertical del texto (Y)','ty',-400,400,Math.round(p.ty||0))+`<button type="button" class="btn g" data-ty0 style="padding:6px 10px;font-size:12px">Texto a su lugar</button>`;
+ if(p.tipo!=='video')body+=`<div class="lab">Alineación del texto</div>`+(LK('alineacion')?candado(ALS[CFG.al]):`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-fa="al" data-v="${k}" class="${alOf(p)===k?'on':''}">${t}</button>`).join('')}</div>`)+
+  (LK('texto_y')?`<div class="lab">Desplazamiento vertical del texto (Y)</div>`+candado(''):rango('Desplazamiento vertical del texto (Y)','ty',-400,400,Math.round(p.ty==null?CFG.ty:p.ty))+`<button type="button" class="btn g" data-ty0 style="padding:6px 10px;font-size:12px">Texto a su lugar</button>`);
  if(p.tipo==='portada'||p.tipo==='contexto'||p.tipo==='cierre'||p.tipo==='video')body+=`<div class="lab">${p.tipo==='video'?'Video':'Foto o video'}</div><div class="file"><label>${p.foto?(p.foto.video?'Cambiar video':'Cambiar'):(p.tipo==='video'?'Subir video':'Subir foto o video')}<input type="file" accept="${p.tipo==='video'?'video/*':'image/*,video/*'}" hidden></label>${p.foto?'<button class="btn g" data-q style="padding:9px 12px">Quitar</button>':''}</div>`+
   (p.foto&&p.foto.video?`<small>Video: se ve en movimiento en la vista previa. Bajalo con «Descargar video de la placa».</small>`:'')+(p.foto&&!p.foto.video?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
   (p.tipo!=='portada'&&p.tipo!=='video'?bloqueIA(p):'')+
@@ -478,7 +505,7 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<div class="lab">Contenedor</div><div class="seg">${[['caja','Caja de foto'],['libre','Toda la placa']].map(([k,t])=>`<button type="button" data-fa="caja" data-v="${k}" class="${(p.caja||'caja')===k?'on':''}">${t}</button>`).join('')}</div>`+
   rango('Escala (%)','zoom',10,300,Math.round((p.zoom||1)*100))+`<div class="row"><div>${rango('Horizontal (%)','dxp',-100,200,Math.round((p.dx||0)/10.8+50))}</div><div>${rango('Vertical (%)','dyp',-100,200,Math.round((p.dy||0)/13.5+50))}</div></div>`+
   `<button type="button" class="btn g" data-centrar style="padding:6px 10px;font-size:12px">Centrar foto</button>`;
- if(p.tipo!=='cierre'&&p.tipo!=='video')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
+ if(p.tipo!=='cierre'&&p.tipo!=='video')body+=LK('estilos')?`<div class="lab">Tamaño de letra</div>`+candado(''):rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
  d.innerHTML=head+body;
  const sel=()=>{if(car&&st.page!==i){st.page=i;marcarActiva();}};
  d.addEventListener('focusin',()=>{sel();draw();});
@@ -491,7 +518,7 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
  d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value,r=el.dataset.r;
   if(r==='dxp')p.dx=(v-50)*10.8;else if(r==='dyp')p.dy=(v-50)*13.5; // % del lienzo; 50 = posición de la plantilla
   else p[r]=(r==='zoom'||r==='escala')?v/100:v;sel();draw();});
- const t0=d.querySelector('[data-ty0]');if(t0)t0.onclick=()=>{p.ty=0;sel();ui();draw();};
+ const t0=d.querySelector('[data-ty0]');if(t0)t0.onclick=()=>{p.ty=undefined;sel();ui();draw();};
  d.querySelectorAll('[data-fa]').forEach(el=>el.onclick=()=>{p[el.dataset.fa]=el.dataset.v;sel();ui();draw();});
  const cen=d.querySelector('[data-centrar]');if(cen)cen.onclick=()=>{p.zoom=1;p.dx=0;p.dy=0;sel();ui();draw();};
  d.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{p[el.dataset.c]=el.checked;sel();draw();});
@@ -650,9 +677,11 @@ function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0'
 $('dl').onclick=async()=>{draw();bajar(await blob(),nombre(sufijo()));};
 $('grilla').onchange=guiasUI;
 /* ---------- logo de la empresa libre ---------- */
-function logoUI(){st.logoL.on=true;$('logoLibre').checked=true;$('logoCtl').style.display='';$('logoX').value=st.logoL.x;$('logoY').value=st.logoL.y;$('logoE').value=st.logoL.e;}
+function logoUI(){st.logoL.on=true;$('logoLibre').checked=true;$('logoCtl').style.display=LK('logo_empresa')?'none':'';$('logoLock').innerHTML=LK('logo_empresa')?candado(''):'';
+ const lp=lpOf();$('lpCtl').style.display=LK('logo_programa')?'none':'';$('lpLock').innerHTML=LK('logo_programa')?candado(''):'';$('lpX').value=lp.dx;$('lpY').value=lp.dy;$('lpE').value=lp.e;$('logoX').value=st.logoL.x;$('logoY').value=st.logoL.y;$('logoE').value=st.logoL.e;}
 $('logoLibre').onchange=()=>{st.logoL.on=$('logoLibre').checked;logoUI();draw();};
 ['logoX','logoY','logoE'].forEach(id=>$(id).addEventListener('input',()=>{st.logoL[{logoX:'x',logoY:'y',logoE:'e'}[id]]=+$(id).value;draw();}));
+['lpX','lpY','lpE'].forEach(id=>$(id).addEventListener('input',()=>{if(LK('logo_programa'))return;st.lp=Object.assign({},lpOf());st.lp[{lpX:'dx',lpY:'dy',lpE:'e'}[id]]=+$(id).value;draw();}));
 logoUI();
 
 /* ---------- video en una placa: vista previa en movimiento y descarga en MP4 ---------- */
@@ -734,9 +763,9 @@ function borradores(){try{return JSON.parse(localStorage.getItem(BK)||'{}');}cat
 const empacar=p=>Object.assign({},p,{foto:p.foto&&!p.foto.video?p.foto.src:null,fotoOrig:undefined,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
 async function desempacar(p){const n=Object.assign(placa(p.tipo),p);n.foto=p.foto?await prepararFoto(p.foto):null;return n;}
 const API_B='/ambito/api/borradores';
-function instantanea(){return {pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,logoL:st.logoL,placas:st.placas.map(empacar),unica:empacar(st.unica)};}
+function instantanea(){return {pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,logoL:st.logoL,lp:st.lp||null,placas:st.placas.map(empacar),unica:empacar(st.unica)};}
 async function cargarDatos(d,titulo){st.pre=d.pre||'carrusel';st.tool=d.tool||'color';const fi=d.ficha||{};$('fNom').value=fi.nombre||'';$('fCar').value=fi.cargo||'';$('fEmp').value=fi.empresa||'';
- st.logo=d.logo?await prepararFoto(d.logo):null;st.logoL=Object.assign({x:74,y:21,e:100},d.logoL||{},{on:true});st.placas=await Promise.all((d.placas||[]).map(desempacar));if(!st.placas.length)st.placas=[placa('portada')];
+ st.logo=d.logo?await prepararFoto(d.logo):null;st.logoL=Object.assign({x:74,y:21,e:100},d.logoL||{},{on:true});st.lp=d.lp||null;st.placas=await Promise.all((d.placas||[]).map(desempacar));if(!st.placas.length)st.placas=[placa('portada')];
  st.unica=d.unica?await desempacar(d.unica):placa('cita');st.page=0;$('bTit').value=titulo||'';logoUI();ui();draw();}
 function avisar(t,deshacer){$('bMsg').textContent=t;const u=$('acUndo');u.hidden=!deshacer;u.onclick=deshacer?async()=>{u.hidden=true;await deshacer();$('bMsg').textContent='Listo: se deshizo el cambio.';}:null;}
 // los borradores viejos (de antes, solo en este navegador) se siguen mostrando hasta que se eliminen
@@ -766,6 +795,41 @@ $('acBorrar').onclick=()=>{if(!confirm('¿Borrar todas las placas? Se van los te
  const antes={placas:st.placas,unica:st.unica,logo:st.logo,logoL:Object.assign({},st.logoL),ficha:ficha(),pre:st.pre,page:st.page};
  st.placas=[placa('portada',{cita:''})];st.unica=placa('cita');st.logo=null;$('fNom').value='';$('fCar').value='';$('fEmp').value='';st.pre='carrusel';st.page=0;$('bTit').value='';logoUI();ui();draw();
  avisar('Se borraron todas las placas.',()=>{Object.assign(st,{placas:antes.placas,unica:antes.unica,logo:antes.logo,logoL:antes.logoL,pre:antes.pre,page:antes.page});$('fNom').value=antes.ficha.nombre;$('fCar').value=antes.ficha.cargo;$('fEmp').value=antes.ficha.empresa;logoUI();ui();draw();});};
+
+/* ---------- Estudio de Plantillas: valores oficiales y candados (lo ven solo admins y diseñadoras) ---------- */
+const API_P='/ambito/api/plantilla-config?plantilla=jueves';
+const REC={tramaA:['trama_4x5_arriba.png','Trama de arriba'],tramaB:['trama_4x5_abajo.png','Trama de abajo'],comilla:['__comilla','Comillas (PNG, la de apertura)']};
+async function aplicarRecursos(){for(const k of Object.keys(GX))delete GX[k];tintCache.clear&&tintCache.clear();
+ for(const [k,[n]] of Object.entries(REC)){const src=CFG.rec&&CFG.rec[k];if(src){const im=await cargarImg(src);if(im)GX[n]=im;}}}
+function mezclar(c){const o=JSON.parse(JSON.stringify(CFG0));if(!c)return o;for(const k of Object.keys(c)){if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))Object.assign(o[k],c[k]);else o[k]=c[k];}return o;}
+async function cargarPlantilla(){try{const r=await fetch(API_P,{cache:'no-store'});const j=await r.json();if(!j.ok)return;
+  CFG=mezclar(j.config);PUEDE=!!j.puede_editar;CFG_INFO=j.actualizado?`Guardada el ${j.actualizado}${j.autor?' por '+j.autor:''}.`:'Todavía no hay una plantilla oficial guardada: se usan los valores de fábrica.';
+  if(j.config&&!st.lpTocado)st.logoL=Object.assign({},st.logoL,CFG.logoEmp,{on:true});await aplicarRecursos();}catch(e){}}
+function grupo(titulo,lock,html){return `<div class="eg"><div class="eg-h"><b>${titulo}</b>${lock?`<label class="eg-l"><input type="checkbox" data-lock="${lock}" ${CFG.locks[lock]?'checked':''}> <span>${CFG.locks[lock]?'🔒 Bloqueado para CMs':'🔓 Editable por CMs'}</span></label>`:''}</div>${html}</div>`;}
+function er(lab,path,min,max,paso){const v=path.split('.').reduce((o,k)=>o[k],CFG);return `<div class="er"><span>${lab}</span><input type="range" data-cfg="${path}" min="${min}" max="${max}" step="${paso||1}" value="${v}"><output>${v}</output></div>`;}
+function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
+ $('estudioB').innerHTML=`<small class="e-info">${esc(CFG_INFO)} Los cambios se ven en la vista previa; para todos recién al guardar.</small>`+
+  grupo('Posición del logo del programa','logo_programa',er('Horizontal (px)','logoProg.dx',-300,700)+er('Vertical (px)','logoProg.dy',-60,700)+er('Tamaño (%)','logoProg.e',50,200))+
+  grupo('Posición del logo de la empresa','logo_empresa',er('Horizontal (%)','logoEmp.x',0,100)+er('Vertical (%)','logoEmp.y',0,100)+er('Tamaño (%)','logoEmp.e',20,300))+
+  grupo('Alineación del texto','alineacion',`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-cal="${k}" class="${CFG.al===k?'on':''}">${t}</button>`).join('')}</div>`)+
+  grupo('Posición vertical del texto (Y)','texto_y',er('Desplazamiento (px)','ty',-400,400))+
+  grupo('Tamaños y márgenes','estilos',er('Margen lateral (px)','mx',-150,150)+er('Margen vertical (px)','my',-300,300)+er('Tipografía principal (%)','tipo',70,140)+er('Firma (%)','firma',70,140)+er('Interlineado (%)','inter',80,140)+
+   `<div class="er"><span>Color del resaltado</span><input type="color" data-col="res" value="${CFG.res}"></div><div class="er"><span>Color de fondo</span><input type="color" data-col="fondo" value="${CFG.fondo}"></div>`)+
+  grupo('Recursos gráficos base','',Object.entries(REC).map(([k,[,t]])=>`<div class="er"><span>${t}</span><label class="btn g e-up">${CFG.rec[k]?'Reemplazar':'Subir PNG'}<input type="file" accept="image/png,image/webp" data-rec="${k}" hidden></label>${CFG.rec[k]?`<button type="button" class="btn g e-up" data-recq="${k}">Quitar</button>`:''}</div>`).join(''))+
+  `<div class="e-acc"><button type="button" class="ac ac-g" id="cfgSave">💾 Guardar Plantilla Oficial</button><button type="button" class="btn g" id="cfgReset">Valores de fábrica</button></div><small class="e-msg" id="cfgMsg" role="status" aria-live="polite"></small>`;
+ const B=$('estudioB'),todo=()=>{logoUI();ui();draw();};
+ B.querySelectorAll('[data-cfg]').forEach(el=>el.oninput=()=>{const ks=el.dataset.cfg.split('.');let o=CFG;ks.slice(0,-1).forEach(k=>o=o[k]);o[ks[ks.length-1]]=+el.value;el.nextElementSibling.textContent=el.value;
+  if(ks[0]==='logoEmp')Object.assign(st.logoL,CFG.logoEmp);draw();});
+ B.querySelectorAll('[data-col]').forEach(el=>el.oninput=()=>{CFG[el.dataset.col]=el.value;draw();});
+ B.querySelectorAll('[data-cal]').forEach(el=>el.onclick=()=>{CFG.al=el.dataset.cal;estudioUI();todo();});
+ B.querySelectorAll('[data-lock]').forEach(el=>el.onchange=()=>{CFG.locks[el.dataset.lock]=el.checked;estudioUI();todo();});
+ B.querySelectorAll('[data-rec]').forEach(el=>el.onchange=async()=>{const f=el.files[0];if(!f)return;if(f.size>2500000){$('cfgMsg').textContent='Ese archivo pesa más de 2,5 MB: usá uno más liviano.';return;}
+  CFG.rec[el.dataset.rec]=await leerArchivo(f);await aplicarRecursos();estudioUI();draw();});
+ B.querySelectorAll('[data-recq]').forEach(el=>el.onclick=async()=>{delete CFG.rec[el.dataset.recq];await aplicarRecursos();estudioUI();draw();});
+ $('cfgReset').onclick=async()=>{if(!confirm('¿Volver a los valores de fábrica? No se guarda hasta que toques «Guardar Plantilla Oficial».'))return;CFG=JSON.parse(JSON.stringify(CFG0));await aplicarRecursos();estudioUI();todo();};
+ $('cfgSave').onclick=async()=>{const b=$('cfgSave');b.disabled=true;$('cfgMsg').textContent='Guardando…';
+  try{const r=await fetch(API_P,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plantilla:'jueves',config:CFG})});const j=await r.json().catch(()=>({ok:false,error:'el servidor no respondió'}));if(!j.ok)throw new Error(j.error);
+   $('cfgMsg').textContent='Plantilla oficial guardada: desde ahora la usa todo el equipo.';}catch(e){$('cfgMsg').textContent='No se pudo guardar: '+(e.message||'probá de nuevo')+'.';}b.disabled=false;};}
 
 /* ---------- precarga desde el Analista Editorial ---------- */
 // El Analista Editorial deja un pedido en localStorage ("ambito_precarga"). Se aplica una sola vez (el nonce queda en
@@ -800,5 +864,5 @@ addEventListener('storage',e=>{if(e.key==='ambito_precarga'&&e.newValue)aplicarP
 /* ---------- inicio ---------- */
 Promise.all(GN.map(n=>cargarImg(GSRC[n]).then(im=>{G[n]=im;})))
  .then(()=>Promise.all(['400 40px Lato','700 40px Lato','400 40px Lora','italic 400 40px Lora','italic 700 40px Lora'].map(f=>document.fonts.load(f))))
- .then(()=>{listar();ui();draw();aplicarPrecarga();window.ready=true;});
+ .then(async()=>{await cargarPlantilla();estudioUI();logoUI();listar();ui();draw();aplicarPrecarga();window.ready=true;});
 </script></body></html>

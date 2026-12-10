@@ -318,6 +318,43 @@ async def reglas_imagen(request):
         return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
 
 
+async def plantilla_config_api(request):
+    """Plantilla oficial con candados. GET ?plantilla= -> {config, puede_editar} (cualquiera con Contenidos);
+    POST {plantilla, config} -> solo admins y diseñadoras."""
+    from services import auth_manager, plantillas_config as pc
+
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request, "contenidos"):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    u = _usuario(request) or {}
+    puede = auth_manager.es_disenadora(u)
+    try:
+        if request.method == "POST":
+            if not puede:
+                return JSONResponse({"ok": False, "error": "Solo la diseñadora o un admin pueden cambiar la "
+                                     "plantilla oficial."}, status_code=403, headers=sin_cache)
+            cuerpo = await request.body()
+            if len(cuerpo) > pc.MAXIMO_BYTES:
+                return JSONResponse({"ok": False, "error": "Los recursos gráficos pesan demasiado (máx. 8 MB)."},
+                                    status_code=413, headers=sin_cache)
+            d = json.loads(cuerpo)
+            if d.get("plantilla") not in pc.PLANTILLAS or not isinstance(d.get("config"), dict):
+                return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
+            await run_in_threadpool(pc.guardar, d["plantilla"], d["config"], str(u.get("nombre") or u.get("email") or ""))
+            return JSONResponse({"ok": True}, headers=sin_cache)
+        plantilla = request.query_params.get("plantilla", "")
+        if plantilla not in pc.PLANTILLAS:
+            return JSONResponse({"ok": False, "error": "plantilla"}, status_code=400, headers=sin_cache)
+        fila = await run_in_threadpool(pc.leer, plantilla)
+        return JSONResponse({"ok": True, "puede_editar": puede, **(fila or {"config": None})}, headers=sin_cache)
+    except (ValueError, TypeError):
+        return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
+    except Exception as error:
+        print(f"plantilla oficial: {type(error).__name__}: {error}")
+        return JSONResponse({"ok": False, "error": "No se pudo guardar ahora. Probá de nuevo en un momento."},
+                            status_code=503, headers=sin_cache)
+
+
 PLANTILLAS_BORRADOR = {"jueves", "redes"}
 
 
@@ -534,6 +571,7 @@ app = st.App(
         Route("/ambito/api/reglas-imagen", reglas_imagen, methods=["GET", "POST"]),
         Route("/ambito/api/armar-placas", armar_placas, methods=["POST"]),
         Route("/ambito/api/borradores", borradores_api, methods=["GET", "POST", "DELETE"]),
+        Route("/ambito/api/plantilla-config", plantilla_config_api, methods=["GET", "POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

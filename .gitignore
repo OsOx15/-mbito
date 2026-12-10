@@ -43,3 +43,4 @@ config.json
 # modelo de «Quitar fondo» (se descarga en el build)
 modelos/
 resultados/borradores_contenidos.json
+resultados/plantillas_config.json

@@ -53,7 +53,8 @@ def _guardar_usuario(email: str, yo: str) -> None:
         return
     secciones = [s for s in am.SECCIONES if k(f"s_{s}")]
     areas = [a for a, n in AREA_OPC.items() if n in (k("areas") or [])]
-    _cambiar(email, "Guardaste los cambios.", rol=rol, permisos={"secciones": secciones, "areas": areas or ["todas"]})
+    _cambiar(email, "Guardaste los cambios.", rol=rol,
+             permisos={"secciones": secciones, "areas": areas or ["todas"], "disenadora": bool(k("dis"))})
 
 
 def _suspender(email: str, yo: str, estado: str) -> None:
@@ -83,7 +84,8 @@ def _usuarios(lista: list[dict], yo: str) -> None:
           "Secciones": "Todas" if u["rol"] == "admin" else
           ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
           "Planillas": "Todas" if u["rol"] == "admin" else
-          ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—"}
+          ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
+          "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else ""}
          for u in resto],
         hide_index=True, use_container_width=True)
     emails = [u["email"] for u in resto]
@@ -102,6 +104,9 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             st.radio("Rol", ["Usuario", "Admin"], index=1 if u["rol"] == "admin" else 0, key=f"adm_rol_{e}",
                      horizontal=True)
             st.caption(f"Área declarada: {u['area'] or '—'} · alta: {u['creado']}")
+            st.checkbox("🎨 Diseñadora / Plantillas Master", value=bool(p.get("disenadora")), key=f"adm_dis_{e}",
+                        help="Edita las plantillas oficiales de Contenidos y sus candados. No puede cambiar roles "
+                             "ni entrar a este panel. Solo un admin lo asigna o lo quita.")
         with c2:
             st.markdown("**Secciones**")
             cols = st.columns(3)

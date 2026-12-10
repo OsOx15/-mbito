@@ -430,13 +430,23 @@ def actualizar(email: str, **cambios) -> None:
     if "permisos" in cambios:
         p = cambios["permisos"]
         cambios["permisos"] = {"secciones": [s for s in p.get("secciones", []) if s in SECCIONES],
-                               "areas": [a for a in p.get("areas", []) if a in AREAS or a == "todas"]}
+                               "areas": [a for a in p.get("areas", []) if a in AREAS or a == "todas"],
+                               "disenadora": bool(p.get("disenadora"))}
+        if cambios["permisos"]["disenadora"] and "contenidos" not in cambios["permisos"]["secciones"]:
+            cambios["permisos"]["secciones"].append("contenidos")  # el Estudio de Plantillas vive en Contenidos
     u.update({k: v for k, v in cambios.items() if k in ("estado", "rol", "permisos", "nombre")})
     _guardar(u)
     _admins_listos["hasta"] = 0.0  # recalcular si hay admins
 
 
 # ---------------------------------------------------------------- consultas de permisos
+
+def es_disenadora(u: dict | None) -> bool:
+    """Puede editar las plantillas oficiales y sus candados: admins y quien tenga el permiso de Diseñadora."""
+    if not u:
+        return False
+    return u.get("rol") == "admin" or bool((u.get("permisos") or {}).get("disenadora"))
+
 
 def puede(u: dict | None, seccion: str) -> bool:
     if not u:
