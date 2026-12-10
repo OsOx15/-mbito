@@ -58,7 +58,8 @@ input[type=range],input[type=checkbox]{accent-color:var(--a)}
 
 /* tarjetas de placas / páginas */
 .pg{border:1px solid var(--br)!important;border-radius:10px!important;background:#fff!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.pg.on{border-color:var(--ed)!important;box-shadow:0 0 0 3px rgba(0,136,205,.12)!important}
+.pg.on{border:2px solid #0088CD!important;background:#f1f8fc!important;box-shadow:0 0 0 4px rgba(0,136,205,.18)!important}
+:root[data-modo=dark] .pg.on{background:#0f2234!important}
 .pg .top b{font:600 13px var(--ui)!important}
 .pg .top select{height:30px;padding:3px 28px 3px 9px!important;font-size:13px!important;width:auto}
 .pg .ic,.pg .x{height:28px;min-width:28px;padding:0 8px!important;border:1px solid var(--br)!important;border-radius:6px!important;background:#fff!important;

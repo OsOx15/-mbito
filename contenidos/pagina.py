@@ -104,15 +104,23 @@ def _distribuir(archivo: str) -> None:
         st.session_state["asis_err"] = "Pegá primero el texto en bruto (al menos un párrafo)."
         return
     n = int(st.session_state.get("asis_n", 5))
-    logica = st.session_state.get("asis_logica", "").strip() or "Gancho, Claves, Cierre"
-    pedido = f"Armalo en {n} placas en total, contando portada y cierre. Lógica narrativa: {logica}."
+    orden = st.session_state.get("asis_logica", "").strip()
+    literal = st.session_state.get("asis_modo", "Optimizado") == "Literal"
+    pedido = (f"Cantidad EXACTA de placas: {n} en total, contando portada y cierre. "
+              + (f"Orden de autor (cumplilo a rajatabla, placa por placa): {orden}. " if orden
+                 else "Sin orden de autor: gancho, claves y cierre. ")
+              + ("MODO LITERAL: usá las frases del texto tal cual, sin reescribirlas." if literal
+                 else "MODO OPTIMIZADO: podés sintetizar y reescribir para diseño, sin inventar."))
     jueves = archivo == "jueves.html"
     tema = "" if jueves else st.session_state.get("asis_tema", "")
     try:
-        r = armado_placas.armar("Jueves de CEOs" if jueves else "General redes", texto, pedido, seccion=tema)
+        r = armado_placas.armar("Jueves de CEOs" if jueves else "General redes", texto, pedido, seccion=tema,
+                                cantidad=n)
     except Exception as error:
         print(f"asistente de contenido: {type(error).__name__}: {error}")
-        st.session_state["asis_err"] = "No se pudo armar ahora (la IA no respondió). Probá de nuevo en un rato."
+        st.session_state["asis_err"] = ("La IA no respondió después de dos intentos (puede estar saturada). "
+                                        "Esperá un minuto y tocá «Distribuir en Placas» de nuevo; el texto queda "
+                                        "cargado.")
         return
     if jueves:
         placas = [p for p in r.get("placas", []) if isinstance(p, dict)]
@@ -150,8 +158,12 @@ def asistente(archivo: str) -> None:
                 temas = _temas_redes()
                 c2.selectbox("Temática", temas, index=temas.index("Economía") if "Economía" in temas else 0,
                              key="asis_tema")
-            st.text_input("Lógica narrativa (Gancho, Claves, Cierre)", key="asis_logica",
-                          placeholder="Gancho, Claves, Cierre")
+            st.text_area("Orden de autor", key="asis_logica", height=80,
+                         placeholder="Ej.: 1 gancho con la cifra, 2 contexto, 3 y 4 citas del CEO, 5 cierre",
+                         help="Se cumple a rajatabla: el mismo orden y exactamente la cantidad de slides elegida.")
+            st.radio("Modo", ["Optimizado", "Literal"], key="asis_modo", horizontal=True,
+                     help="Literal: usa las frases del texto tal cual. Optimizado: las sintetiza para diseño, "
+                          "sin inventar.")
             st.form_submit_button("🚀 Distribuir en Placas", type="primary", use_container_width=True,
                                   on_click=_distribuir, args=(archivo,))
         if err := st.session_state.pop("asis_err", None):
@@ -160,7 +172,7 @@ def asistente(archivo: str) -> None:
         if hecho and hecho.get("archivo") == archivo:
             st.success("Listo: las placas ya están en el editor." if not hecho["respuesta"] else hecho["respuesta"])
             st.markdown("\n".join(f"- {html.escape(x)}" for x in hecho["resumen"]))
-            st.caption("Revisá cada placa antes de publicar. Para cambiar algo, ajustá la lógica o la cantidad y "
+            st.caption("Revisá cada placa antes de publicar. Para cambiar algo, ajustá el orden de autor o la cantidad y "
                        "volvé a distribuir.")
 
 

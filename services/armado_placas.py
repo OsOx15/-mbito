@@ -19,8 +19,13 @@ _COMUN = """Sos editor de redes de Ámbito, un diario económico argentino. La C
 cómo dividirlo en placas de carrusel. Reglas fijas:
 - Todo sale del texto: no inventes datos, cifras, nombres, cargos, fechas ni citas. Las citas textuales van \
 literales, copiadas tal cual.
-- Respetá la cantidad de placas y la lógica narrativa que pida la CM (por ejemplo «gancho, 3 claves y cierre»). Si \
-no dice cuántas, armá {defecto} en total contando portada y cierre.
+- ORDEN DE AUTOR: si la CM da un orden («gancho, 3 claves y cierre», «primero la cifra, después la cita del CEO»), \
+seguilo a rajatabla: mismo orden, misma función para cada placa y exactamente la cantidad de placas pedida (contando \
+portada y cierre). No agregues, no saques ni fusiones placas, aunque te parezca mejor otra estructura. Si no dice \
+cuántas, armá {defecto} en total contando portada y cierre.
+- MODO LITERAL (si la CM lo pide): usá las frases del texto tal cual, sin reescribir, resumir ni cambiar palabras; \
+solo elegí qué fragmento va en cada placa y cortalo donde haga falta. MODO OPTIMIZADO: podés sintetizar y \
+reescribir para diseño, siempre sin inventar.
 - Frases cortas y directas para diseño, en español rioplatense, sin emojis, sin signos de exclamación, sin hashtags \
 genéricos. Mayúsculas editoriales normales.
 - Si en la charla la CM pide cambios («la tercera más corta», «sacá la cifra»), devolvé TODAS las placas de nuevo \
@@ -85,9 +90,30 @@ def _reglas_equipo() -> str:
         return ""
 
 
+def _cuantas(r: dict, jueves: bool) -> int:
+    if jueves:
+        return len([p for p in r.get("placas", []) if isinstance(p, dict)])
+    return len([p for p in r.get("paginas", []) if isinstance(p, dict)]) + 2  # portada + medio + cierre
+
+
+def _recortar(r: dict, jueves: bool, cantidad: int) -> dict:
+    """Si sobran placas, deja la cantidad pedida (la última, el cierre, siempre queda)."""
+    if jueves:
+        placas = [p for p in r.get("placas", []) if isinstance(p, dict)]
+        if len(placas) > cantidad >= 2:
+            r["placas"] = placas[:cantidad - 1] + placas[-1:]
+    else:
+        paginas = [p for p in r.get("paginas", []) if isinstance(p, dict)]
+        if len(paginas) > max(0, cantidad - 2):
+            r["paginas"] = paginas[:max(0, cantidad - 2)]
+    return r
+
+
 def armar(plantilla: str, texto: str, pedido: str, historial: list | None = None, seccion: str = "",
-          on_espera=None) -> dict:
-    """Devuelve el JSON del esquema (jueves o redes). Levanta ValueError si falta el texto."""
+          on_espera=None, cantidad: int | None = None) -> dict:
+    """Devuelve el JSON del esquema (jueves o redes). Levanta ValueError si falta el texto.
+
+    Con cantidad: se exige ese total de placas; si la IA no cumple, se le pide una vez más y, si sobran, se recortan."""
     from services import ai_client
 
     texto = (texto or "").strip()[:MAX_TEXTO]
@@ -101,8 +127,34 @@ def armar(plantilla: str, texto: str, pedido: str, historial: list | None = None
                  + (f"Sección: {seccion}\n\n" if seccion else "")
                  + (f"<charla_previa>\n{charla}\n</charla_previa>\n\n" if charla else "")
                  + f"Pedido de la CM: {(pedido or '').strip()[:800] or 'Armá el carrusel.'}")
-    resultado, _ = ai_client.pedir_json(sistema, contenido, ESQUEMA_JUEVES if jueves else ESQUEMA_REDES,
-                                        perfil="consulta", max_tokens=8192, on_espera=on_espera)
-    if not isinstance(resultado, dict):
-        raise RuntimeError("respuesta vacía")
+    esquema = ESQUEMA_JUEVES if jueves else ESQUEMA_REDES
+
+    def _pedir(extra: str = "") -> dict:
+        ultimo = None
+        for _ in range(2):  # un corte de la IA (cupo, demora, JSON cortado) se reintenta una vez
+            try:
+                r, _modelo = ai_client.pedir_json(sistema, contenido + extra, esquema, perfil="consulta",
+                                                  max_tokens=16384, on_espera=on_espera)
+                if isinstance(r, dict):
+                    return r
+                ultimo = RuntimeError("respuesta vacía")
+            except ai_client.MotorNoDisponible as error:
+                ultimo = error
+            except Exception as error:  # noqa: BLE001 - se registra y se reintenta
+                log.warning("armado de placas: %s: %s", type(error).__name__, error)
+                ultimo = error
+        raise ultimo or RuntimeError("respuesta vacía")
+
+    resultado = _pedir()
+    if cantidad and _cuantas(resultado, jueves) != cantidad:
+        n = _cuantas(resultado, jueves)
+        log.info("armado de placas: pidió %s placas y vinieron %s; se corrige", cantidad, n)
+        try:
+            otra = _pedir(f"\n\nIMPORTANTE: devolviste {n} placas y se pidieron EXACTAMENTE {cantidad} en total "
+                          "(contando portada y cierre). Rehacelo con esa cantidad exacta, respetando el orden de autor.")
+            if abs(_cuantas(otra, jueves) - cantidad) < abs(n - cantidad) or _cuantas(otra, jueves) == cantidad:
+                resultado = otra
+        except Exception as error:  # noqa: BLE001 - se usa la primera respuesta
+            log.warning("armado de placas: la corrección falló (%s)", type(error).__name__)
+        resultado = _recortar(resultado, jueves, cantidad)
     return json.loads(json.dumps(resultado, ensure_ascii=False))

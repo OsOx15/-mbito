@@ -31,6 +31,11 @@ input[type=range]{width:100%}
 .pages{display:flex;flex-direction:column;gap:10px}
 .pg{border:1px solid var(--borde);border-radius:10px;padding:10px 12px;background:#fff}
 .pg.on{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
+.pg .editando{margin:-10px -12px 10px;padding:10px 12px;background:#0088CD;color:#fff;font:800 15px/1.2 Lato,system-ui,sans-serif;letter-spacing:.02em;border-radius:9px 9px 0 0}
+.pg .mover{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-2px 0 8px;font-size:12px}
+.pg .mover .ic{width:auto;padding:4px 8px;font-size:12px}.pg .mover .ic:disabled{opacity:.4;cursor:default}
+.pg .mover label{display:inline-flex;align-items:center;gap:4px;color:var(--gris,#5b6670)}.pg .mover select{width:auto;padding:3px 6px;font-size:12px}
+.tabs button.drop{outline:2px dashed #0088CD;outline-offset:2px}
 .pg .top{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .pg .top b{font-weight:700;font-size:13px;flex:1;cursor:pointer}
 .pg .top select{width:auto;padding:4px 8px;font-size:13px}
@@ -117,8 +122,8 @@ input[type=range]{width:100%}
   <div class="lab" style="margin-top:10px">Logo de la empresa</div>
   <div class="file"><label for="logo" id="logoLab">Subir logo</label><input type="file" id="logo" accept="image/*" hidden><button class="btn g" id="logoClear" style="padding:9px 12px">Quitar</button></div>
   <small>Va arriba a la derecha de la portada. Mejor PNG sin fondo.</small>
-  <label class="chkbox"><input type="checkbox" id="logoLibre"> Mover el logo libremente por la placa</label>
-  <div id="logoCtl" style="display:none"><div class="row"><div><div class="lab">Horizontal (%)</div><input type="range" id="logoX" min="0" max="100" value="85"></div><div><div class="lab">Vertical (%)</div><input type="range" id="logoY" min="0" max="100" value="20"></div></div>
+  <input type="checkbox" id="logoLibre" checked hidden>
+  <div id="logoCtl"><small>El logo se mueve libre por toda la placa: horizontal, vertical y tamaño.</small><div class="row"><div><div class="lab">Horizontal (%)</div><input type="range" id="logoX" min="0" max="100" value="85"></div><div><div class="lab">Vertical (%)</div><input type="range" id="logoY" min="0" max="100" value="20"></div></div>
   <div class="lab">Tamaño (%)</div><input type="range" id="logoE" min="20" max="300" value="100"></div></div>
  <div class="step" id="docBox"><label data-t="Texto de redacción"></label>
   <textarea id="doc" rows="5" placeholder="Pegá el texto de la nota con las etiquetas PORTADA, CONTEXTO, PLACA 3, CIERRE…"></textarea>
@@ -169,7 +174,7 @@ const PRE={carrusel:{n:'Carrusel completo',help:'Portada, contexto, citas y cier
  youtube:{n:'Portada de YouTube',help:'16:9 con la cita de la portada.'},
  video:{n:'Solo video',help:'Video 4:5 con el marco de Jueves de CEOs (borde celeste, jueves de CEOs y Ámbito arriba). Subí el video y bajalo en MP4.'}};
 const TIPOS={portada:'Portada',contexto:'Contexto',cita:'Cita',cierre:'Cierre'};
-const TOOLS={color:'Solo color',solapa:'Solapa',luz:'Luz de pizarra'};
+const TOOLS={color:'Resaltado',solapa:'Solapa',luz:'Luz de pizarra'};
 const G={};const GN=['comilla_abre.png','comilla_cierra.png','flecha.png','icono_50_negro.png','logo_ambito_negro.png','seccion_apilado.png','seccion_linea.png','trama_16x9_abajo.png','trama_16x9_arriba.png','trama_4x5_abajo.png','trama_4x5_arriba.png','trama_9x16_abajo.png','trama_9x16_arriba.png'];
 const GSRC={'comilla_abre.png':'{{G:comilla_abre.png}}','comilla_cierra.png':'{{G:comilla_cierra.png}}','flecha.png':'{{G:flecha.png}}','icono_50_negro.png':'{{G:icono_50_negro.png}}','logo_ambito_negro.png':'{{G:logo_ambito_negro.png}}','seccion_apilado.png':'{{G:seccion_apilado.png}}','seccion_linea.png':'{{G:seccion_linea.png}}','trama_16x9_abajo.png':'{{G:trama_16x9_abajo.png}}','trama_16x9_arriba.png':'{{G:trama_16x9_arriba.png}}','trama_4x5_abajo.png':'{{G:trama_4x5_abajo.png}}','trama_4x5_arriba.png':'{{G:trama_4x5_arriba.png}}','trama_9x16_abajo.png':'{{G:trama_9x16_abajo.png}}','trama_9x16_arriba.png':'{{G:trama_9x16_arriba.png}}'};
 const $=id=>document.getElementById(id);
@@ -213,7 +218,7 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  const gd=gx.getImageData(0,0,g.width,g.height);const p=gd.data;for(let i=0;i<p.length;i+=4){const v=Math.round(p[i]*.299+p[i+1]*.587+p[i+2]*.114);p[i]=p[i+1]=p[i+2]=v;}gx.putImageData(gd,0,0);
  const keep=recorte?img.toDataURL('image/png'):img.toDataURL('image/jpeg',.9);
  return {img,gris:g,recorte,src:keep};});}
-st.logoL={on:false,x:85,y:20,e:100};st.vid=placa('video',{bn:false,fit:'llenar'});
+st.logoL={on:true,x:74,y:21,e:100};st.vid=placa('video',{bn:false,fit:'llenar'});
 // Foto subida: entera dentro de la caja, sin recorte; la CM la acomoda con escala y posición.
 function subirVideo(p,f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
  v.onloadeddata=()=>{genReset(p);p.fotoOrig=null;if(p.foto&&p.foto.video)URL.revokeObjectURL(p.foto.img.src);
@@ -249,9 +254,14 @@ function partir(toks,font,ancho){const L=[];let cur=[],len=0;ctx.font=font(false
  for(const t of toks){if(t.br){L.push(cur);cur=[];len=0;continue;}ctx.font=font(t.b);const w=ctx.measureText(t.w).width;t.width=w;
   const extra=(t.sep&&cur.length?sp:0)+w;if(cur.length&&t.sep&&len+extra>ancho){L.push(cur);t.x=0;cur=[t];len=w;}else{t.x=len+(t.sep&&cur.length?sp:0);cur.push(t);len+=extra;}}
  L.push(cur);while(L.length&&!L[L.length-1].length)L.pop();return L.map(l=>({toks:l,w:l.length?l[l.length-1].x+l[l.length-1].width:0}));}
-function escribir(L,font,x,yb,il,color,A,kwColor,lineOff){ctx.textBaseline='alphabetic';const kp=A&&A.kw!=null?A.kw:1;
- L.forEach((l,i)=>{const la=A&&A.line?A.line(i+(lineOff||0)):1;if(la<=0)return;ctx.save();ctx.globalAlpha*=Math.min(1,la);const dy=(1-Math.min(1,la))*24;
-  for(const t of l.toks){ctx.font=font(t.b);ctx.fillStyle=t.kw&&kwColor?mix(color,kwColor,kp):color;ctx.fillText(t.w,x+t.x,yb+i*il+dy);}ctx.restore();});}
+const RES='#1E1E1E'; // resaltado editorial: //frase// en caja oscura con letra blanca
+function escribir(L,font,x,yb,il,color,A,kwColor,lineOff,caja){ctx.textBaseline='alphabetic';const kp=A&&A.kw!=null?A.kw:1;
+ L.forEach((l,i)=>{const la=A&&A.line?A.line(i+(lineOff||0)):1;if(la<=0)return;ctx.save();ctx.globalAlpha*=Math.min(1,la);const dy=(1-Math.min(1,la))*24;const y=yb+i*il+dy;
+  if(caja){ // una caja por tramo resaltado de cada renglón, con el mismo margen arriba, abajo y a los costados
+   let a=null;const tramos=[];l.toks.forEach(t=>{if(t.kw){if(!a){a={x0:t.x,x1:t.x+t.width,b:t.b};tramos.push(a);}else a.x1=t.x+t.width;}else a=null;});
+   if(tramos.length){ctx.font=font(false);const m=ctx.measureText('ÁHgjp'),asc=m.fontBoundingBoxAscent||il*.75,des=m.fontBoundingBoxDescent||il*.22,pad=Math.min(il*.12,(asc+des)*.16),px=Math.min(pad*1.6,ctx.measureText(' ').width*.42);
+    ctx.save();ctx.globalAlpha*=kp;ctx.fillStyle=RES;for(const r of tramos)ctx.fillRect(Math.round(x+r.x0-px),Math.round(y-asc*.86-pad),Math.round(r.x1-r.x0+2*px),Math.round(asc*.86+des*.78+2*pad));ctx.restore();}}
+  for(const t of l.toks){ctx.font=font(t.b);ctx.fillStyle=t.az?AZ:t.kw&&caja?mix(color,BLA,kp):t.kw&&kwColor?mix(color,kwColor,kp):color;ctx.fillText(t.w,x+t.x,y);}ctx.restore();});}
 function ajustar(tam,il,medir,max,min){let e=1;min=min||.6;while(e>min&&medir(tam*e,il*e)>max)e-=.02;return [tam*e,il*e,e>min+1e-9||medir(tam*e,il*e)<=max];}
 function ease(t){t=Math.max(0,Math.min(1,t));return 1-Math.pow(1-t,3);}
 function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#','');return [0,2,4].map(i=>parseInt(c.substr(i,2),16));};const A=h(a),B=h(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(',')+')';}
@@ -259,6 +269,22 @@ function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#
 /* ---------- piezas ---------- */
 let R={}; // datos de la última pieza dibujada (para el control)
 let GUIA=null; // líneas guía de la última pieza dibujada (solo para la capa de la vista previa, nunca en el lienzo)
+// cita de portada centrada en cx: cada renglón con su caja; devuelve el ancho real del bloque (para el celeste)
+function medirCita(p,tam,ancho,margen){const L=partir(tokens(p.cita,true),b=>F.lato(tam,b),ancho);return {L,w:L.reduce((m,l)=>Math.max(m,l.w+2*margen),0)};}
+function tapa(L,bw,margen,max){let n=0;for(const l of L){if(Math.round(l.w+2*margen)>=bw-1)n++;else break;}return Math.min(max,Math.max(0,n-.5));}
+function cajasCitaC(L,cx,yFondo,paso,tam,margen,base,A){const yTop=yFondo-L.length*paso;let x0=cx,x1=cx;
+ L.forEach((l,i)=>{const w=Math.round(l.w+2*margen),xc=Math.round(cx-w/2);x0=Math.min(x0,xc);x1=Math.max(x1,xc+w);const la=A&&A.line?Math.min(1,A.line(i)):1;if(la<=0)return;const dy=(1-la)*24;
+  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(xc,Math.round(yTop+i*paso+dy),w,Math.ceil(paso));ctx.restore();
+  escribir([l],b=>F.lato(tam,b),xc+margen,yTop+paso*base+i*paso,paso,BLA,A,CEL,i);});
+ return {yTop,yFin:yTop+L.length*paso,x0,x1,lineas:L.length};}
+function firmaC(cx,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=TX;ctx.textBaseline='alphabetic';
+ ctx.font=F.loraIt(tn,true);ctx.fillText(f.nombre,cx-ctx.measureText(f.nombre).width/2,y);
+ const piezas=[];f.cargo.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.lora(t)]));
+ if(f.empresa){piezas.push(['de',F.loraIt(t)]);f.empresa.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.loraIt(t,true)]));}
+ ctx.font=F.lora(t);const sp=ctx.measureText(' ').width;const lineas=[[]];let w=0;
+ for(const [pal,fo] of piezas){ctx.font=fo;const l=ctx.measureText(pal).width;if(w>0&&w+l>ancho){lineas.push([]);w=0;}lineas[lineas.length-1].push([pal,fo,l]);w+=l+sp;}
+ let yy=y+pn;lineas.forEach((ln,i)=>{if(!ln.length)return;if(i)yy+=pa;const tot=ln.reduce((a,[, ,l])=>a+l,0)+sp*(ln.length-1);let xx=cx-tot/2;for(const [pal,fo,l] of ln){ctx.font=fo;ctx.fillText(pal,xx,yy);xx+=l+sp;}});
+ ctx.restore();return yy;}
 function cajasCita(p,xCaja,yFondo,tam,paso,ancho,margen,base,A){
  const toks=tokens(p.cita,true);const L=partir(toks,()=>F.lato(tam),ancho);const yTop=yFondo-L.length*paso,xt=xCaja+margen;let xFin=xCaja;
  // misma entrada que las plantillas generales: cada renglón (caja + texto juntos) sube 24 px y aparece, escalonado
@@ -280,19 +306,24 @@ function fondo(c,w,h){ctx.fillStyle=c;ctx.fillRect(0,0,w,h);}
 
 function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,fa=A.baj;
  if(fmt==='4x5'){fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
-  bloque(p,299,218,523,591);ponerFoto(p,[299,218,822,809],690,545,822,822,1,ph);logoCliente(800,233,115,92,ci);
-  graf('seccion_apilado.png',58,67,203,TX,ci);
-  const c=cajasCita(p,223,640+4*59.25,52.5*e,59.25*e,592,18,.885,A);
-  comillas(false,87,c.yTop-12,83,TX,ci);comillas(true,889,c.yTop-12,84,TX,ci);
-  const fy=firma(225,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
-  GUIA={x0:87,x1:973,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
+  const ty=p.ty||0,tam=52.5*e,paso=59.25*e,M=medirCita(p,tam,592,18);
+  // el bloque celeste (y la foto) toma el ancho de la cita y baja hasta donde empieza: nunca queda un borde suelto
+  const bw=Math.round(Math.max(420,Math.min(900,M.w||523))),bx=Math.round(540-bw/2),yF=640+4*59.25+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(420,Math.min(1100,yT+paso*tapa(M.L,bw,18,2.85))));
+  bloque(p,bx,218,bw,by1-218);ponerFoto(p,[bx,218,bx+bw,by1],690*(by1-218)/591,540,by1+13,by1+13,1,ph);logoCliente(800,233,115,92,ci);
+  graf('seccion_apilado.png',1080-58-203,67,203,TX,ci);
+  const c=cajasCitaC(M.L,540,yF,paso,tam,18,.885,A);
+  comillas(false,Math.max(16,c.x0-136),c.yTop-12,83,TX,ci);comillas(true,Math.min(1080-16-84,c.x1+38),c.yTop-12,84,TX,ci);
+  const fy=firmaC(540,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
+  GUIA={x0:Math.max(16,c.x0-136),x1:Math.min(1064,c.x1+122),yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
  if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);if(p.trama!==false){graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);}
-  bloque(p,220,252,640,579);ponerFoto(p,[220,252,860,831],600,555,830,830,k,ph);logoCliente(797,307,114,93,ci);
-  graf('seccion_apilado.png',237,290,158,TX,ci);
-  const c=cajasCita(p,205,747+5*87.4,68.5*e,87.4*e,640,23,.885,A);
-  comillas(false,79,c.yTop+18,92,TX,ci);comillas(true,907,c.yTop+18,93,TX,ci);
-  const fy=firma(221,c.yFin+62,40,34,52,50,400,fa);GUIA={x0:79,x1:1000,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
+  const ty=p.ty||0,tam=68.5*e,paso=87.4*e,M=medirCita(p,tam,640,23);
+  const bw=Math.round(Math.max(480,Math.min(940,M.w||640))),bx=Math.round(540-bw/2),yF=747+5*87.4+ty,yT=yF-M.L.length*paso,by1=Math.round(Math.max(520,Math.min(1500,yT+paso*tapa(M.L,bw,23,1.9))));
+  bloque(p,bx,252,bw,by1-252);ponerFoto(p,[bx,252,bx+bw,by1],600*(by1-252)/579,540,by1-1,by1-1,k,ph);logoCliente(797,307,114,93,ci);
+  graf('seccion_apilado.png',1080-237-158,290,158,TX,ci);
+  const c=cajasCitaC(M.L,540,yF,paso,tam,23,.885,A);
+  comillas(false,Math.max(16,c.x0-118),c.yTop+18,92,TX,ci);comillas(true,Math.min(1080-16-93,c.x1+26),c.yTop+18,93,TX,ci);
+  const fy=firmaC(540,c.yFin+62,40,34,52,50,560,fa);GUIA={x0:Math.max(16,c.x0-118),x1:Math.min(1064,c.x1+119),yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
  bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  graf('seccion_apilado.png',112,88,228,TX,ci);
@@ -308,21 +339,21 @@ function contexto(p,A){A=A||{};fondo(GRI,1080,1350);bloque(p,0,233,1080,517);
  const e=p.escala||1;const tk=()=>tokens(p.texto,true);
  const medir=(t,il)=>96*t/36.1+il*(partir(tk(),b=>F.lato(t,b),875).length-1);
  const [t,il,ok]=ajustar(36.1*e,52.5*e,medir,1217-750-50);const L=partir(tk(),b=>F.lato(t,b),875);
- escribir(L,b=>F.lato(t,b),108,750+96*t/36.1,il,TX,A);pie(false);
- GUIA={x0:108,x1:983,yTit:750+96*t/36.1-t*0.8,yBaj:null,yZoc:1217};
+ const ty=p.ty||0;escribir(L,b=>F.lato(t,b),108,750+96*t/36.1+ty,il,TX,A,null,0,true);pie(false);
+ GUIA={x0:108,x1:983,yTit:750+96*t/36.1-t*0.8+ty,yBaj:null,yZoc:1217};
  return {entra:ok,foto:p.foto};}
 
 function cita(p,A){A=A||{};const cel=p.fondo==='celeste';fondo(cel?CEL:GRI,1080,1350);
  const color=p.color==='azul'?AZ:TX,kc=p.color==='azul'?TX:AZ;const ci=A.cin;
  comillas(false,55,107,88,color,ci);comillas(true,927,107,89,color,ci);
  const e=p.escala||1;const tc=()=>tokens(p.cita,true),tt=()=>tokens(p.texto,true);
- const medir=(t,il)=>{const k=t/40.3;const rc=partir(tc(),()=>F.loraIt(56*k),650),rt=partir(tt(),b=>F.lato(t,b),703);return 216+il*72/59*(rc.length-1)+(p.texto?128*k:0)+il*(rt.length-1);};
+ const medir=(t,il)=>{const k=t/40.3;const rc=partir(tc(),b=>F.loraIt(56*k,b),650),rt=partir(tt(),b=>F.lato(t,b),703);return 216+il*72/59*(rc.length-1)+(p.texto?128*k:0)+il*(rt.length-1);};
  const [t,il,ok]=ajustar(40.3*e,59*e,medir,1180);const k=t/40.3;
- const rc=partir(tc(),()=>F.loraIt(56*k),650);
- escribir(rc,()=>F.loraIt(56*k),195,216,72*k,color,A,kc);
- marcaClave(rc,195,216,72*k,56*k,kc,A,()=>F.loraIt(56*k),color);
- if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(partir(tt(),b=>F.lato(t,b),703),b=>F.lato(t,b),197,216+72*k*(rc.length-1)+128*k,il,TX);ctx.restore();}
- GUIA={x0:55,x1:1016,yTit:216-56*k*0.8,yBaj:p.texto?216+72*k*(rc.length-1)+128*k-t*0.8:null,yZoc:1217};
+ const rc=partir(tc(),b=>F.loraIt(56*k,b),650),Y0=216+(p.ty||0);
+ escribir(rc,b=>F.loraIt(56*k,b),195,Y0,72*k,color,A,kc,0,true);
+ marcaClave(rc,195,Y0,72*k,56*k,kc,A,b=>F.loraIt(56*k,b),color);
+ if(p.texto){ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(partir(tt(),b=>F.lato(t,b),703),b=>F.lato(t,b),197,Y0+72*k*(rc.length-1)+128*k,il,TX,null,null,0,true);ctx.restore();}
+ GUIA={x0:55,x1:1016,yTit:Y0-56*k*0.8,yBaj:p.texto?Y0+72*k*(rc.length-1)+128*k-t*0.8:null,yZoc:1217};
  pie(cel);const kws=(p.cita.match(/\/\/.+?\/\/|\[[^\]]*\]/g)||[]).length;return {entra:ok,kws};}
 // herramientas de palabra clave (de las plantillas generales): solapa y luz de pizarra
 function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l.toks.forEach(t=>{if(t.kw)kw.push([t,i]);}));if(!kw.length)return;
@@ -332,14 +363,14 @@ function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l
 function cierre(p,A){A=A||{};fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
  bloque(p,0,0,178,1215);
  ponerFoto(p,[0,740,1080,1190],450,540,1110,1190,1,A.photo);
- graf('flecha.png',221,317,72,TX,A.cin);
- const L=partir(tokens(p.cita,false),()=>F.lato(86),690);escribir(L,()=>F.lato(86),312,377,90,TX,A);
- const ult=L.length-1;if(L.length){const la=A.line?Math.min(1,A.line(ult)):1;ctx.save();ctx.globalAlpha=Math.max(0,la);ctx.fillStyle=TX;ctx.fillRect(315,377+ult*90+20,L[ult].w*ease(la),4);ctx.restore();}
- const tb=tokens(p.texto,true);tb.forEach(t=>{if(t.w&&t.w[0]==='#'){t.b=true;t.kw=true;}});
- const yb=377+ult*90+108;const LB=partir(tb,b=>F.lato(42.5,b),545);
- ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(LB,b=>F.lato(42.5,b),305,yb,52,TX,null,AZ);ctx.restore();
+ const ty=p.ty||0;graf('flecha.png',221,317+ty,72,TX,A.cin);
+ const L=partir(tokens(p.cita,true),b=>F.lato(86,b),690);escribir(L,b=>F.lato(86,b),312,377+ty,90,TX,A,null,0,true);
+ const ult=L.length-1;if(L.length){const la=A.line?Math.min(1,A.line(ult)):1;ctx.save();ctx.globalAlpha=Math.max(0,la);ctx.fillStyle=TX;ctx.fillRect(315,377+ty+ult*90+20,L[ult].w*ease(la),4);ctx.restore();}
+ const tb=tokens(p.texto,true);tb.forEach(t=>{if(t.w&&t.w[0]==='#'){t.b=true;t.az=true;}}); // el #hashtag va en azul y negrita
+ const yb=377+ty+ult*90+108;const LB=partir(tb,b=>F.lato(42.5,b),545);
+ ctx.save();if(A.baj!=null)ctx.globalAlpha=A.baj;escribir(LB,b=>F.lato(42.5,b),305,yb,52,TX,null,null,0,true);ctx.restore();
  graf('logo_ambito_negro.png',445,1190,190);
- GUIA={x0:305,x1:995,yTit:377-86*0.8,yBaj:yb-42.5*0.8,yZoc:1190};
+ GUIA={x0:305,x1:995,yTit:377+ty-86*0.8,yBaj:yb-42.5*0.8,yZoc:1190};
  return {foto:p.foto,choca:yb+52*(LB.length-1)>800};}
 
 // Pieza «Solo video» calibrada sobre honda-04 (1080x1350): borde celeste (25 izq., 31 arriba, 24 der., 30 abajo),
@@ -396,15 +427,22 @@ function seg(el,opts,cur,on,dis){el.innerHTML='';for(const [k,v] of Object.entri
 function show(id,on){$(id).style.display=on?'':'none';}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function rango(lab,campo,min,max,val,paso){return `<div class="lab">${lab}</div><input type="range" data-r="${campo}" min="${min}" max="${max}" step="${paso||1}" value="${val}">`;}
+const AYUDA='<span class="kwtip">💡 Usá <b>**texto**</b> para negrita y <b>//texto//</b> para resaltar</span>';
+function moverPlaca(i,j){if(j<0||j>=st.placas.length||j===i)return;const [x]=st.placas.splice(i,1);st.placas.splice(j,0,x);st.page=j;ui();draw();enfocarPlaca();}
+function enfocarPlaca(){if(st.pre!=='carrusel')return;requestAnimationFrame(()=>{const el=document.querySelectorAll('#pages .pg')[st.page];if(el)el.scrollIntoView({block:'start',behavior:'smooth'});});}
 function tarjeta(p,i,total){const d=document.createElement('div');const car=st.pre==='carrusel';d.className='pg'+(car&&i===st.page?' on':'');
- const head=car?`<div class="top"><b>Placa ${i+1}</b><select>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${p.tipo===k?'selected':''}>${v}</option>`).join('')}</select><button class="ic" data-m="-1" title="Subir">↑</button><button class="ic" data-m="1" title="Bajar">↓</button><button class="ic x" title="Quitar">Quitar</button></div>`:'';
+ const tot=st.placas.length;
+ const head=car?(i===st.page?`<div class="editando">✏️ EDITANDO SLIDE #${i+1} DE ${tot}</div>`:'')+`<div class="top"><b>Placa ${i+1}</b><select data-tipo>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${p.tipo===k?'selected':''}>${v}</option>`).join('')}</select><button class="ic x" title="Quitar">Quitar</button></div>`+
+  `<div class="mover"><button type="button" class="ic" data-m="-1" ${i===0?'disabled':''} title="Mover antes">⬅️ Mover antes</button><button type="button" class="ic" data-m="1" ${i===tot-1?'disabled':''} title="Mover después">Mover después ➡️</button>`+
+  `<label>a la posición <select data-pos aria-label="Mover esta placa a la posición">${st.placas.map((_,j)=>`<option value="${j}" ${j===i?'selected':''}>#${j+1}</option>`).join('')}</select></label></div>`:'';
  let body='';
- if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>`;
- if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave //entre doble barra//">${esc(p.cita)}</textarea><span class="kwtip">💡 Usá <b>//doble barra//</b> para resaltar una frase</span>`+
+ if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>${AYUDA}`;
+ if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave //entre doble barra//">${esc(p.cita)}</textarea>${AYUDA}`+
   `<div class="lab">Texto</div><textarea data-f="texto" rows="4" placeholder="Desarrollo, con **negritas**">${esc(p.texto)}</textarea>`+
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
- if(p.tipo==='contexto')body=`<div class="lab">Texto</div><textarea data-f="texto" rows="5" placeholder="Párrafo de contexto, con **negritas**">${esc(p.texto)}</textarea>`;
- if(p.tipo==='cierre')body=`<div class="lab">Título</div><textarea data-f="cita" rows="2">${esc(p.cita)}</textarea><div class="lab">Bajada</div><textarea data-f="texto" rows="2">${esc(p.texto)}</textarea><small>El #hashtag va solo en azul y negrita.</small>`;
+ if(p.tipo==='contexto')body=`<div class="lab">Texto</div><textarea data-f="texto" rows="5" placeholder="Párrafo de contexto, con **negritas**">${esc(p.texto)}</textarea>${AYUDA}`;
+ if(p.tipo==='cierre')body=`<div class="lab">Título</div><textarea data-f="cita" rows="2">${esc(p.cita)}</textarea><div class="lab">Bajada</div><textarea data-f="texto" rows="2">${esc(p.texto)}</textarea>${AYUDA}<small>El #hashtag va solo en azul y negrita.</small>`;
+ if(p.tipo!=='video')body+=rango('Desplazamiento vertical del texto (Y)','ty',-400,400,Math.round(p.ty||0))+`<button type="button" class="btn g" data-ty0 style="padding:6px 10px;font-size:12px">Texto a su lugar</button>`;
  if(p.tipo==='portada'||p.tipo==='contexto'||p.tipo==='cierre'||p.tipo==='video')body+=`<div class="lab">${p.tipo==='video'?'Video':'Foto o video'}</div><div class="file"><label>${p.foto?(p.foto.video?'Cambiar video':'Cambiar'):(p.tipo==='video'?'Subir video':'Subir foto o video')}<input type="file" accept="${p.tipo==='video'?'video/*':'image/*,video/*'}" hidden></label>${p.foto?'<button class="btn g" data-q style="padding:9px 12px">Quitar</button>':''}</div>`+
   (p.foto&&p.foto.video?`<small>Video: se ve en movimiento en la vista previa. Bajalo con «Descargar video de la placa».</small>`:'')+(p.foto&&!p.foto.video?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
   (p.tipo!=='portada'&&p.tipo!=='video'?bloqueIA(p):'')+
@@ -419,16 +457,18 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<button type="button" class="btn g" data-centrar style="padding:6px 10px;font-size:12px">Centrar foto</button>`;
  if(p.tipo!=='cierre'&&p.tipo!=='video')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
  d.innerHTML=head+body;
- const sel=()=>{if(car&&st.page!==i){st.page=i;document.querySelectorAll('.pg').forEach((x,j)=>x.classList.toggle('on',j===i));}};
+ const sel=()=>{if(car&&st.page!==i){st.page=i;marcarActiva();}};
  d.addEventListener('focusin',()=>{sel();draw();});
  if(car){d.querySelector('b').onclick=()=>{sel();draw();};
-  d.querySelector('select').onchange=e=>{const n=placa(e.target.value,{cita:p.cita,texto:p.texto,foto:p.foto,gen:p.gen&&{ok:p.gen.ok,open:p.gen.open,est:p.gen.est,det:p.gen.det}});st.placas[i]=n;st.page=i;ui();draw();};
-  d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const j=i+ +b.dataset.m;if(j<0||j>=st.placas.length)return;[st.placas[i],st.placas[j]]=[st.placas[j],st.placas[i]];st.page=j;ui();draw();});
+  d.querySelector('[data-tipo]').onchange=e=>{const n=placa(e.target.value,{cita:p.cita,texto:p.texto,foto:p.foto,gen:p.gen&&{ok:p.gen.ok,open:p.gen.open,est:p.gen.est,det:p.gen.det}});st.placas[i]=n;st.page=i;ui();draw();};
+  d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>moverPlaca(i,i+ +b.dataset.m));
+  d.querySelector('[data-pos]').onchange=e=>moverPlaca(i,+e.target.value);
   d.querySelector('.x').onclick=()=>{st.placas.splice(i,1);st.page=Math.max(0,i-1);ui();draw();};}
  d.querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{p[el.dataset.f]=el.value;sel();draw();});
  d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value,r=el.dataset.r;
   if(r==='dxp')p.dx=(v-50)*10.8;else if(r==='dyp')p.dy=(v-50)*13.5; // % del lienzo; 50 = posición de la plantilla
   else p[r]=(r==='zoom'||r==='escala')?v/100:v;sel();draw();});
+ const t0=d.querySelector('[data-ty0]');if(t0)t0.onclick=()=>{p.ty=0;sel();ui();draw();};
  d.querySelectorAll('[data-fa]').forEach(el=>el.onclick=()=>{p[el.dataset.fa]=el.dataset.v;sel();ui();draw();});
  const cen=d.querySelector('[data-centrar]');if(cen)cen.onclick=()=>{p.zoom=1;p.dx=0;p.dy=0;sel();ui();draw();};
  d.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{p[el.dataset.c]=el.checked;sel();draw();});
@@ -504,7 +544,7 @@ function ui(){const car=st.pre==='carrusel';
  // la palabra clave se elige siempre a la vista; solo cambia la pieza en las placas con cita
  const usaTool=car||st.pre==='cita';
  seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();},!usaTool);
- $('toolHelp').textContent=usaTool?{color:'La palabra clave entre //doble barra// cambia de color. Sin marca, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
+ $('toolHelp').textContent=usaTool?{color:'La frase entre //doble barra// va resaltada: caja oscura con letra blanca. Con **doble asterisco**, en negrita. Se pueden combinar.',solapa:'Además del resaltado, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
  show('docBox',car);show('toolStep',true);show('addPg',car);
  $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':st.pre==='video'?'El video':'La portada';show('chatBox',false); // el asistente está en el panel derecho de la app
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
@@ -514,8 +554,16 @@ function ui(){const car=st.pre==='carrusel';
  show('anim',true);show('dlVid',true);
  $('note').textContent=car?'El .zip trae el carrusel numerado, la historia y la portada de YouTube. La animación y el video son de la placa que estás viendo.':'El video sirve para el feed, historias y reels. En Instagram, una imagen fija no se mueve.';
  $('logoLab').textContent=st.logo?'Cambiar logo':'Subir logo';}
-function tabs(){const T=$('tabs');const L=paginas();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';
- L.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;if(st.pre==='carrusel')document.querySelectorAll('.pg').forEach((el,j)=>el.classList.toggle('on',j===i));draw();};T.appendChild(b);});}
+// marca la placa activa en el panel izquierdo sin rearmar las tarjetas (no se pierde el foco al escribir)
+function marcarActiva(){const tot=st.placas.length;document.querySelectorAll('#pages .pg').forEach((el,j)=>{const on=st.pre==='carrusel'&&j===st.page;el.classList.toggle('on',on);
+ let h=el.querySelector(':scope>.editando');if(on&&!h){h=document.createElement('div');h.className='editando';el.prepend(h);}if(h){if(on)h.textContent=`✏️ EDITANDO SLIDE #${j+1} DE ${tot}`;else h.remove();}});
+ document.querySelectorAll('#tabs button').forEach((b,j)=>b.className=j===st.page?'on':'');}
+function tabs(){const T=$('tabs');const L=paginas();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';const car=st.pre==='carrusel';
+ L.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;marcarActiva();draw();enfocarPlaca();};
+  if(car){b.draggable=true;b.title='Arrastrá para cambiar el orden';b.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';};
+   b.ondragover=e=>{e.preventDefault();b.classList.add('drop');};b.ondragleave=()=>b.classList.remove('drop');
+   b.ondrop=e=>{e.preventDefault();b.classList.remove('drop');const de=+e.dataTransfer.getData('text/plain');if(!isNaN(de))moverPlaca(de,i);};}
+  T.appendChild(b);});}
 function check(){if(!$('chk'))return; // el panel «Control antes de publicar» se sacó de la vista
 const L=[];const add=(lv,t)=>L.push([lv,t]);const f=ficha();
  if(!f.nombre)add('e','Falta el nombre del entrevistado.');if(!f.cargo||!f.empresa)add('e','Falta el cargo o la empresa.');
@@ -579,7 +627,7 @@ function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0'
 $('dl').onclick=async()=>{draw();bajar(await blob(),nombre(sufijo()));};
 $('grilla').onchange=guiasUI;
 /* ---------- logo de la empresa libre ---------- */
-function logoUI(){$('logoLibre').checked=st.logoL.on;$('logoCtl').style.display=st.logoL.on?'':'none';$('logoX').value=st.logoL.x;$('logoY').value=st.logoL.y;$('logoE').value=st.logoL.e;}
+function logoUI(){st.logoL.on=true;$('logoLibre').checked=true;$('logoCtl').style.display='';$('logoX').value=st.logoL.x;$('logoY').value=st.logoL.y;$('logoE').value=st.logoL.e;}
 $('logoLibre').onchange=()=>{st.logoL.on=$('logoLibre').checked;logoUI();draw();};
 ['logoX','logoY','logoE'].forEach(id=>$(id).addEventListener('input',()=>{st.logoL[{logoX:'x',logoY:'y',logoE:'e'}[id]]=+$(id).value;draw();}));
 logoUI();
@@ -669,7 +717,7 @@ $('bSave').onclick=()=>{const t=$('bTit').value.trim()||ficha().empresa||'Borrad
  try{localStorage.setItem(BK,JSON.stringify(b));$('bMsg').textContent=`Guardado: ${t}`;}catch(e){$('bMsg').textContent='No entró en el navegador (fotos muy pesadas). Probá con fotos más livianas.';}listar();};
 $('bOpen').onclick=async()=>{const k=$('bList').value;const d=borradores()[k];if(!d)return;
  st.pre=d.pre||'carrusel';st.tool=d.tool||'color';$('fNom').value=d.ficha.nombre||'';$('fCar').value=d.ficha.cargo||'';$('fEmp').value=d.ficha.empresa||'';
- st.logo=d.logo?await prepararFoto(d.logo):null;st.logoL=d.logoL||{on:false,x:85,y:20,e:100};st.placas=await Promise.all(d.placas.map(desempacar));st.unica=await desempacar(d.unica);st.page=0;$('bTit').value=k;$('bMsg').textContent=`Abierto: ${k}`;ui();draw();};
+ st.logo=d.logo?await prepararFoto(d.logo):null;st.logoL=Object.assign({x:74,y:21,e:100},d.logoL||{},{on:true});st.placas=await Promise.all(d.placas.map(desempacar));st.unica=await desempacar(d.unica);st.page=0;$('bTit').value=k;$('bMsg').textContent=`Abierto: ${k}`;ui();draw();};
 $('bDel').onclick=()=>{const k=$('bList').value;if(!k||!confirm(`¿Borrar el borrador "${k}"? No se puede deshacer.`))return;const b=borradores();delete b[k];localStorage.setItem(BK,JSON.stringify(b));$('bMsg').textContent=`Borrado: ${k}`;listar();};
 
 /* ---------- precarga desde el Analista Editorial ---------- */
