@@ -22,6 +22,14 @@ header p{font-size:13px;opacity:.75;margin-left:auto}
 .pan{background:#fff;padding:18px 20px 30px;overflow:auto;border-right:1px solid #dde3e8}
 .pan.r{border-right:0;border-left:1px solid #dde3e8}
 .step{margin-bottom:18px}
+.estudio{margin:0 0 16px;border:2px solid #C2557F;border-radius:12px;background:#fff7fa;padding:0 12px 12px}
+.estudio>summary{cursor:pointer;padding:11px 0;font:900 14.5px Lato;color:#7a2449}.estudio>summary small{font-weight:400;color:#9b5574}
+.eg{border-top:1px solid #f0d3df;padding:9px 0}.eg-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.eg-h b{font-size:13px}
+.eg-l{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#7a2449;cursor:pointer;white-space:nowrap}
+.er{display:grid;grid-template-columns:130px 1fr 40px;align-items:center;gap:8px;font-size:12.5px;margin:3px 0}.er output{text-align:right;font-variant-numeric:tabular-nums;color:var(--gris)}
+.er:has(input[type=color]){grid-template-columns:130px auto auto}
+.e-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.e-msg,.e-info{display:block;font-size:12px;color:var(--gris);margin-top:6px}.e-info{margin:0 0 4px}
+.lock{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:#f3eef1;color:#7a2449;font-size:12px;font-weight:700}.lock-h{display:block;font-size:11.5px;color:var(--gris);margin-top:3px}
 .step>label,.lab{display:block;font:900 11px Lato;letter-spacing:.14em;text-transform:uppercase;color:var(--azul);margin-bottom:7px}
 .step small{display:block;color:var(--gris);font-size:12.5px;margin-top:5px;line-height:1.35}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -141,6 +149,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
 <header><img src="{{G:redes_logo_blanco.png}}" alt="ámbito"><h1>Plantillas para redes</h1><p>Elegí, escribí y descargá. Las medidas, colores y márgenes ya están fijos.</p></header>
 <div class="wrap">
 <div class="pan">
+ <details class="estudio" id="estudio" hidden open><summary>🎨 Estudio de Plantillas <small>(personalización y candados)</small></summary><div id="estudioB"></div></details>
  <div class="step"><label data-t="Formato"></label><div class="seg" id="fmt"></div><small id="fmtHelp"></small></div>
  <div class="step"><label data-t="Sección"></label><div class="seg" id="sec"></div><small id="secHelp"></small></div>
  <div class="step" id="efeBox"><label data-t="Recurso de la efeméride"></label><div class="seg" id="efeR"></div><small id="efeHelp"></small>
@@ -183,6 +192,7 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
    <span class="hint">Lo nuevo es la palabra clave entre //doble barra//. Ej.: se firma en ~~diciembre~~ //marzo//.</span></div>
  </div>
  <div class="step" id="bajBox"><label data-t="Bajada" id="bajLab"></label><textarea id="baj" rows="2" placeholder="Una o dos líneas de contexto"></textarea><small id="bajHelp"></small></div>
+ <div class="step" id="ajBox"><label data-t="Ajustes de la pieza"></label><div id="ajB"></div></div>
  <div class="step" id="chatBox"><label data-t="Armar con IA desde un texto en bruto"></label>
   <textarea id="chatTxt" rows="4" placeholder="Pegá la nota, la gacetilla o la bajada completa…"></textarea>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
@@ -246,6 +256,15 @@ const st={fmt:'placa',sec:'mundo',tool:'solapa',dir:'up',photo:null,demo:true,pa
  pages:[{type:'cifra',a:'14',b:'gobernadores ya confirmaron que firman',c:'El Gobierno necesita al menos 18 para presentarlo como un acuerdo federal.'},
         {type:'lista',a:'Los tres puntos que todavía se discuten',items:'El reparto de fondos | Cuánto recibe cada provincia\nLa obra pública | Qué obras sigue pagando la Nación\nLas cajas jubilatorias | Quién se hace cargo de la deuda'}]};
 const $=id=>document.getElementById(id);
+/* plantilla oficial (Estudio de Plantillas): la define la diseñadora; con candado manda el valor oficial para todos */
+const CFG0={logo:{dx:0,dy:0,e:100},al:'izq',ty:0,mx:0,tit:100,baj:100,inter:100,kw:'',locks:{logo_programa:false,alineacion:false,texto_y:false,estilos:false}};
+let CFG=JSON.parse(JSON.stringify(CFG0)),PUEDE=false,CFG_INFO='';st.aj={};
+const ALS={izq:'⬅️ Izquierda',cen:'↔️ Centro',der:'➡️ Derecha'};
+const LK=k=>!!CFG.locks[k];
+const AJ=k=>{const lk={al:'alineacion',ty:'texto_y',tit:'estilos',logo:'logo_programa'}[k];return LK(lk)||st.aj[k]==null?CFG[k]:st.aj[k];};
+// titular y bajada: margen, posición vertical, tamaño, interlineado y alineación de la plantilla
+function txtO(o,esBaj){const mx=CFG.mx,k=esBaj?CFG.baj/100:AJ('tit')/100;return Object.assign({},o,{x:o.x+mx,w:o.w-2*mx,y:o.y+(esBaj?0:AJ('ty')),fs:o.fs*k,lh:o.lh*CFG.inter/100,ls:(o.ls||0)*k,al:AJ('al')});}
+function logoAmb(im,x,y,w,h){const L=AJ('logo'),e=L.e/100;ctx.drawImage(im,x+L.dx,y+L.dy-(h*e-h)/2,w*e,h*e);}
 function P(){return SEC[st.sec].quote?st.tpages:st.pages;}
 const cv=$('cv'),ctx=cv.getContext('2d');
 let photoImg=null,pgFirma='';
@@ -291,7 +310,7 @@ function ui(){
  show('phBox',!s.efe&&!(s.quote&&car));
  show('pagesBox',car);show('chatBox',false); // el asistente está en el panel derecho de la app
  aiUI(s,car);
- show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
+ show('ajBox',news);ajUI();show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
  $('titLab').dataset.t=s.quote?(car?'Título de la portada':'La frase'):s.efe?'Título':'Titular';
  $('bajLab').dataset.t=s.efe?'Texto':(s.quote?'Bajada de la portada':'Bajada');
  show('kwTip',!s.efe);
@@ -463,11 +482,50 @@ function layout(tokens,o){ // o:{x,y,w,fs,lh,weight,ls,extraKw}
  if(cur.length)lines.push(cur);
  let y=o.y;const L=[];
  lines.forEach((ln,i)=>{const base=y+o.fs*(o.lh-1.2)/2+0.987*o.fs;ln.forEach(t=>{t.bx=o.x+t.x;t.by=base;t.line=i;});
+   if(o.al&&o.al!=='izq'&&ln.length){const lw=ln[ln.length-1].x+ln[ln.length-1].width,off=o.al==='cen'?(o.w-lw)/2:o.w-lw;ln.forEach(t=>t.bx+=off);}
    L.push({base,top:y,tokens:ln});y+=o.fs*o.lh; if(o.after)y+=o.after(ln,i);});
  return {lines:L,bottom:y,sp};}
 function wrapPlain(text,o){return layout(text.split(/\s+/).filter(Boolean).map(w=>({w,kw:false})),o);}
 function drawPlain(lay,o,color){ctx.font=font(o.weight||900,o.fs,o.family);setLS(o.ls||0);ctx.fillStyle=color;ctx.textBaseline='alphabetic';
  for(const l of lay.lines)for(const t of l.tokens)ctx.fillText(t.w,t.bx,t.by);}
+
+/* ---------- ajustes de la pieza (CM) y Estudio de Plantillas (admin y diseñadora) ---------- */
+function candado(v){return `<span class="lock">🔒 Bloqueado por Diseño${v?' · '+v:''}</span>`+(PUEDE?'<small class="lock-h">Lo definís en el Estudio de Plantillas.</small>':'');}
+function rng(lab,k,min,max,val){return `<div class="er"><span>${lab}</span><input type="range" data-aj="${k}" min="${min}" max="${max}" value="${val}"><output>${val}</output></div>`;}
+function ajUI(){const B=$('ajB');if(!B)return;const L=AJ('logo');
+ B.innerHTML=`<div class="lab">Alineación del texto</div>`+(LK('alineacion')?candado(ALS[CFG.al]):`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-al="${k}" class="${AJ('al')===k?'on':''}">${t}</button>`).join('')}</div>`)+
+  `<div class="lab" style="margin-top:10px">Posición vertical del texto (Y)</div>`+(LK('texto_y')?candado(''):rng('Desplazamiento (px)','ty',-400,400,AJ('ty')))+
+  `<div class="lab" style="margin-top:10px">Tamaño del titular</div>`+(LK('estilos')?candado(''):rng('Tamaño (%)','tit',70,140,AJ('tit')))+
+  `<div class="lab" style="margin-top:10px">Logo de Ámbito</div>`+(LK('logo_programa')?candado(''):rng('Horizontal (px)','logo.dx',-50,800,L.dx)+rng('Vertical (px)','logo.dy',-1200,40,L.dy)+rng('Tamaño (%)','logo.e',50,200,L.e))+
+  `<button type="button" class="btn g" id="ajReset" style="margin-top:8px;padding:6px 10px;font-size:12px">Volver a la plantilla oficial</button>`;
+ B.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>{st.aj.al=b.dataset.al;ajUI();draw();});
+ B.querySelectorAll('[data-aj]').forEach(el=>el.oninput=()=>{const k=el.dataset.aj;el.nextElementSibling.textContent=el.value;
+  if(k.startsWith('logo.')){st.aj.logo=Object.assign({},AJ('logo'));st.aj.logo[k.slice(5)]=+el.value;}else st.aj[k]=+el.value;draw();});
+ $('ajReset').onclick=()=>{st.aj={};ajUI();draw();};}
+const API_P='/ambito/api/plantilla-config?plantilla=redes';
+function mezclar(c){const o=JSON.parse(JSON.stringify(CFG0));if(!c)return o;for(const k of Object.keys(c)){if(o[k]&&typeof o[k]==='object')Object.assign(o[k],c[k]);else o[k]=c[k];}return o;}
+async function cargarPlantilla(){try{const r=await fetch(API_P,{cache:'no-store'});const j=await r.json();if(!j.ok)return;CFG=mezclar(j.config);PUEDE=!!j.puede_editar;
+  CFG_INFO=j.actualizado?`Guardada el ${j.actualizado}${j.autor?' por '+j.autor:''}.`:'Todavía no hay una plantilla oficial guardada: se usan los valores de fábrica.';}catch(e){}}
+function grupo(t,lock,html){return `<div class="eg"><div class="eg-h"><b>${t}</b>${lock?`<label class="eg-l"><input type="checkbox" data-lock="${lock}" ${CFG.locks[lock]?'checked':''}> <span>${CFG.locks[lock]?'🔒 Bloqueado para CMs':'🔓 Editable por CMs'}</span></label>`:''}</div>${html}</div>`;}
+function er(lab,path,min,max){const v=path.split('.').reduce((o,k)=>o[k],CFG);return `<div class="er"><span>${lab}</span><input type="range" data-cfg="${path}" min="${min}" max="${max}" value="${v}"><output>${v}</output></div>`;}
+function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
+ $('estudioB').innerHTML=`<small class="e-info">${esc(CFG_INFO)} Vale para Placa, Portada de carrusel, Historia y Portada de reel. Los cambios se ven en la vista previa; para todos, recién al guardar.</small>`+
+  grupo('Posición del logo de Ámbito','logo_programa',er('Horizontal (px)','logo.dx',-50,800)+er('Vertical (px)','logo.dy',-1200,40)+er('Tamaño (%)','logo.e',50,200))+
+  grupo('Alineación del texto','alineacion',`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-cal="${k}" class="${CFG.al===k?'on':''}">${t}</button>`).join('')}</div>`)+
+  grupo('Posición vertical del texto (Y)','texto_y',er('Desplazamiento (px)','ty',-400,400))+
+  grupo('Tamaños y márgenes','estilos',er('Margen lateral (px)','mx',-40,200)+er('Titular (%)','tit',70,140)+er('Bajada (%)','baj',70,140)+er('Interlineado (%)','inter',80,140)+
+   `<div class="er"><span>Color de la palabra clave</span><input type="color" data-col="kw" value="${CFG.kw||'#F5EF42'}"><label class="eg-l"><input type="checkbox" id="kwSec" ${CFG.kw?'':'checked'}> el de cada sección</label></div>`)+
+  `<div class="e-acc"><button type="button" class="btn" id="cfgSave" style="flex:none">💾 Guardar Plantilla Oficial</button><button type="button" class="btn g" id="cfgReset" style="flex:none">Valores de fábrica</button></div><small class="e-msg" id="cfgMsg" role="status" aria-live="polite"></small>`;
+ const B=$('estudioB'),todo=()=>{ajUI();draw();};
+ B.querySelectorAll('[data-cfg]').forEach(el=>el.oninput=()=>{const ks=el.dataset.cfg.split('.');let o=CFG;ks.slice(0,-1).forEach(k=>o=o[k]);o[ks[ks.length-1]]=+el.value;el.nextElementSibling.textContent=el.value;todo();});
+ B.querySelector('[data-col=kw]').oninput=e=>{CFG.kw=e.target.value;$('kwSec').checked=false;draw();};
+ $('kwSec').onchange=e=>{CFG.kw=e.target.checked?'':B.querySelector('[data-col=kw]').value;draw();};
+ B.querySelectorAll('[data-cal]').forEach(el=>el.onclick=()=>{CFG.al=el.dataset.cal;estudioUI();todo();});
+ B.querySelectorAll('[data-lock]').forEach(el=>el.onchange=()=>{CFG.locks[el.dataset.lock]=el.checked;estudioUI();todo();});
+ $('cfgReset').onclick=()=>{if(!confirm('¿Volver a los valores de fábrica? No se guarda hasta que toques «Guardar Plantilla Oficial».'))return;CFG=JSON.parse(JSON.stringify(CFG0));estudioUI();todo();};
+ $('cfgSave').onclick=async()=>{const b=$('cfgSave');b.disabled=true;$('cfgMsg').textContent='Guardando…';
+  try{const r=await fetch(API_P.split('?')[0],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plantilla:'redes',config:CFG})});const j=await r.json().catch(()=>({ok:false,error:'el servidor no respondió'}));if(!j.ok)throw new Error(j.error);
+   $('cfgMsg').textContent='Plantilla oficial guardada: desde ahora la usa todo el equipo.';}catch(e){$('cfgMsg').textContent='No se pudo guardar: '+(e.message||'probá de nuevo')+'.';}b.disabled=false;};}
 
 /* ---------- piezas ---------- */
 function trama(x,y,w,h,dark){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.fillStyle=dark?'rgba(11,27,63,.08)':'rgba(255,255,255,.10)';
@@ -511,7 +569,7 @@ function folio(k,n,cy,ink,minX){ctx.save();ctx.textBaseline='alphabetic';
  ctx.fillStyle=ink;ctx.globalAlpha=.55;ctx.fillRect(rx2-rw,cy-1,rw,2);ctx.globalAlpha=1;
  ctx.fillText(String(k),kx,cy+0.36*50);ctx.font=font(400,24);ctx.globalAlpha=.8;ctx.fillText('de '+n,dx,cy+0.36*50);ctx.restore();}
 function foot(H,dark,right,rightFont){const im=dark?IMG.azul:IMG.blanco;const lh=44,lw=lh*1930/521;const cy=H-56-lh/2;
- if(im.complete)ctx.drawImage(im,72,cy-lh/2,lw,lh);
+ if(im.complete)logoAmb(im,72,cy-lh/2,lw,lh);
  ctx.font=rightFont||font(700,26);setLS(0);ctx.fillStyle=dark?GRA:'#fff';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(right==null?'ambito.com':right,1080-72,cy+1);ctx.textAlign='left';ctx.textBaseline='alphabetic';}
 
 /* titular con herramienta de palabra clave. A = estado de animación */
@@ -524,7 +582,7 @@ function headline(text,o,s,A){
  // segunda pasada para saber cuál es la última línea con palabra clave (para la flecha)
  let kwIdx=-1;lay.lines.forEach((l,i)=>{if(l.tokens.some(t=>t.kw))kwIdx=i;});st.cifraOn=!!$('cifra').value.trim();
  const lay2=layout(toks,Object.assign({},o,{after:(ln,i)=>tool==='flecha'&&i===kwIdx?(st.cifraOn?fs*1.75:fs*0.85):0}));kwLast=kwIdx>=0?lay2.lines[kwIdx].tokens:null;
- const fg=o.fg;const kc=s.kw;const a=A||{};const kwP=a.kw==null?1:a.kw;
+ const fg=o.fg;const kc=CFG.kw||s.kw;const a=A||{};const kwP=a.kw==null?1:a.kw;
  ctx.textBaseline='alphabetic';ctx.font=font(900,fs);setLS(o.ls||0);
  const kwT=lay2.lines.flatMap(l=>l.tokens.filter(t=>t.kw));
  lay2.lines.forEach((l,i)=>{const la=a.line?a.line(i):1;if(la<=0)return;ctx.save();ctx.globalAlpha=Math.min(1,la);const dy=(1-Math.min(1,la))*24;
@@ -577,16 +635,16 @@ function drawPlaca(A){const s=SEC[st.sec];A=A||{};const H=1350;const fg=s.lt?TI:
  ctx.save();if(A.photo!=null){ctx.globalAlpha=A.photo;}photo(0,0,1080,600,{gray:s.gray});ctx.restore();
  trama(0,600,1080,750,s.lt);
  const cw=cintillo(72,640,s.n,$('cin2').value.trim(),Object.assign(cinFor(s),{a:A.cin}));
- const lay=headline($('tit').value,{x:72,y:745,w:944,fs:84,lh:1.05,ls:-1.26,fg},s,A);
+ const lay=headline($('tit').value,txtO({x:72,y:745,w:944,fs:84,lh:1.05,ls:-1.26,fg}),s,A);
  let bottom=lay.bottom;const bj=$('baj').value.trim();
- if(bj){const bl=wrapPlain(bj,{x:72,y:lay.bottom+22,w:944,fs:36,lh:1.32,weight:400});ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,{fs:36,weight:400},fg);ctx.restore();bottom=bl.bottom;}
+ if(bj){const ob=txtO({x:72,y:lay.bottom+22,w:944,fs:36,lh:1.32,weight:400},true);const bl=wrapPlain(bj,ob);ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,ob,fg);ctx.restore();bottom=bl.bottom;}
  foot(H,s.lt);
  GUIA={x0:72,x1:1016,yTit:745,yBaj:bj?lay.bottom+22:null,yZoc:H-56-44-28};
  return {lines:lay.lines.length,bottom,limit:H-56-44-28,bj:!!bj};}
 function drawPortada(N,A){const s=SEC[st.sec];const H=1350;A=A||{}; // es la placa: usa su misma animación
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,600,{gray:s.gray});ctx.restore();trama(0,600,1080,750,s.lt);
  const cw=cintillo(72,640,s.n,$('cin2').value.trim(),Object.assign(cinFor(s),{a:A.cin}));dobla(1,N,N===2?OS:'#fff',s.lt);
- const lay=headline($('tit').value,{x:72,y:740,w:944,fs:92,lh:1.05,ls:-1.38,fg:s.lt?TI:'#fff'},s,A);
+ const lay=headline($('tit').value,txtO({x:72,y:740,w:944,fs:92,lh:1.05,ls:-1.38,fg:s.lt?TI:'#fff'}),s,A);
  foot(H,s.lt,'');GUIA={x0:72,x1:1016,yTit:740,yBaj:null,yZoc:H-56-44-28};return {lines:lay.lines.length,bottom:lay.bottom,limit:H-56-44-28};}
 function drawInterior(p,k,N){const s=SEC[st.sec];const H=1350;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,H);trama(0,0,1080,H,true);
@@ -613,9 +671,9 @@ function drawCierre(N){const s=SEC[st.sec];const H=1350;ctx.fillStyle=OS;ctx.fil
 function drawHistoria(A){const s=SEC[st.sec];A=A||{};const H=1920;const fg=s.lt?TI:'#fff';
  ctx.fillStyle=s.bg;ctx.fillRect(0,0,1080,H);ctx.save();if(A.photo!=null)ctx.globalAlpha=A.photo;photo(0,0,1080,860,{gray:s.gray});ctx.restore();trama(0,860,1080,1060,s.lt);
  cintillo(72,910,s.n,$('cin2').value.trim(),Object.assign(cinFor(s),{a:A.cin}));
- const lay=headline($('tit').value,{x:72,y:1010,w:936,fs:84,lh:1.05,ls:-1.26,fg},s,A);let bottom=lay.bottom;
- const bj=$('baj').value.trim();if(bj){const bl=wrapPlain(bj,{x:72,y:lay.bottom+22,w:936,fs:36,lh:1.32,weight:400});ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,{fs:36,weight:400},fg);ctx.restore();bottom=bl.bottom;}
- const im=s.lt?IMG.azul:IMG.blanco;if(im.complete)ctx.drawImage(im,72,1520,54*1930/521,54);
+ const lay=headline($('tit').value,txtO({x:72,y:1010,w:936,fs:84,lh:1.05,ls:-1.26,fg}),s,A);let bottom=lay.bottom;
+ const bj=$('baj').value.trim();if(bj){const ob=txtO({x:72,y:lay.bottom+22,w:936,fs:36,lh:1.32,weight:400},true);const bl=wrapPlain(bj,ob);ctx.save();ctx.globalAlpha=A.baj==null?1:A.baj;drawPlain(bl,ob,fg);ctx.restore();bottom=bl.bottom;}
+ const im=s.lt?IMG.azul:IMG.blanco;if(im.complete)logoAmb(im,72,1520,54*1930/521,54);
  GUIA={x0:72,x1:1008,yTit:1010,yBaj:bj?lay.bottom+22:null,yZoc:1490};
  return {lines:lay.lines.length,bottom,limit:1490,bj:!!bj};}
 function drawReel(A){const s=SEC[st.sec];A=A||{};const H=1920;
@@ -623,7 +681,7 @@ function drawReel(A){const s=SEC[st.sec];A=A||{};const H=1920;
  const g=ctx.createLinearGradient(0,0,0,H);const rgb=hex(s.lt?OS:s.bg);g.addColorStop(.42,`rgba(${rgb},0)`);g.addColorStop(.68,`rgba(${rgb},.95)`);g.addColorStop(1,`rgba(${rgb},.95)`);ctx.fillStyle=g;ctx.fillRect(0,0,1080,H);
  const s2=s.lt?Object.assign({},s,{kw:Y,lt:0}):s;
  cintillo(70,1110,s.n,$('cin2').value.trim(),Object.assign(s.lt?{bg:Y,fg:TI}:cinFor(s),{txt:'#fff',a:A.cin}));
- const lay=headline($('tit').value,{x:70,y:1210,w:940,fs:104,lh:1.0,ls:-2.08,fg:'#fff'},s2,A);
+ const lay=headline($('tit').value,txtO({x:70,y:1210,w:940,fs:104,lh:1.0,ls:-2.08,fg:'#fff'}),s2,A);
  return {lines:lay.lines.length,bottom:lay.bottom,limit:1600};}
 
 /* ---------- Textuales ---------- */
@@ -864,5 +922,5 @@ addEventListener('storage',e=>{if(e.key==='ambito_precarga'&&e.newValue)aplicarP
 
 /* ---------- inicio ---------- */
 $('tit').value=SEC.mundo.h;$('baj').value=SEC.mundo.b;$('cin2').value=SEC.mundo.ej;
-document.fonts.load('900 84px Lato').then(()=>Promise.all(['400 30px Lato','700 30px Lato','700 50px SSerif','600 50px SSerif','italic 600 50px SSerif','800 100px Cond'].map(f=>document.fonts.load(f)))).then(()=>{ui();loadDemo();loadTDemo();IMG.blanco.onload=IMG.azul.onload=()=>draw();draw();aplicarPrecarga();window.ready=true;});
+document.fonts.load('900 84px Lato').then(()=>Promise.all(['400 30px Lato','700 30px Lato','700 50px SSerif','600 50px SSerif','italic 600 50px SSerif','800 100px Cond'].map(f=>document.fonts.load(f)))).then(async()=>{await cargarPlantilla();estudioUI();ui();loadDemo();loadTDemo();IMG.blanco.onload=IMG.azul.onload=()=>draw();draw();aplicarPrecarga();window.ready=true;});
 </script></body></html>
