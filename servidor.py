@@ -307,6 +307,31 @@ async def reglas_imagen(request):
         return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
 
 
+async def armar_placas(request):
+    """POST {plantilla, texto, pedido, historial, seccion} -> placas armadas por Gemini (mini-chat de Contenidos)."""
+    sin_cache = {"Cache-Control": "no-store"}
+    if not _sesion_valida(request):
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    if not _cupo_imagenes(request, "armado", 60):
+        return JSONResponse({"ok": False, "codigo": "cupo"}, headers=sin_cache)
+    from services import armado_placas
+
+    try:
+        cuerpo = await request.body()
+        if len(cuerpo) > 80000:
+            return JSONResponse({"ok": False, "codigo": "grande"}, headers=sin_cache)
+        d = json.loads(cuerpo)
+        r = await run_in_threadpool(armado_placas.armar, str(d.get("plantilla", "")), str(d.get("texto", "")),
+                                    str(d.get("pedido", "")), d.get("historial") if isinstance(d.get("historial"), list) else [],
+                                    str(d.get("seccion", "")))
+        return JSONResponse({"ok": True, **r}, headers=sin_cache)
+    except ValueError:
+        return JSONResponse({"ok": False, "codigo": "corto"}, headers=sin_cache)
+    except Exception as error:
+        logging.warning("armar-placas: %s", type(error).__name__)
+        return JSONResponse({"ok": False, "codigo": "red"}, headers=sin_cache)
+
+
 async def quitar_fondo(request):
     sin_cache = {"Cache-Control": "no-store"}
     if not _sesion_valida(request):
@@ -446,6 +471,7 @@ app = st.App(
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
         Route("/ambito/api/reglas-imagen", reglas_imagen, methods=["GET", "POST"]),
+        Route("/ambito/api/armar-placas", armar_placas, methods=["POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

@@ -65,6 +65,11 @@ input[type=range]{width:100%}
 .ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
 .drop{flex-wrap:wrap}.drop-t{font-size:12px;color:var(--gris)}.drop.over,.cvbox.over{outline:2px dashed #0088cd;outline-offset:4px;border-radius:10px}
 .lab.rng{display:flex;justify-content:space-between}.lab.rng output{font-weight:600;color:#02407a}
+.chat-log{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;margin:8px 0}.chat-log:empty{display:none}
+.chat-log .m{font-size:12.5px;line-height:1.35;padding:7px 10px;border-radius:10px;max-width:92%}
+.chat-log .m.u{align-self:flex-end;background:#0088cd;color:#fff}.chat-log .m.a{align-self:flex-start;background:#eef5fa;color:#0F172A}
+.chat-in{display:flex;gap:6px}.chat-in input{flex:1;min-width:0}.chat-in .btn{padding:8px 12px}
+.chat-pie{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}.chat-pie small:empty{display:none}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font:900 11px Lato;color:#fff;font-style:normal}
@@ -178,6 +183,11 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
    <span class="hint">Lo nuevo es la palabra clave entre //doble barra//. Ej.: se firma en ~~diciembre~~ //marzo//.</span></div>
  </div>
  <div class="step" id="bajBox"><label data-t="Bajada" id="bajLab"></label><textarea id="baj" rows="2" placeholder="Una o dos líneas de contexto"></textarea><small id="bajHelp"></small></div>
+ <div class="step" id="chatBox"><label data-t="Armar con IA desde un texto en bruto"></label>
+  <textarea id="chatTxt" rows="4" placeholder="Pegá la nota, la gacetilla o la bajada completa…"></textarea>
+  <div class="chat-log" id="chatLog" aria-live="polite"></div>
+  <div class="chat-in"><input type="text" id="chatPed" maxlength="400" placeholder="Ej.: armalo en 5 placas: gancho, 3 claves y cierre"><button type="button" class="btn" id="chatBtn">Enviar</button></div>
+  <div class="chat-pie"><small id="chatMsg" role="status"></small><button type="button" class="btn g" id="chatUndo" style="display:none;padding:5px 9px;font-size:12px">↩️ Deshacer</button></div></div>
  <div class="step" id="pagesBox"><label data-t="Páginas del carrusel"></label><div class="pages" id="pages"></div>
   <button class="add" id="addPg" style="margin-top:10px;width:100%">+ Agregar página interior</button>
   <div class="lab" style="margin-top:14px">Cierre (azul oscuro)</div>
@@ -279,7 +289,7 @@ function ui(){
  const car=st.fmt==='carrusel';
  show('efeBox',s.efe);show('quoteBox',s.quote&&!car);show('toolStep',true);
  show('phBox',!s.efe&&!(s.quote&&car));
- show('pagesBox',car);
+ show('pagesBox',car);show('chatBox',car&&!s.quote&&!s.efe);
  aiUI(s,car);
  show('bajBox',(news&&(st.fmt==='placa'||st.fmt==='historia'))||s.efe||(s.quote&&car));
  $('titLab').dataset.t=s.quote?(car?'Título de la portada':'La frase'):s.efe?'Título':'Titular';
@@ -347,6 +357,27 @@ $('ph').onchange=e=>cargarFoto(e.target.files[0]);
  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&$('phBox').style.display!=='none')cargarFoto(f);});});
 fotoUI();
 $('grilla').onchange=guiasUI;
+/* ---------- mini-chat: texto en bruto -> carrusel (portada, páginas y cierre) ---------- */
+const CHAT=[];let chatPrev=null,chatBusy=false;
+function chatUI(){$('chatLog').innerHTML=CHAT.map(m=>`<div class="m ${m.rol==='user'?'u':'a'}">${esc(m.texto)}</div>`).join('');$('chatLog').scrollTop=1e6;
+ $('chatBtn').disabled=chatBusy;$('chatBtn').textContent=chatBusy?'Armando…':'Enviar';$('chatUndo').style.display=chatPrev?'':'none';}
+async function chatEnviar(){if(chatBusy)return;const texto=$('chatTxt').value.trim(),ped=$('chatPed').value.trim();
+ if(texto.length<40){$('chatMsg').textContent='Pegá primero el texto en bruto (al menos un párrafo).';return;}
+ CHAT.push({rol:'user',texto:ped||'Armá el carrusel.'});$('chatPed').value='';chatBusy=true;$('chatMsg').textContent='Esto tarda entre 10 y 40 segundos.';chatUI();
+ let r=null;try{r=await (await fetch('/ambito/api/armar-placas',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({plantilla:'General redes',seccion:SEC[st.sec].n,texto,pedido:ped,historial:CHAT.slice(0,-1)})})).json();}catch(e){r=null;}
+ chatBusy=false;
+ if(!r||!r.ok||!Array.isArray(r.paginas)){CHAT.pop();$('chatMsg').textContent=r&&r.codigo==='cupo'?'Llegaste al tope de pedidos por hora. Probá en un rato.':'No se pudo armar ahora. Probá de nuevo en un rato.';chatUI();return;}
+ chatPrev={pages:st.pages,tit:$('tit').value,baj:$('baj').value,cie:JSON.parse(JSON.stringify(st.cie))};
+ $('tit').value=r.titular||$('tit').value;$('baj').value=r.bajada||'';st.custom=true;
+ st.pages=r.paginas.map(x=>({type:'texto',a:x.a||'',c:x.c||''}));
+ if(r.cierre){st.cie.news={t:r.cierre.t||'',b:r.cierre.b||''};st.cieMode=null;}
+ CHAT.push({rol:'model',texto:r.respuesta||`Listo: ${st.pages.length+2} placas.`});$('chatMsg').textContent=`Se armaron ${st.pages.length+2} placas (portada, ${st.pages.length} del medio y cierre). Podés pedir cambios.`;
+ st.page=0;ui();draw();chatUI();}
+$('chatBtn').onclick=chatEnviar;$('chatPed').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chatEnviar();}});
+$('chatUndo').onclick=()=>{if(!chatPrev)return;st.pages=chatPrev.pages;$('tit').value=chatPrev.tit;$('baj').value=chatPrev.baj;st.cie=chatPrev.cie;st.cieMode=null;chatPrev=null;
+ $('chatMsg').textContent='Volvió el carrusel de antes.';st.page=0;ui();draw();chatUI();};
+
 $('phClear').onclick=()=>{aiCancel();photoImg=null;st.demo=false;aiGen=false;$('aiPrompt').textContent='';$('ph').value='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};
 /* ---------- generar imagen con IA ---------- */
 // Solo donde la foto no es de una persona: placa, historia, portada de reel y portada del carrusel de noticias.

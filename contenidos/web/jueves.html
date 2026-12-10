@@ -67,6 +67,11 @@ input[type=range]{width:100%}
 .ai-reglas .ar-tema{font-size:11.5px;color:#02407a;font-weight:700}
 .ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
 .cvbox.over{outline:2px dashed #0088cd;outline-offset:4px;border-radius:10px}
+.chat-log{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;margin:8px 0}.chat-log:empty{display:none}
+.chat-log .m{font-size:12.5px;line-height:1.35;padding:7px 10px;border-radius:10px;max-width:92%}
+.chat-log .m.u{align-self:flex-end;background:#0088cd;color:#fff}.chat-log .m.a{align-self:flex-start;background:#eef5fa;color:#0F172A}
+.chat-in{display:flex;gap:6px}.chat-in input{flex:1;min-width:0}.chat-in .btn{padding:8px 12px}
+.chat-pie{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}.chat-pie small:empty{display:none}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:#fff;font-style:normal}
@@ -111,11 +116,19 @@ input[type=range]{width:100%}
   <div class="row" style="margin-top:6px"><input type="text" id="fCar" placeholder="Cargo (ej.: CEO)"><input type="text" id="fEmp" placeholder="Empresa"></div>
   <div class="lab" style="margin-top:10px">Logo de la empresa</div>
   <div class="file"><label for="logo" id="logoLab">Subir logo</label><input type="file" id="logo" accept="image/*" hidden><button class="btn g" id="logoClear" style="padding:9px 12px">Quitar</button></div>
-  <small>Va arriba a la derecha de la portada. Mejor PNG sin fondo.</small></div>
+  <small>Va arriba a la derecha de la portada. Mejor PNG sin fondo.</small>
+  <label class="chkbox"><input type="checkbox" id="logoLibre"> Mover el logo libremente por la placa</label>
+  <div id="logoCtl" style="display:none"><div class="row"><div><div class="lab">Horizontal (%)</div><input type="range" id="logoX" min="0" max="100" value="85"></div><div><div class="lab">Vertical (%)</div><input type="range" id="logoY" min="0" max="100" value="20"></div></div>
+  <div class="lab">Tamaño (%)</div><input type="range" id="logoE" min="20" max="300" value="100"></div></div>
  <div class="step" id="docBox"><label data-t="Texto de redacción"></label>
   <textarea id="doc" rows="5" placeholder="Pegá el texto de la nota con las etiquetas PORTADA, CONTEXTO, PLACA 3, CIERRE…"></textarea>
   <button class="add" id="armar" style="margin-top:8px;width:100%">Armar las placas con este texto</button>
   <small>En cada placa, el primer párrafo entre comillas es la cita y el resto es el texto. Negritas con **así**. NOMBRE:, CARGO: y EMPRESA: completan la ficha. Reemplaza las placas de abajo.</small></div>
+ <div class="step" id="chatBox"><label data-t="Armar con IA desde un texto en bruto"></label>
+  <textarea id="chatTxt" rows="4" placeholder="Pegá la nota, la gacetilla o la desgrabación completa…"></textarea>
+  <div class="chat-log" id="chatLog" aria-live="polite"></div>
+  <div class="chat-in"><input type="text" id="chatPed" maxlength="400" placeholder="Ej.: armalo en 6 placas: portada, contexto, 3 citas y cierre"><button type="button" class="btn" id="chatBtn">Enviar</button></div>
+  <div class="chat-pie"><small id="chatMsg" role="status"></small><button type="button" class="btn g" id="chatUndo" style="display:none;padding:5px 9px;font-size:12px">↩️ Deshacer</button></div></div>
  <div class="step"><details class="ai-reglas"><summary>⚙️ Reglas visuales de esta temática</summary><div class="ar-b"><small class="ar-tema"></small><label>Estilo (en inglés, se suma a cada imagen)</label><input type="text" class="ar-est" maxlength="300" autocomplete="off" placeholder="ej. sober financial newspaper look, cool tones"><label>Reglas y ejemplos aprendidos</label><textarea class="ar-reg" rows="4" maxlength="2000" placeholder="Qué mostrar y qué evitar en esta temática. Ej.: góndolas y billetes sí; gráficos y flechas no."></textarea><button type="button" class="btn ar-save">Guardar reglas</button><small class="ar-msg" role="status" aria-live="polite"></small></div></details><small>Para las imágenes generadas con IA en contexto y cierre.</small></div>
  <div class="step" id="toolStep"><label data-t="Palabra clave de la cita"></label><div class="seg" id="tool"></div><small id="toolHelp"></small></div>
  <div class="step" id="pagesBox"><label data-t="Placas" id="pagesLab"></label><div class="pages" id="pages"></div>
@@ -140,6 +153,7 @@ input[type=range]{width:100%}
   <button class="btn g" id="dlZip">Descargar .zip con todo</button>
   <button class="btn g" id="anim">Ver animación</button>
   <button class="btn g" id="dlVid">Descargar video animado (5 s)</button>
+  <button class="btn" id="dlPlacaVid" style="display:none">Descargar video de la placa (MP4)</button>
  </div>
  <p class="note" id="note"></p>
 </div>
@@ -152,7 +166,8 @@ const PRE={carrusel:{n:'Carrusel completo',help:'Portada, contexto, citas y cier
  portada:{n:'Portada',help:'La placa 1 del carrusel sola: cita destacada y foto recortada.'},
  cita:{n:'Placa con cita',help:'Una placa suelta con cita y desarrollo. Se puede bajar como video animado de 5 s.'},
  historia:{n:'Historia',help:'9:16 con la cita de la portada.'},
- youtube:{n:'Portada de YouTube',help:'16:9 con la cita de la portada.'}};
+ youtube:{n:'Portada de YouTube',help:'16:9 con la cita de la portada.'},
+ video:{n:'Solo video',help:'Video 4:5 con el marco de Jueves de CEOs (borde celeste, jueves de CEOs y Ámbito arriba). Subí el video y bajalo en MP4.'}};
 const TIPOS={portada:'Portada',contexto:'Contexto',cita:'Cita',cierre:'Cierre'};
 const TOOLS={color:'Solo color',solapa:'Solapa',luz:'Luz de pizarra'};
 const G={};const GN=['comilla_abre.png','comilla_cierra.png','flecha.png','icono_50_negro.png','logo_ambito_negro.png','seccion_apilado.png','seccion_linea.png','trama_16x9_abajo.png','trama_16x9_arriba.png','trama_4x5_abajo.png','trama_4x5_arriba.png','trama_9x16_abajo.png','trama_9x16_arriba.png'];
@@ -191,19 +206,28 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  const gd=gx.getImageData(0,0,g.width,g.height);const p=gd.data;for(let i=0;i<p.length;i+=4){const v=Math.round(p[i]*.299+p[i+1]*.587+p[i+2]*.114);p[i]=p[i+1]=p[i+2]=v;}gx.putImageData(gd,0,0);
  const keep=recorte?img.toDataURL('image/png'):img.toDataURL('image/jpeg',.9);
  return {img,gris:g,recorte,src:keep};});}
+st.logoL={on:false,x:85,y:20,e:100};st.vid=placa('video',{bn:false,fit:'llenar'});
 // Foto subida: entera dentro de la caja, sin recorte; la CM la acomoda con escala y posición.
-async function subirFoto(p,f){if(!p||!f||!/^image\//.test(f.type))return;genReset(p);p.fotoOrig=null;p.foto=await prepararFoto(await leerArchivo(f));
+function subirVideo(p,f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
+ v.onloadeddata=()=>{genReset(p);p.fotoOrig=null;if(p.foto&&p.foto.video)URL.revokeObjectURL(p.foto.img.src);
+  p.foto={img:v,gris:v,recorte:false,src:null,video:true};p.fit='llenar';p.zoom=1;p.dx=0;p.dy=0;
+  const i=paginas().findIndex(g=>g.p===p);if(i>=0)st.page=i;v.play().catch(()=>{});ui();draw();videoLoop();};
+ v.onerror=()=>alert('No se pudo abrir ese video. Probá con un .mp4 (H.264), .mov o .webm.');v.src=URL.createObjectURL(f);}
+async function subirFoto(p,f){if(p&&f&&/^video\//.test(f.type))return subirVideo(p,f);if(!p||!f||!/^image\//.test(f.type))return;genReset(p);p.fotoOrig=null;p.foto=await prepararFoto(await leerArchivo(f));
  p.fit='entera';p.zoom=1;p.dx=0;p.dy=0;const i=paginas().findIndex(g=>g.p===p);if(i>=0)st.page=i;ui();draw();}
 function leerArchivo(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);});}
 
-function ponerFoto(p,caja,alto,cx,base,tope,k,alpha){const f=p.foto;if(!f)return;k=k||1;const im=(p.bn?f.gris:f.img);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
+let LASTFOTO=null;
+function ponerFoto(p,caja,alto,cx,base,tope,k,alpha){const f=p.foto;if(!f)return;k=k||1;LASTFOTO=Array.from(arguments);const im=(p.bn?f.gris:f.img),iw0=im.videoWidth||im.width,ih0=im.videoHeight||im.height;ctx.save();if(f.video&&p.bn)ctx.filter='grayscale(1) contrast(1.1)';if(alpha!=null)ctx.globalAlpha=alpha;
  const z=p.zoom||1,dx=(p.dx||0)*k,dy=(p.dy||0)*k,libre=p.caja==='libre';
- if(f.recorte){const h=alto*z,w=im.width*h/im.height,x=cx-w/2+dx,y=base-h+dy;if(tope!=null&&!libre){ctx.beginPath();ctx.rect(0,0,99999,tope);ctx.clip();}ctx.drawImage(im,x,y,w,h);}
+ if(f.recorte){const h=alto*z,w=iw0*h/ih0,x=cx-w/2+dx,y=base-h+dy;if(tope!=null&&!libre){ctx.beginPath();ctx.rect(0,0,99999,tope);ctx.clip();}ctx.drawImage(im,x,y,w,h);}
  else{ // «entera»: la foto completa dentro de la caja; «llenar»: cubre la caja. Sin topes: se mueve libre.
-  const [x0,y0,x1,y1]=caja,w=x1-x0,h=y1-y0,e=(p.fit==='entera'?Math.min:Math.max)(w/im.width,h/im.height)*z,iw=im.width*e,ih=im.height*e;
+  const [x0,y0,x1,y1]=caja,w=x1-x0,h=y1-y0,e=(p.fit==='entera'?Math.min:Math.max)(w/iw0,h/ih0)*z,iw=iw0*e,ih=ih0*e;
   if(!libre){ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();}ctx.drawImage(im,x0+(w-iw)/2+dx,y0+(h-ih)/2+dy,iw,ih);}
  ctx.restore();}
-function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)return;const e=Math.min(wm/im.width,hm/im.height);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
+function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)return;let e=Math.min(wm/im.width,hm/im.height);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
+ if(st.logoL.on){e*=st.logoL.e/100;const w=im.width*e,h=im.height*e;ctx.drawImage(im,cv.width*st.logoL.x/100-w/2,cv.height*st.logoL.y/100-h/2,w,h);} // libre: X/Y = centro del logo en % de la placa
+ else ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
 
 /* ---------- texto ---------- */
 const F={lato:(s,b)=>`${b?700:400} ${s}px Lato`,lora:s=>`400 ${s}px Lora`,loraIt:(s,b)=>`italic ${b?700:400} ${s}px Lora`};
@@ -244,25 +268,26 @@ function firma(x,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=
  ctx.restore();return yy;}
 function pie(celeste){let xs,l0,l1,xl;if(celeste){xs=55;l0=305;l1=857;xl=880;}else{ctx.fillStyle=CEL;ctx.fillRect(0,1217,1080,133);xs=48;l0=298;l1=850;xl=873;}
  graf('seccion_linea.png',xs,1254,232,TX);ctx.fillStyle=TX;ctx.fillRect(l0,1270,l1-l0+1,2);graf('logo_ambito_negro.png',xl,1252,146);}
+function bloque(p,x,y,w,h){if(p.bloque===false)return;ctx.fillStyle=CEL;ctx.fillRect(x,y,w,h);}
 function fondo(c,w,h){ctx.fillStyle=c;ctx.fillRect(0,0,w,h);}
 
 function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,fa=A.baj;
- if(fmt==='4x5'){fondo(GRI,1080,1350);graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);
-  ctx.fillStyle=CEL;ctx.fillRect(299,218,523,591);ponerFoto(p,[299,218,822,809],690,545,822,822,1,ph);logoCliente(800,233,115,92,ci);
+ if(fmt==='4x5'){fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
+  bloque(p,299,218,523,591);ponerFoto(p,[299,218,822,809],690,545,822,822,1,ph);logoCliente(800,233,115,92,ci);
   graf('seccion_apilado.png',58,67,203,TX,ci);
   const c=cajasCita(p,223,640+4*59.25,52.5*e,59.25*e,592,18,.885,A);
   graf('comilla_abre.png',87,c.yTop-12,83,TX,ci);graf('comilla_cierra.png',889,c.yTop-12,84,TX,ci);
   const fy=firma(225,c.yFin+67,34.5,34.5,42,42,760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
   GUIA={x0:87,x1:973,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
- if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);
-  ctx.fillStyle=CEL;ctx.fillRect(220,252,640,579);ponerFoto(p,[220,252,860,831],600,555,830,830,k,ph);logoCliente(797,307,114,93,ci);
+ if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);if(p.trama!==false){graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);}
+  bloque(p,220,252,640,579);ponerFoto(p,[220,252,860,831],600,555,830,830,k,ph);logoCliente(797,307,114,93,ci);
   graf('seccion_apilado.png',237,290,158,TX,ci);
   const c=cajasCita(p,205,747+5*87.4,68.5*e,87.4*e,640,23,.885,A);
   graf('comilla_abre.png',79,c.yTop+18,92,TX,ci);graf('comilla_cierra.png',907,c.yTop+18,93,TX,ci);
   const fy=firma(221,c.yFin+62,40,34,52,50,400,fa);GUIA={x0:79,x1:1000,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
- const k=1000/690;fondo(BLA,1920,1080);graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);
- ctx.fillStyle=CEL;ctx.fillRect(366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
+ const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
+ bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  graf('seccion_apilado.png',112,88,228,TX,ci);
  const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24,.93,A);
  graf('comilla_abre.png',112,c.yTop-3,93,TX,ci);graf('comilla_cierra.png',c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
@@ -270,8 +295,8 @@ function portada(p,fmt,A){A=A||{};const e=p.escala||1;const ph=A.photo,ci=A.cin,
  GUIA={x0:112,x1:1040,yTit:c.yTop,yBaj:c.yFin+142-38,yZoc:1000};
  return {lineas:c.lineas,choca:c.yTop<300||c.xFin>1040||fy>1000,foto:p.foto};}
 
-function contexto(p,A){A=A||{};fondo(GRI,1080,1350);ctx.fillStyle=CEL;ctx.fillRect(0,233,1080,517);
- ctx.save();ctx.beginPath();ctx.rect(0,233,1080,517);ctx.clip();graf('trama_4x5_abajo.png',0,233,1080,LIN);graf('trama_4x5_abajo.png',0,393,1080,LIN);graf('trama_4x5_arriba.png',0,553,1080,LIN);ctx.restore();
+function contexto(p,A){A=A||{};fondo(GRI,1080,1350);bloque(p,0,233,1080,517);
+ ctx.save();ctx.beginPath();ctx.rect(0,233,1080,517);ctx.clip();if(p.trama!==false){graf('trama_4x5_abajo.png',0,233,1080,LIN);graf('trama_4x5_abajo.png',0,393,1080,LIN);graf('trama_4x5_arriba.png',0,553,1080,LIN);}ctx.restore();
  ponerFoto(p,[0,233,1080,751],665,560,750,750,1,A.photo);
  const e=p.escala||1;const tk=()=>tokens(p.texto,true);
  const medir=(t,il)=>96*t/36.1+il*(partir(tk(),b=>F.lato(t,b),875).length-1);
@@ -297,8 +322,8 @@ function marcaClave(L,x,yb,il,fs,kc,A,font,color){const kw=[];L.forEach((l,i)=>l
  if(st.tool==='solapa'){const p=A.tab==null?1:A.tab;if(p<=0)return;const top=yb+kw[0][1]*il-0.9*fs,bot=yb+kw[kw.length-1][1]*il+0.25*fs;ctx.fillStyle=kc;ctx.fillRect(0,top,42*ease(p),bot-top);}
  if(st.tool==='luz'){const g=A.glow==null?1:A.glow;if(g<=0)return;ctx.save();ctx.globalAlpha*=g;ctx.textBaseline='alphabetic';
   for(const [t,i] of kw){ctx.font=font(t.b);ctx.fillStyle=kc;ctx.shadowColor='rgba(245,239,66,1)';ctx.shadowBlur=16;ctx.fillText(t.w,x+t.x,yb+i*il);ctx.shadowBlur=30;ctx.shadowColor='rgba(245,239,66,.95)';ctx.fillText(t.w,x+t.x,yb+i*il);ctx.shadowBlur=6;ctx.fillText(t.w,x+t.x,yb+i*il);}ctx.restore();}}
-function cierre(p,A){A=A||{};fondo(GRI,1080,1350);graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);
- ctx.fillStyle=CEL;ctx.fillRect(0,0,178,1215);
+function cierre(p,A){A=A||{};fondo(GRI,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
+ bloque(p,0,0,178,1215);
  ponerFoto(p,[0,740,1080,1190],450,540,1110,1190,1,A.photo);
  graf('flecha.png',221,317,72,TX,A.cin);
  const L=partir(tokens(p.cita,false),()=>F.lato(86),690);escribir(L,()=>F.lato(86),312,377,90,TX,A);
@@ -310,12 +335,28 @@ function cierre(p,A){A=A||{};fondo(GRI,1080,1350);graf('trama_4x5_arriba.png',0,
  GUIA={x0:305,x1:995,yTit:377-86*0.8,yBaj:yb-42.5*0.8,yZoc:1190};
  return {foto:p.foto,choca:yb+52*(LB.length-1)>800};}
 
+// Pieza «Solo video» calibrada sobre honda-04 (1080x1350): borde celeste (25 izq., 31 arriba, 24 der., 30 abajo),
+// «jueves de CEOs» en blanco arriba a la izquierda y Ámbito en blanco arriba a la derecha, sobre la trama.
+function soloVideo(p,A){A=A||{};fondo(CEL,1080,1350);const R=[25,31,1056,1320];
+ ctx.save();ctx.beginPath();if(ctx.roundRect)ctx.roundRect(R[0],R[1],R[2]-R[0],R[3]-R[1],6);else ctx.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);ctx.clip();
+ ctx.fillStyle=TX;ctx.fillRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);
+ if(p.foto)ponerFoto(p,R,R[3]-R[1],540,R[3],null,1,A.photo);
+ else{ctx.fillStyle='rgba(255,255,255,.8)';ctx.font='700 44px Lato';ctx.textAlign='center';ctx.fillText('Subí el video',540,690);ctx.textAlign='left';}
+ ctx.restore();
+ if(p.trama!==false){ctx.save();ctx.beginPath();ctx.rect(700,0,380,330);ctx.clip();graf('trama_4x5_arriba.png',0,0);ctx.restore();}
+ graf('seccion_apilado.png',58,67,203,BLA,A.cin);graf('logo_ambito_negro.png',888,78,152,BLA,A.cin);
+ GUIA={x0:58,x1:1040,yTit:null,yBaj:null,yZoc:R[3]};return {foto:p.foto};}
+
 /* ---------- qué se dibuja ---------- */
 function paginas(){if(st.pre==='carrusel')return st.placas.map((p,i)=>({n:String(i+1),p,fmt:'4x5'}));
  if(st.pre==='cita')return [{n:'Placa',p:st.unica,fmt:'4x5'}];
+ if(st.pre==='video')return [{n:'Video',p:st.vid,fmt:'4x5'}];
  const fmt={portada:'4x5',historia:'9x16',youtube:'16x9'}[st.pre];return [{n:PRE[st.pre].n,p:portadaP(),fmt}];}
 function dibujar(pg,A){const [w,h]=SIZE[pg.fmt];if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
- const p=pg.p;if(p.tipo==='portada')return portada(p,pg.fmt,A);if(p.tipo==='contexto')return contexto(p,A);if(p.tipo==='cita')return cita(p,A);return cierre(p,A);}
+ const p=pg.p;LASTFOTO=null;
+ const r=p.tipo==='video'?soloVideo(p,A):p.tipo==='portada'?portada(p,pg.fmt,A):p.tipo==='contexto'?contexto(p,A):p.tipo==='cita'?cita(p,A):cierre(p,A);
+ if(p.fotoArriba&&LASTFOTO&&LASTFOTO[0]===p)ponerFoto(...LASTFOTO); // capa de foto por delante de textos y gráficos
+ return r;}
 function draw(A){const L=paginas();if(st.page>=L.length)st.page=L.length-1;if(st.page<0)st.page=0;GUIA=null;const r=dibujar(L[st.page],A);if(!A){R=r;tabs();check();guiasUI();fondoUI();}return r;}
 
 /* ---------- vista previa: grilla de márgenes y quitar fondo (controles web: nunca entran al PNG) ---------- */
@@ -329,7 +370,7 @@ function guiasUI(){const g=$('guia');const on=$('grilla').checked&&GUIA;g.style.
  h(GUIA.yTit,'rgba(0,136,205,.95)','cita / título');h(GUIA.yBaj,'rgba(14,107,74,.95)','bajada');h(GUIA.yZoc,'rgba(236,120,0,.95)','zócalo');}
 function placaActual(){const L=paginas();const pg=L[st.page];return pg&&pg.p;}
 let fondoBusy=false;
-function fondoUI(){const b=$('fondoBtn'),p=placaActual();const hay=!!(p&&p.foto);b.style.display=hay?'block':'none';if(!hay)return;
+function fondoUI(){const b=$('fondoBtn'),p=placaActual();const vid=!!(p&&p.foto&&p.foto.video);$('dlPlacaVid').style.display=vid?'':'none';const hay=!!(p&&p.foto)&&!vid;b.style.display=hay?'block':'none';if(!hay)return;
  b.disabled=fondoBusy;b.textContent=fondoBusy?'Quitando fondo…':p.fotoOrig?'↩️ Restaurar fondo':'✂️ Quitar fondo';}
 async function quitarFondo(){const p=placaActual();if(!p||!p.foto||fondoBusy)return;$('fondoMsg').textContent='';
  if(p.fotoOrig){p.foto=p.fotoOrig;p.fotoOrig=null;draw();return;} // zoom, posición X e Y quedan como estaban
@@ -357,15 +398,19 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
  if(p.tipo==='contexto')body=`<div class="lab">Texto</div><textarea data-f="texto" rows="5" placeholder="Párrafo de contexto, con **negritas**">${esc(p.texto)}</textarea>`;
  if(p.tipo==='cierre')body=`<div class="lab">Título</div><textarea data-f="cita" rows="2">${esc(p.cita)}</textarea><div class="lab">Bajada</div><textarea data-f="texto" rows="2">${esc(p.texto)}</textarea><small>El #hashtag va solo en azul y negrita.</small>`;
- if(p.tipo==='portada'||p.tipo==='contexto'||p.tipo==='cierre')body+=`<div class="lab">Foto</div><div class="file"><label>${p.foto?'Cambiar foto':'Subir foto'}<input type="file" accept="image/*" hidden></label>${p.foto?'<button class="btn g" data-q style="padding:9px 12px">Quitar</button>':''}</div>`+
-  (p.foto?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
-  (p.tipo!=='portada'?bloqueIA(p):'')+
+ if(p.tipo==='portada'||p.tipo==='contexto'||p.tipo==='cierre'||p.tipo==='video')body+=`<div class="lab">${p.tipo==='video'?'Video':'Foto o video'}</div><div class="file"><label>${p.foto?(p.foto.video?'Cambiar video':'Cambiar'):(p.tipo==='video'?'Subir video':'Subir foto o video')}<input type="file" accept="${p.tipo==='video'?'video/*':'image/*,video/*'}" hidden></label>${p.foto?'<button class="btn g" data-q style="padding:9px 12px">Quitar</button>':''}</div>`+
+  (p.foto&&p.foto.video?`<small>Video: se ve en movimiento en la vista previa. Bajalo con «Descargar video de la placa».</small>`:'')+(p.foto&&!p.foto.video?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
+  (p.tipo!=='portada'&&p.tipo!=='video'?bloqueIA(p):'')+
   `<label class="chkbox"><input type="checkbox" data-c="bn" ${p.bn?'checked':''}> Blanco y negro</label>`+
+  `<div class="lab">Capas <small style="font-weight:400;text-transform:none">fondo → foto → gráficos → textos → zócalo</small></div>`+
+  `<label class="chkbox"><input type="checkbox" data-c="trama" ${p.trama!==false?'checked':''}> Trama de fondo</label>`+
+  (p.tipo!=='video'?`<label class="chkbox"><input type="checkbox" data-c="bloque" ${p.bloque!==false?'checked':''}> Bloque celeste</label>`+
+  `<label class="chkbox"><input type="checkbox" data-c="fotoArriba" ${p.fotoArriba?'checked':''}> Foto por delante de textos y gráficos</label>`:'')+
   (p.foto&&!p.foto.recorte?`<div class="lab">Ajuste</div><div class="seg">${[['entera','Foto entera'],['llenar','Llenar caja']].map(([k,t])=>`<button type="button" data-fa="fit" data-v="${k}" class="${(p.fit||'llenar')===k?'on':''}">${t}</button>`).join('')}</div>`:'')+
   `<div class="lab">Contenedor</div><div class="seg">${[['caja','Caja de foto'],['libre','Toda la placa']].map(([k,t])=>`<button type="button" data-fa="caja" data-v="${k}" class="${(p.caja||'caja')===k?'on':''}">${t}</button>`).join('')}</div>`+
   rango('Escala (%)','zoom',10,300,Math.round((p.zoom||1)*100))+`<div class="row"><div>${rango('Horizontal (%)','dxp',-100,200,Math.round((p.dx||0)/10.8+50))}</div><div>${rango('Vertical (%)','dyp',-100,200,Math.round((p.dy||0)/13.5+50))}</div></div>`+
   `<button type="button" class="btn g" data-centrar style="padding:6px 10px;font-size:12px">Centrar foto</button>`;
- if(p.tipo!=='cierre')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
+ if(p.tipo!=='cierre'&&p.tipo!=='video')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
  d.innerHTML=head+body;
  const sel=()=>{if(car&&st.page!==i){st.page=i;document.querySelectorAll('.pg').forEach((x,j)=>x.classList.toggle('on',j===i));}};
  d.addEventListener('focusin',()=>{sel();draw();});
@@ -454,10 +499,10 @@ function ui(){const car=st.pre==='carrusel';
  seg($('tool'),TOOLS,st.tool,k=>{st.tool=k;ui();draw();},!usaTool);
  $('toolHelp').textContent=usaTool?{color:'La palabra clave entre //doble barra// cambia de color. Sin marca, la cita queda pareja.',solapa:'Además del color, una pestaña en el margen a la altura de la palabra clave.',luz:'La palabra clave se enciende. Solo piezas especiales.'}[st.tool]:'En la portada, la historia y la portada de YouTube la palabra clave va siempre resaltada en celeste. La solapa y la luz de pizarra se usan en las placas con cita.';
  show('docBox',car);show('toolStep',true);show('addPg',car);
- $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':'La portada';
+ $('pagesLab').dataset.t=car?'Placas del carrusel':st.pre==='cita'?'La placa':st.pre==='video'?'El video':'La portada';show('chatBox',car);
  let n=0;document.querySelectorAll('.pan .step').forEach(el=>{if(el.style.display==='none')return;const l=el.querySelector(':scope>label');if(!l)return;n++;l.textContent=`${n} · ${l.dataset.t}`;});
  const PG=$('pages');PG.innerHTML='';
- if(car)st.placas.forEach((p,i)=>PG.appendChild(tarjeta(p,i)));else PG.appendChild(tarjeta(st.pre==='cita'?st.unica:portadaP(),0));
+ if(car)st.placas.forEach((p,i)=>PG.appendChild(tarjeta(p,i)));else PG.appendChild(tarjeta(st.pre==='cita'?st.unica:st.pre==='video'?st.vid:portadaP(),0));
  // animación y video en todos los formatos: en el carrusel, de la placa que está en pantalla
  show('anim',true);show('dlVid',true);
  $('note').textContent=car?'El .zip trae el carrusel numerado, la historia y la portada de YouTube. La animación y el video son de la placa que estás viendo.':'El video sirve para el feed, historias y reels. En Instagram, una imagen fija no se mueve.';
@@ -523,9 +568,53 @@ function slug(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/
 function nombre(suf,ext){const f=ficha();return `${slug(f.empresa||f.nombre)||'jueves-de-ceos'}-${suf}.${ext||'jpg'}`;}
 function blob(){return new Promise(r=>cv.toBlob(r,'image/jpeg',.95));}
 function bajar(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
-function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0');return {portada:'portada',cita:'placa',historia:'historia',youtube:'youtube'}[st.pre];}
+function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0');return {portada:'portada',cita:'placa',historia:'historia',youtube:'youtube',video:'video'}[st.pre];}
 $('dl').onclick=async()=>{draw();bajar(await blob(),nombre(sufijo()));};
 $('grilla').onchange=guiasUI;
+/* ---------- logo de la empresa libre ---------- */
+function logoUI(){$('logoLibre').checked=st.logoL.on;$('logoCtl').style.display=st.logoL.on?'':'none';$('logoX').value=st.logoL.x;$('logoY').value=st.logoL.y;$('logoE').value=st.logoL.e;}
+$('logoLibre').onchange=()=>{st.logoL.on=$('logoLibre').checked;logoUI();draw();};
+['logoX','logoY','logoE'].forEach(id=>$(id).addEventListener('input',()=>{st.logoL[{logoX:'x',logoY:'y',logoE:'e'}[id]]=+$(id).value;draw();}));
+logoUI();
+
+/* ---------- video en una placa: vista previa en movimiento y descarga en MP4 ---------- */
+let vidLoop=false;
+function videoLoop(){if(vidLoop)return;vidLoop=true;const tick=()=>{const p=placaActual();
+ if(p&&p.foto&&p.foto.video){if(!playing){const L=paginas();dibujar(L[st.page],{});}requestAnimationFrame(tick);}else vidLoop=false;};requestAnimationFrame(tick);}
+$('dlPlacaVid').onclick=async()=>{const p=placaActual();if(!p||!p.foto||!p.foto.video||playing||!window.MediaRecorder)return;
+ const v=p.foto.img,btn=$('dlPlacaVid');const dur=Math.min(v.duration||10,180);
+ const types=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm'];const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+ const stream=cv.captureStream(30);
+ try{if(!v._dest){const ac=new AudioContext();const src=ac.createMediaElementSource(v);v._dest=ac.createMediaStreamDestination();src.connect(v._dest);v._ac=ac;}
+  await v._ac.resume();v._dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));}catch(e){} // sin audio si el navegador no deja
+ const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ playing=true;btn.disabled=true;btn.textContent='Grabando… 0 %';v.loop=false;v.muted=false;v.currentTime=0;
+ await new Promise(r=>{v.onseeked=r;setTimeout(r,800);});
+ rec.onstop=()=>{bajar(new Blob(chunks,{type}),nombre(st.pre==='video'?'video':sufijo()+'_video',type.includes('mp4')?'mp4':'webm'));btn.disabled=false;btn.textContent='Descargar video de la placa (MP4)';
+  playing=false;v.loop=true;v.muted=true;v.play().catch(()=>{});videoLoop();};
+ rec.start(250);await v.play().catch(()=>{});const L=paginas();
+ const step=()=>{dibujar(L[st.page],{});btn.textContent=`Grabando… ${Math.round(100*v.currentTime/dur)} %`;
+  if(!v.ended&&v.currentTime<dur)requestAnimationFrame(step);else{v.pause();rec.stop();}};requestAnimationFrame(step);};
+
+/* ---------- mini-chat: texto en bruto -> placas del carrusel ---------- */
+const CHAT=[];let chatPrev=null,chatBusy=false;
+function chatUI(){$('chatLog').innerHTML=CHAT.map(m=>`<div class="m ${m.rol==='user'?'u':'a'}">${esc(m.texto)}</div>`).join('');$('chatLog').scrollTop=1e6;
+ $('chatBtn').disabled=chatBusy;$('chatBtn').textContent=chatBusy?'Armando…':'Enviar';$('chatUndo').style.display=chatPrev?'':'none';}
+async function chatEnviar(){if(chatBusy)return;const texto=$('chatTxt').value.trim(),ped=$('chatPed').value.trim();
+ if(texto.length<40){$('chatMsg').textContent='Pegá primero el texto en bruto (al menos un párrafo).';return;}
+ CHAT.push({rol:'user',texto:ped||'Armá el carrusel.'});$('chatPed').value='';chatBusy=true;$('chatMsg').textContent='Esto tarda entre 10 y 40 segundos.';chatUI();
+ let r=null;try{r=await (await fetch('/ambito/api/armar-placas',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({plantilla:'Jueves de CEOs',texto,pedido:ped,historial:CHAT.slice(0,-1)})})).json();}catch(e){r=null;}
+ chatBusy=false;
+ if(!r||!r.ok||!Array.isArray(r.placas)||!r.placas.length){CHAT.pop();$('chatMsg').textContent=r&&r.codigo==='cupo'?'Llegaste al tope de pedidos por hora. Probá en un rato.':'No se pudo armar ahora. Probá de nuevo en un rato.';chatUI();return;}
+ chatPrev={placas:st.placas,ficha:ficha()};let nc=0;
+ const pl=r.placas.map(x=>{const o={cita:x.cita||'',texto:x.texto||''};if(x.tipo==='cita'){Object.assign(o,nc%2?{fondo:'gris',color:'azul'}:{fondo:'celeste',color:'gris'});nc++;}return placa(x.tipo,o);});
+ const fotos=st.placas.filter(p=>p.foto);pl.forEach(p=>{const v=fotos.find(f=>f.tipo===p.tipo);if(v&&p.tipo!=='cita'){['foto','zoom','dx','dy','fit','caja','bn','trama','bloque','fotoArriba'].forEach(k=>p[k]=v[k]);}});
+ st.placas=pl;const fi=r.ficha||{};if(fi.nombre)$('fNom').value=fi.nombre;if(fi.cargo)$('fCar').value=fi.cargo;if(fi.empresa)$('fEmp').value=fi.empresa;
+ CHAT.push({rol:'model',texto:r.respuesta||`Listo: ${pl.length} placas.`});$('chatMsg').textContent=`Se armaron ${pl.length} placas. Podés pedir cambios en el chat.`;st.page=0;ui();draw();chatUI();}
+$('chatBtn').onclick=chatEnviar;$('chatPed').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chatEnviar();}});
+$('chatUndo').onclick=()=>{if(!chatPrev)return;st.placas=chatPrev.placas;const f=chatPrev.ficha;$('fNom').value=f.nombre||'';$('fCar').value=f.cargo||'';$('fEmp').value=f.empresa||'';chatPrev=null;$('chatMsg').textContent='Volvieron las placas de antes.';st.page=0;ui();draw();chatUI();};
+
 // arrastrar y soltar una foto sobre la vista previa: va a la placa que se está viendo (si lleva foto)
 (()=>{const z=$('cvbox');z.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();z.classList.add('over');}});
  z.addEventListener('dragleave',()=>z.classList.remove('over'));
@@ -566,14 +655,14 @@ const BK='ambito_jueves_borradores';
 function borradores(){try{return JSON.parse(localStorage.getItem(BK)||'{}');}catch(e){return {};}}
 function listar(){const b=borradores();const ks=Object.keys(b).sort((x,y)=>(b[y].fecha||'').localeCompare(b[x].fecha||''));
  $('bList').innerHTML=ks.length?ks.map(k=>`<option value="${esc(k)}">${esc(k)} · ${esc((b[k].fecha||'').slice(0,16).replace('T',' '))}</option>`).join(''):'<option value="">(sin borradores)</option>';}
-const empacar=p=>Object.assign({},p,{foto:p.foto?p.foto.src:null,fotoOrig:undefined,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
+const empacar=p=>Object.assign({},p,{foto:p.foto&&!p.foto.video?p.foto.src:null,fotoOrig:undefined,gen:p.gen&&p.gen.ok?{ok:true}:undefined}); // del estado de la imagen generada solo se guarda que la foto lo es
 async function desempacar(p){const n=Object.assign(placa(p.tipo),p);n.foto=p.foto?await prepararFoto(p.foto):null;return n;}
 $('bSave').onclick=()=>{const t=$('bTit').value.trim()||ficha().empresa||'Borrador';const b=borradores();
- b[t]={fecha:new Date().toISOString(),pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,placas:st.placas.map(empacar),unica:empacar(st.unica)};
+ b[t]={fecha:new Date().toISOString(),pre:st.pre,tool:st.tool,ficha:ficha(),logo:st.logo?st.logo.src:null,logoL:st.logoL,placas:st.placas.map(empacar),unica:empacar(st.unica)};
  try{localStorage.setItem(BK,JSON.stringify(b));$('bMsg').textContent=`Guardado: ${t}`;}catch(e){$('bMsg').textContent='No entró en el navegador (fotos muy pesadas). Probá con fotos más livianas.';}listar();};
 $('bOpen').onclick=async()=>{const k=$('bList').value;const d=borradores()[k];if(!d)return;
  st.pre=d.pre||'carrusel';st.tool=d.tool||'color';$('fNom').value=d.ficha.nombre||'';$('fCar').value=d.ficha.cargo||'';$('fEmp').value=d.ficha.empresa||'';
- st.logo=d.logo?await prepararFoto(d.logo):null;st.placas=await Promise.all(d.placas.map(desempacar));st.unica=await desempacar(d.unica);st.page=0;$('bTit').value=k;$('bMsg').textContent=`Abierto: ${k}`;ui();draw();};
+ st.logo=d.logo?await prepararFoto(d.logo):null;st.logoL=d.logoL||{on:false,x:85,y:20,e:100};st.placas=await Promise.all(d.placas.map(desempacar));st.unica=await desempacar(d.unica);st.page=0;$('bTit').value=k;$('bMsg').textContent=`Abierto: ${k}`;ui();draw();};
 $('bDel').onclick=()=>{const k=$('bList').value;if(!k||!confirm(`¿Borrar el borrador "${k}"? No se puede deshacer.`))return;const b=borradores();delete b[k];localStorage.setItem(BK,JSON.stringify(b));$('bMsg').textContent=`Borrado: ${k}`;listar();};
 
 /* ---------- precarga desde el Analista Editorial ---------- */
