@@ -66,6 +66,7 @@ input[type=range]{width:100%}
 .ai-reglas input,.ai-reglas textarea{width:100%;box-sizing:border-box;font-size:12.5px}
 .ai-reglas .ar-tema{font-size:11.5px;color:#02407a;font-weight:700}
 .ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
+.cvbox.over{outline:2px dashed #0088cd;outline-offset:4px;border-radius:10px}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:#fff;font-style:normal}
@@ -190,14 +191,17 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  const gd=gx.getImageData(0,0,g.width,g.height);const p=gd.data;for(let i=0;i<p.length;i+=4){const v=Math.round(p[i]*.299+p[i+1]*.587+p[i+2]*.114);p[i]=p[i+1]=p[i+2]=v;}gx.putImageData(gd,0,0);
  const keep=recorte?img.toDataURL('image/png'):img.toDataURL('image/jpeg',.9);
  return {img,gris:g,recorte,src:keep};});}
+// Foto subida: entera dentro de la caja, sin recorte; la CM la acomoda con escala y posición.
+async function subirFoto(p,f){if(!p||!f||!/^image\//.test(f.type))return;genReset(p);p.fotoOrig=null;p.foto=await prepararFoto(await leerArchivo(f));
+ p.fit='entera';p.zoom=1;p.dx=0;p.dy=0;const i=paginas().findIndex(g=>g.p===p);if(i>=0)st.page=i;ui();draw();}
 function leerArchivo(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);});}
 
 function ponerFoto(p,caja,alto,cx,base,tope,k,alpha){const f=p.foto;if(!f)return;k=k||1;const im=(p.bn?f.gris:f.img);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
- const z=p.zoom||1,dx=(p.dx||0)*k,dy=(p.dy||0)*k;
- if(f.recorte){const h=alto*z,w=im.width*h/im.height,x=cx-w/2+dx,y=base-h+dy;if(tope!=null){ctx.beginPath();ctx.rect(0,0,99999,tope);ctx.clip();}ctx.drawImage(im,x,y,w,h);}
- else{const [x0,y0,x1,y1]=caja,w=x1-x0,h=y1-y0,e=Math.max(w/im.width,h/im.height)*z,iw=im.width*e,ih=im.height*e;
-  let ox=(iw-w)/2-dx,oy=(ih-h)/2-dy;ox=Math.min(Math.max(ox,0),iw-w);oy=Math.min(Math.max(oy,0),ih-h);
-  ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();ctx.drawImage(im,x0-ox,y0-oy,iw,ih);}
+ const z=p.zoom||1,dx=(p.dx||0)*k,dy=(p.dy||0)*k,libre=p.caja==='libre';
+ if(f.recorte){const h=alto*z,w=im.width*h/im.height,x=cx-w/2+dx,y=base-h+dy;if(tope!=null&&!libre){ctx.beginPath();ctx.rect(0,0,99999,tope);ctx.clip();}ctx.drawImage(im,x,y,w,h);}
+ else{ // «entera»: la foto completa dentro de la caja; «llenar»: cubre la caja. Sin topes: se mueve libre.
+  const [x0,y0,x1,y1]=caja,w=x1-x0,h=y1-y0,e=(p.fit==='entera'?Math.min:Math.max)(w/im.width,h/im.height)*z,iw=im.width*e,ih=im.height*e;
+  if(!libre){ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();}ctx.drawImage(im,x0+(w-iw)/2+dx,y0+(h-ih)/2+dy,iw,ih);}
  ctx.restore();}
 function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)return;const e=Math.min(wm/im.width,hm/im.height);ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
 
@@ -357,7 +361,10 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   (p.foto?`<small>${p.foto.recorte?'Foto recortada: se apoya sobre el bloque celeste.':'Foto con fondo: llena el bloque celeste. Para el look de las piezas, subí un PNG recortado.'}</small>`:'')+
   (p.tipo!=='portada'?bloqueIA(p):'')+
   `<label class="chkbox"><input type="checkbox" data-c="bn" ${p.bn?'checked':''}> Blanco y negro</label>`+
-  rango('Zoom','zoom',50,200,Math.round((p.zoom||1)*100))+`<div class="row"><div>${rango('Horizontal','dx',-400,400,p.dx||0)}</div><div>${rango('Vertical','dy',-400,400,p.dy||0)}</div></div>`;
+  (p.foto&&!p.foto.recorte?`<div class="lab">Ajuste</div><div class="seg">${[['entera','Foto entera'],['llenar','Llenar caja']].map(([k,t])=>`<button type="button" data-fa="fit" data-v="${k}" class="${(p.fit||'llenar')===k?'on':''}">${t}</button>`).join('')}</div>`:'')+
+  `<div class="lab">Contenedor</div><div class="seg">${[['caja','Caja de foto'],['libre','Toda la placa']].map(([k,t])=>`<button type="button" data-fa="caja" data-v="${k}" class="${(p.caja||'caja')===k?'on':''}">${t}</button>`).join('')}</div>`+
+  rango('Escala (%)','zoom',10,300,Math.round((p.zoom||1)*100))+`<div class="row"><div>${rango('Horizontal (%)','dxp',-100,200,Math.round((p.dx||0)/10.8+50))}</div><div>${rango('Vertical (%)','dyp',-100,200,Math.round((p.dy||0)/13.5+50))}</div></div>`+
+  `<button type="button" class="btn g" data-centrar style="padding:6px 10px;font-size:12px">Centrar foto</button>`;
  if(p.tipo!=='cierre')body+=rango('Tamaño de letra','escala',60,130,Math.round((p.escala||1)*100));
  d.innerHTML=head+body;
  const sel=()=>{if(car&&st.page!==i){st.page=i;document.querySelectorAll('.pg').forEach((x,j)=>x.classList.toggle('on',j===i));}};
@@ -367,10 +374,14 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const j=i+ +b.dataset.m;if(j<0||j>=st.placas.length)return;[st.placas[i],st.placas[j]]=[st.placas[j],st.placas[i]];st.page=j;ui();draw();});
   d.querySelector('.x').onclick=()=>{st.placas.splice(i,1);st.page=Math.max(0,i-1);ui();draw();};}
  d.querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{p[el.dataset.f]=el.value;sel();draw();});
- d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value;p[el.dataset.r]=(el.dataset.r==='zoom'||el.dataset.r==='escala')?v/100:v;sel();draw();});
+ d.querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{const v=+el.value,r=el.dataset.r;
+  if(r==='dxp')p.dx=(v-50)*10.8;else if(r==='dyp')p.dy=(v-50)*13.5; // % del lienzo; 50 = posición de la plantilla
+  else p[r]=(r==='zoom'||r==='escala')?v/100:v;sel();draw();});
+ d.querySelectorAll('[data-fa]').forEach(el=>el.onclick=()=>{p[el.dataset.fa]=el.dataset.v;sel();ui();draw();});
+ const cen=d.querySelector('[data-centrar]');if(cen)cen.onclick=()=>{p.zoom=1;p.dx=0;p.dy=0;sel();ui();draw();};
  d.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{p[el.dataset.c]=el.checked;sel();draw();});
  d.querySelectorAll('[data-s]').forEach(el=>{const k=el.dataset.s;const o=k==='fondo'?{celeste:'Celeste',gris:'Gris'}:{gris:'Gris oscuro',azul:'Azul'};seg(el,o,p[k],v=>{p[k]=v;sel();ui();draw();});});
- const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;genReset(p);p.fotoOrig=null;p.foto=await prepararFoto(await leerArchivo(f));sel();ui();draw();};
+ const fi=d.querySelector('input[type=file]');if(fi)fi.onchange=e=>subirFoto(p,e.target.files[0]);
  const q=d.querySelector('[data-q]');if(q)q.onclick=()=>{genReset(p);p.fotoOrig=null;p.foto=null;ui();draw();};
  const ai=d.querySelector('.ai');if(ai)cablearIA(d,ai,p,i);
  return d;}
@@ -433,7 +444,7 @@ async function iaGenerar(d,p){const g=genDe(p);if(g.busy)return;
  const foto=await prepararFoto(r.imagen); // misma preparación que una foto subida, sin forzar blanco y negro
  if(!vigente())return;
  if(!foto){falla(AI_ERR_RED);return;}
- p.fotoOrig=null;p.foto=foto;g.busy=false;g.ok=true;g.prompt=r.prompt||'';g.msg=r.aviso?'Imagen generada. '+r.aviso:'Imagen generada · podés ajustar zoom y encuadre.';g.cl=r.aviso?'warn':'ok';
+ p.fotoOrig=null;p.foto=foto;p.fit='llenar';g.busy=false;g.ok=true;g.prompt=r.prompt||'';g.msg=r.aviso?'Imagen generada. '+r.aviso:'Imagen generada · podés ajustar zoom y encuadre.';g.cl=r.aviso?'warn':'ok';
  ui();draw();const t=document.querySelectorAll('.pg')[st.pre==='carrusel'?st.placas.indexOf(p):0];const b=t&&t.querySelector('.ai-btn');if(b)b.focus();}
 function ui(){const car=st.pre==='carrusel';
  seg($('pre'),Object.fromEntries(Object.entries(PRE).map(([k,v])=>[k,v.n])),st.pre,k=>{st.pre=k;st.page=0;ui();draw();});
@@ -514,7 +525,12 @@ function blob(){return new Promise(r=>cv.toBlob(r,'image/jpeg',.95));}
 function bajar(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
 function sufijo(){if(st.pre==='carrusel')return String(st.page+1).padStart(2,'0');return {portada:'portada',cita:'placa',historia:'historia',youtube:'youtube'}[st.pre];}
 $('dl').onclick=async()=>{draw();bajar(await blob(),nombre(sufijo()));};
-$('grilla').onchange=guiasUI;$('fondoBtn').onclick=quitarFondo;
+$('grilla').onchange=guiasUI;
+// arrastrar y soltar una foto sobre la vista previa: va a la placa que se está viendo (si lleva foto)
+(()=>{const z=$('cvbox');z.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();z.classList.add('over');}});
+ z.addEventListener('dragleave',()=>z.classList.remove('over'));
+ z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');const p=placaActual();
+  if(p&&['portada','contexto','cierre'].includes(p.tipo))subirFoto(p,e.dataTransfer.files[0]);});})();$('fondoBtn').onclick=quitarFondo;
 // .zip sin compresión (las JPG ya vienen comprimidas)
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}

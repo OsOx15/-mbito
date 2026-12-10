@@ -63,6 +63,8 @@ input[type=range]{width:100%}
 .ai-reglas input,.ai-reglas textarea{width:100%;box-sizing:border-box;font-size:12.5px}
 .ai-reglas .ar-tema{font-size:11.5px;color:#02407a;font-weight:700}
 .ai-reglas .ar-msg{font-size:11.5px;color:var(--gris)}.ai-reglas .ar-msg:empty{display:none}
+.drop{flex-wrap:wrap}.drop-t{font-size:12px;color:var(--gris)}.drop.over,.cvbox.over{outline:2px dashed #0088cd;outline-offset:4px;border-radius:10px}
+.lab.rng{display:flex;justify-content:space-between}.lab.rng output{font-weight:600;color:#02407a}
 .chk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .chk li{display:flex;gap:9px;font-size:13.5px;line-height:1.35;align-items:flex-start}
 .chk li i{flex:none;width:18px;height:18px;border-radius:50%;margin-top:1px;display:flex;align-items:center;justify-content:center;font:900 11px Lato;color:#fff;font-style:normal}
@@ -140,9 +142,13 @@ input[type=text],input[type=date],textarea,select{border:1px solid #cbd5e1;font-
   <div class="row" style="margin-top:10px"><div><div class="lab">Fecha</div><input type="date" id="efeDate" value="2026-07-09"></div><div><div class="lab">Año del hecho</div><input type="text" id="efeYear" value="1816" placeholder="ej.: 1816"></div></div>
   <small>El día, el mes, la semana y los años se calculan solos con la fecha.</small></div>
  <div class="step" id="phBox"><label data-t="Foto"></label>
-  <div class="file"><label for="ph">Subir foto</label><input type="file" id="ph" accept="image/*" hidden><button class="btn g" id="phClear" style="padding:9px 12px">Quitar</button></div>
-  <div class="lab" style="margin-top:10px">Encuadre vertical</div><input type="range" id="phY" min="0" max="100" value="35">
-  <div class="lab">Zoom</div><input type="range" id="phZ" min="100" max="200" value="100">
+  <div class="file drop" id="phDrop"><label for="ph">Subir foto</label><input type="file" id="ph" accept="image/*" hidden><button class="btn g" id="phClear" style="padding:9px 12px">Quitar</button><span class="drop-t">o arrastrala acá o sobre la placa</span></div>
+  <div class="lab" style="margin-top:10px">Ajuste</div><div class="seg" id="phFit"></div>
+  <div class="lab">Contenedor</div><div class="seg" id="phCaja"></div>
+  <div class="lab rng">Escala <output id="phZo">100 %</output></div><input type="range" id="phZ" min="10" max="300" value="100">
+  <div class="row"><div><div class="lab rng">Horizontal <output id="phXo">50 %</output></div><input type="range" id="phX" min="-100" max="200" value="50"></div>
+   <div><div class="lab rng">Vertical <output id="phYo">50 %</output></div><input type="range" id="phY" min="-100" max="200" value="50"></div></div>
+  <button type="button" class="btn g" id="phReset" style="padding:6px 10px;margin-top:6px;font-size:12px">Centrar foto</button>
   <details class="ai" id="aiBox">
    <summary id="aiSum">¿Querés generar una imagen para esta placa?</summary>
    <div class="ai-b">
@@ -323,8 +329,23 @@ function ui(){
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 $('addPg').onclick=()=>{P().push(SEC[st.sec].quote?{tg:'',q:'',n:'',c:'',ctx:'',fy:.35}:{type:'texto',a:'',c:''});ui();st.page=P().length;draw();};
 ['tit','baj','cin2','cifra','viejo','cieT','cieB','qNom','qCar','qCtx','efeDate','efeYear'].forEach(id=>$(id).addEventListener('input',()=>{if(['tit','baj','cin2','qNom','qCar','qCtx'].includes(id))st.custom=true;if(id==='cieT'||id==='cieB')st.cie[st.cieMode]={t:$('cieT').value,b:$('cieB').value};pedirDraw();}));
-['phY','phZ'].forEach(id=>$(id).addEventListener('input',pedirDraw));
-$('ph').onchange=e=>{const f=e.target.files[0];if(!f)return;aiCancel();const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;aiGen=false;$('aiPrompt').textContent='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};im.src=r.result;};r.readAsDataURL(f);};
+/* ---------- foto libre: ajuste, contenedor, escala y posición ---------- */
+// Foto subida: entera dentro de la caja (sin recorte) y la CM la acomoda; demo e imagen generada: llenan la caja.
+st.fit='llenar';st.caja='caja';
+function fotoUI(){seg($('phFit'),{entera:'Foto entera',llenar:'Llenar caja'},st.fit,k=>{st.fit=k;fotoUI();draw();});
+ seg($('phCaja'),{caja:'Caja de foto',libre:'Toda la placa'},st.caja,k=>{st.caja=k;fotoUI();draw();});
+ $('phZo').textContent=$('phZ').value+' %';$('phXo').textContent=$('phX').value+' %';$('phYo').textContent=$('phY').value+' %';}
+function fotoReset(fit){if(fit)st.fit=fit;$('phZ').value=100;$('phX').value=50;$('phY').value=50;fotoUI();}
+['phX','phY','phZ'].forEach(id=>$(id).addEventListener('input',()=>{fotoUI();pedirDraw();}));
+$('phReset').onclick=()=>{fotoReset();draw();};
+function cargarFoto(f){if(!f||!/^image\//.test(f.type))return;aiCancel();const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photoImg=im;st.demo=false;aiGen=false;fotoReset('entera');$('aiPrompt').textContent='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};im.src=r.result;};r.readAsDataURL(f);}
+$('ph').onchange=e=>cargarFoto(e.target.files[0]);
+// arrastrar y soltar: sobre el cargador o sobre la vista previa
+[$('phDrop'),document.querySelector('.cvbox')].forEach(z=>{
+ z.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();z.classList.add('over');}});
+ z.addEventListener('dragleave',()=>z.classList.remove('over'));
+ z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&$('phBox').style.display!=='none')cargarFoto(f);});});
+fotoUI();
 $('grilla').onchange=guiasUI;
 $('phClear').onclick=()=>{aiCancel();photoImg=null;st.demo=false;aiGen=false;$('aiPrompt').textContent='';$('ph').value='';aiUI(SEC[st.sec],st.fmt==='carrusel');draw();};
 /* ---------- generar imagen con IA ---------- */
@@ -365,7 +386,7 @@ async function aiGenerar(){
  const cargada=await new Promise(res=>{im.onload=()=>res(true);im.onerror=()=>res(false);im.src=r.imagen;});
  if(mi!==aiSeq)return;
  if(!cargada){fin(AI_ERR_RED,'warn');return;}
- photoImg=im;st.demo=false;aiGen=true;$('aiPrompt').textContent=r.prompt?'Prompt usado: '+r.prompt:''; // zoom y encuadre se conservan; si falló, queda la imagen anterior
+ photoImg=im;st.demo=false;aiGen=true;if(st.fit==='entera'&&$('phZ').value==='100')st.fit='llenar';fotoUI();$('aiPrompt').textContent=r.prompt?'Prompt usado: '+r.prompt:''; // zoom y encuadre se conservan; si falló, queda la imagen anterior
  fin(r.aviso?'Imagen generada. '+r.aviso:'Imagen generada · podés ajustar zoom y encuadre.',r.aviso?'warn':'ok');
  aiUI(SEC[st.sec],st.fmt==='carrusel');draw();$('aiBtn').focus();}
 function loadDemo(){if(!DEMO[st.sec])return;const sec=st.sec,im=new Image();im.onload=()=>{if(sec!==st.sec||!st.demo)return;photoImg=im;draw();};im.src=DEMO[st.sec];} // si mientras cargaba cambió la sección o se subió una foto, no la pisa
@@ -420,11 +441,13 @@ function drawPlain(lay,o,color){ctx.font=font(o.weight||900,o.fs,o.family);setLS
 /* ---------- piezas ---------- */
 function trama(x,y,w,h,dark){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.fillStyle=dark?'rgba(11,27,63,.08)':'rgba(255,255,255,.10)';
  for(let yy=y+8;yy<y+h;yy+=16)for(let xx=x+8;xx<x+w;xx+=16){ctx.beginPath();ctx.arc(xx,yy,2.6,0,6.2832);ctx.fill();}ctx.restore();}
-function photo(x,y,w,h,opt){opt=opt||{};ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();const im=opt.img!==undefined?opt.img:photoImg;
+function photo(x,y,w,h,opt){opt=opt||{};ctx.save();ctx.beginPath();
+ if(opt.img===undefined&&opt.fy==null&&st.caja==='libre')ctx.rect(0,0,cv.width,cv.height);else ctx.rect(x,y,w,h);ctx.clip();const im=opt.img!==undefined?opt.img:photoImg;const main=opt.img===undefined&&opt.fy==null;
  if(!im){ctx.fillStyle='#9aa5b1';ctx.fillRect(x,y,w,h);ctx.fillStyle='rgba(255,255,255,.85)';ctx.font=font(900,40);setLS(0);ctx.textAlign='center';ctx.fillText('Subí una foto',x+w/2,y+h/2);ctx.textAlign='left';ctx.restore();return;}
- const z=opt.z||(+$('phZ').value)/100,fy=opt.fy!=null?opt.fy:(+$('phY').value)/100;
- const sc=Math.max(w/im.width,h/im.height)*z;const dw=im.width*sc,dh=im.height*sc;
- const dx=x+(w-dw)/2,dy=y+(h-dh)*fy;
+ const z=opt.z||(main?(+$('phZ').value)/100:1);
+ const sc=(main&&st.fit==='entera'?Math.min:Math.max)(w/im.width,h/im.height)*z;const dw=im.width*sc,dh=im.height*sc;
+ // foto principal: X/Y son la posición del centro de la foto en % de la caja (50 = centrada; -100 a 200 = fuera)
+ const dx=main?x+w*(+$('phX').value)/100-dw/2:x+(w-dw)/2,dy=main?y+h*(+$('phY').value)/100-dh/2:y+(h-dh)*(opt.fy!=null?opt.fy:.35);
  if(opt.gray)ctx.filter='grayscale(1) contrast(1.15)';
  if(opt.duo){ctx.fillStyle='#0B1B3F';ctx.fillRect(x,y,w,h);ctx.filter='grayscale(1) contrast(1.15) brightness(1.05)';ctx.globalAlpha=.95;ctx.globalCompositeOperation='screen';ctx.drawImage(im,dx,dy,dw,dh);ctx.globalAlpha=1;ctx.filter='none';ctx.globalCompositeOperation='multiply';ctx.fillStyle=opt.duo;ctx.fillRect(x,y,w,h);ctx.globalCompositeOperation='source-over';}
  else ctx.drawImage(im,dx,dy,dw,dh);

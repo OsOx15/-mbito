@@ -96,6 +96,43 @@ def _cargar():
     return _sesion
 
 
+# Refinado del borde (lo que hace el «alpha matting» de rembg, sin pymatting ni scipy, que no entran en 512 MB):
+# 1) umbrales: lo que el modelo da como casi fondo (< 10/255) pasa a 0 y lo casi figura (> 240/255) a opaco;
+# 2) se come 1 px del contorno (erosión) para sacar el halo del fondo y se suaviza apenas;
+# 3) descontaminación: en los píxeles semitransparentes del borde el color se reemplaza por el de la figura
+#    vecina, así no queda el «aura» del color del fondo original.
+UMBRAL_FONDO, UMBRAL_FIGURA = 10, 240
+EROSION = 3  # tamaño del filtro de mínimo (3 = 1 px)
+
+
+def refinar_bordes(im, alfa):
+    """im RGB + alfa L (mismo tamaño) → imagen RGBA con el borde limpio."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    a = np.asarray(alfa, dtype=np.float32)
+    a = np.clip((a - UMBRAL_FONDO) / (UMBRAL_FIGURA - UMBRAL_FONDO), 0.0, 1.0)
+    a_img = Image.fromarray((a * 255).astype("uint8"))
+    a_img = a_img.filter(ImageFilter.MinFilter(EROSION)).filter(ImageFilter.GaussianBlur(0.7))
+    a = np.asarray(a_img, dtype=np.float32) / 255.0
+    a[a < 0.02] = 0.0
+
+    rgb = np.asarray(im, dtype=np.float32)
+    firme = (a > 0.95).astype(np.float32)
+    radio = max(3, round(max(im.size) / 300))
+    pre = Image.fromarray((rgb * firme[..., None]).astype("uint8")).filter(ImageFilter.BoxBlur(radio))
+    peso = Image.fromarray((firme * 255).astype("uint8")).filter(ImageFilter.BoxBlur(radio))
+    pre = np.asarray(pre, dtype=np.float32)
+    peso = np.asarray(peso, dtype=np.float32)[..., None] / 255.0
+    color_figura = np.where(peso > 0.01, pre / np.maximum(peso, 0.01), rgb)
+    borde = ((a > 0) & (a < 0.95))[..., None]
+    rgb = np.where(borde, color_figura, rgb)
+
+    salida = Image.fromarray(np.clip(rgb, 0, 255).astype("uint8"), "RGB").convert("RGBA")
+    salida.putalpha(Image.fromarray((a * 255).astype("uint8")))
+    return salida
+
+
 def quitar_fondo(datos: bytes) -> bytes:
     """Bytes de una imagen (JPEG, PNG, WebP…) → PNG RGBA con el fondo transparente."""
     import numpy as np
@@ -122,9 +159,7 @@ def quitar_fondo(datos: bytes) -> bytes:
         mascara = sesion.run(None, {sesion.get_inputs()[0].name: x})[0][0, 0]
     mascara = (mascara - mascara.min()) / (mascara.max() - mascara.min() + 1e-8)
     alfa = Image.fromarray((mascara * 255).astype("uint8")).resize(im.size, Image.LANCZOS)
-
-    salida = im.convert("RGBA")
-    salida.putalpha(alfa)
+    salida = refinar_bordes(im, alfa)
     buffer = io.BytesIO()
     salida.save(buffer, "PNG", optimize=True)
     return buffer.getvalue()
