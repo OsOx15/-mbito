@@ -106,3 +106,27 @@ input[type=range],input[type=checkbox]{accent-color:var(--a)}
 /* barra de acciones y borradores de Jueves de CEOs en modo oscuro */
 :root[data-modo=dark] .acciones,:root[data-modo=dark] .bors,:root[data-modo=dark] .bor{background:#151a2b!important;border-color:#2a3148!important;color:#eef0f6}
 :root[data-modo=dark] .acciones{border-color:#0088CD!important}:root[data-modo=dark] .bors h2{color:#eef0f6}
+/* modo oscuro: Estudio de Plantillas, asistente de IA, reglas visuales y ayudas (antes quedaban en blanco) */
+:root[data-modo=dark] .estudio{background:#111827!important;border-color:#7a3d5a!important}
+:root[data-modo=dark] .estudio>summary{color:#F5B8D2!important}:root[data-modo=dark] .estudio>summary small{color:#C99AB0!important}
+:root[data-modo=dark] .estudio,:root[data-modo=dark] .estudio label,:root[data-modo=dark] .estudio b,:root[data-modo=dark] .estudio span,
+:root[data-modo=dark] .estudio output,:root[data-modo=dark] .estudio .lab,:root[data-modo=dark] .estudio small{color:#E2E8F0!important}
+:root[data-modo=dark] .estudio .e-info,:root[data-modo=dark] .estudio .e-msg{color:#CBD5E1!important}
+:root[data-modo=dark] .eg{border-top-color:rgba(148,163,184,.16)!important}
+:root[data-modo=dark] .eg-l{color:#F5B8D2!important}
+:root[data-modo=dark] .estudio input[type=checkbox],:root[data-modo=dark] .estudio input[type=range]{accent-color:#F5B8D2}
+:root[data-modo=dark] .e-info,:root[data-modo=dark] .e-msg,:root[data-modo=dark] .ai-nota,:root[data-modo=dark] .ai .ai-nota{color:#CBD5E1!important}
+:root[data-modo=dark] .ai{background:#111827!important;border-color:#2a3148!important}
+:root[data-modo=dark] .ai>summary{color:#8aa6ff!important}
+:root[data-modo=dark] .ai label,:root[data-modo=dark] .ai b,:root[data-modo=dark] .ai span{color:#E2E8F0}
+:root[data-modo=dark] .ai-reglas{background:#0F172A!important;border-color:#3a4462!important}
+:root[data-modo=dark] .ai-reglas summary,:root[data-modo=dark] .ai-reglas .ar-tema{color:#9FC3FF!important}
+:root[data-modo=dark] .ai-reglas label,:root[data-modo=dark] .ai-reglas .ar-msg{color:#CBD5E1!important}
+:root[data-modo=dark] .kwtip{background:#132a44!important;color:#BFE3FF!important}
+:root[data-modo=dark] .kwtip b{color:#E8F1F8!important}
+:root[data-modo=dark] output{color:#9FC3FF!important}
+:root[data-modo=dark] .ac-l{background:#2e2610!important;color:#F3D58A!important;border-color:#5a4a1a!important}
+:root[data-modo=dark] .ac-l:hover{background:#3a3014!important}
+:root[data-modo=dark] .ac-b{background:#2a1420!important;color:#FF9C8F!important;border-color:#5a2433!important}
+:root[data-modo=dark] .ac-b:hover{background:#351a28!important}
+:root[data-modo=dark] .bors-err{color:#FF9C8F!important}

@@ -1022,17 +1022,65 @@ def _link_menu(pagina) -> None:
         st.page_link(pagina, label=etiqueta, icon=icono, width="content")
 
 
+def _cambiar_mi_clave() -> None:
+    """Cambio de contraseña propio desde el menú del usuario: pide la actual, la nueva y la confirmación."""
+    from services import auth_manager as am
+
+    s = st.session_state
+    u = s.get("usuario") or {}
+    actual, nueva, conf = s.get("yo_actual", ""), s.get("yo_nueva", ""), s.get("yo_conf", "")
+    s["yo_actual"] = s["yo_nueva"] = s["yo_conf"] = ""
+    if not (actual and nueva and conf):
+        s["yo_msg"] = ("error", "Completá la contraseña actual, la nueva y la confirmación.")
+        return
+    if nueva != conf:
+        s["yo_msg"] = ("error", "La contraseña nueva y la confirmación no coinciden.")
+        return
+    try:
+        am.ingresar(u.get("email", ""), actual)
+    except am.ErrorAcceso as e:
+        s["yo_msg"] = ("error", "La contraseña actual no es correcta." if "correctos" in str(e) else str(e))
+        return
+    try:
+        am.actualizar(u["email"], clave=nueva)
+    except am.ErrorAcceso as e:
+        s["yo_msg"] = ("error", str(e))
+        return
+    except Exception:
+        logging.exception("No se pudo cambiar la contraseña propia")
+        s["yo_msg"] = ("error", "No se pudo guardar la contraseña ahora. Probá de nuevo en un momento.")
+        return
+    s["yo_msg"] = ("ok", "Contraseña actualizada. La próxima vez entrá con la nueva.")
+
+
 def _usuario_menu() -> None:
-    """Bloque derecho: indicador de la persona y salir (los botones los atiende el script de la página)."""
+    """Bloque derecho: la persona es el elemento principal; al tocarla se abre su menú con nombre, email y rol,
+    el cambio de contraseña y «Cerrar sesión» (ese botón lo atiende el script de la página)."""
     import iconos
+    from services import auth_manager as am
 
     u = st.session_state.get("usuario") or {}
     nombre = (u.get("nombre") or u.get("email") or "").strip()
-    iniciales = "".join(p[0] for p in nombre.replace("@", " ").split()[:2]).upper() or "·"
-    st.html(f'''<div class="amb-nav-der">
-<span class="amb-nav-yo" title="{html.escape(nombre)}"><span class="amb-nav-av" aria-hidden="true">{html.escape(iniciales)}</span><span class="amb-nav-nom">{html.escape(nombre.split("@")[0].split()[0] if nombre else "")}</span></span>
-<button type="button" class="amb-nav-salir" title="Cerrar sesión" aria-label="Cerrar sesión">{iconos.svg("salir", 18)}</button>
-</div>''')
+    email = (u.get("email") or "").strip()
+    corto = nombre.split("@")[0].split()[0] if nombre else "Cuenta"
+    rol = "Admin" if u.get("rol") == "admin" else ("Diseñadora" if am.es_disenadora(u) else "Usuario")
+    equipo = email == am.CUENTA_EQUIPO
+    with st.container(key="amb_nav_yo", width="content"):
+        with st.popover(corto, icon=":material/account_circle:", width="content"):
+            st.html(f'''<div class="amb-yo-ficha"><b>{html.escape(nombre or "Equipo")}</b>
+<span>{html.escape("" if equipo else email)}</span><em>{html.escape(rol)}</em></div>''')
+            if not equipo:
+                st.markdown("**Cambiar contraseña**")
+                with st.form("yo_clave", border=False):
+                    st.text_input("Contraseña actual", type="password", key="yo_actual", autocomplete="current-password")
+                    st.text_input("Contraseña nueva", type="password", key="yo_nueva", placeholder="Mínimo 8 caracteres",
+                                  autocomplete="new-password")
+                    st.text_input("Repetí la contraseña nueva", type="password", key="yo_conf", autocomplete="new-password")
+                    st.form_submit_button("Guardar contraseña", icon=":material/key:", type="primary",
+                                          on_click=_cambiar_mi_clave, width="stretch")
+                if m := st.session_state.pop("yo_msg", None):
+                    (st.success if m[0] == "ok" else st.error)(m[1])
+            st.html(f'''<button type="button" class="amb-nav-salir amb-yo-salir" title="Cerrar sesión">{iconos.svg("salir", 17)}<span>Cerrar sesión</span></button>''')
 
 
 def cabecera() -> None:

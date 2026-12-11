@@ -78,16 +78,19 @@ def _usuarios(lista: list[dict], yo: str) -> None:
     if not resto:
         st.caption("Todavía no hay usuarios aprobados.")
         return
-    st.dataframe(
-        [{"Nombre": u["nombre"], "Email": u["email"], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
-          "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
-          "Secciones": "Todas" if u["rol"] == "admin" else
-          ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
-          "Planillas": "Todas" if u["rol"] == "admin" else
-          ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
-          "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else ""}
-         for u in resto],
-        hide_index=True, use_container_width=True)
+    filas = [{"Nombre": u["nombre"], "Email": u["email"], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
+              "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
+              "Secciones": "Todas" if u["rol"] == "admin" else
+              ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
+              "Planillas": "Todas" if u["rol"] == "admin" else
+              ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
+              "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else ""}
+             for u in resto]
+    # tabla HTML (no st.dataframe): sigue el modo claro/oscuro de la app, que el grid de Streamlit no toma
+    cols = list(filas[0])
+    cuerpo = "".join("<tr>" + "".join(f"<td>{html.escape(str(f[c]))}</td>" for c in cols) + "</tr>" for f in filas)
+    st.html(f'<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr>'
+            + "".join(f"<th>{html.escape(c)}</th>" for c in cols) + f"</tr></thead><tbody>{cuerpo}</tbody></table></div>")
     emails = [u["email"] for u in resto]
     nombres = {u["email"]: f"{u['nombre']} · {u['email']}" for u in resto}
     e = st.selectbox("Elegí a quién editar", emails, index=None, format_func=nombres.get, key="adm_elegido",

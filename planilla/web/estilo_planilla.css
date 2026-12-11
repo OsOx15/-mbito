@@ -113,6 +113,7 @@ tr.late td{background:var(--lt)!important}
 .nube::before{content:'';width:7px;height:7px;border-radius:50%;background:#12A372}
 .nube[data-e=g]::before{background:#0088cd}
 .nube[data-e=x]{color:#8a5a00;border-color:#f3d58a;background:#fffaf0}.nube[data-e=x]::before{background:#d99a00}
+:root[data-modo=dark] .msel{background-color:#151a2b!important;color:#eef0f6!important;border-color:#3a4462!important}
 :root[data-modo=dark] .nube{color:#cbd2e4;background:rgba(21,26,43,.92);border-color:#2a3148}
 :root[data-modo=dark] .nube[data-e=x]{color:#f3d58a;background:#2e2610;border-color:#5a4a1a}
 
