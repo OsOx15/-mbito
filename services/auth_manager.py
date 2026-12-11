@@ -36,6 +36,7 @@ SECCIONES = {  # clave -> nombre visible
     "contenidos": "Contenidos",
     "presentaciones": "Presentaciones",
     "planillas": "Planillas",
+    "cerebro": "🧠 Cerebro Editorial",
 }
 AREAS = {"audiovisual": "Audiovisual", "redes": "Redes", "redaccion": "Redacción"}
 AREAS_REGISTRO = ["Audiovisual", "Redes", "Redacción", "Comercial", "Otra"]

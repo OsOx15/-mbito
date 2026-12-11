@@ -1,0 +1,354 @@
+"""Cerebro Editorial: datos de Marfeel Compass + criterios editables de Ámbito.
+
+Conexión online (API de Marfeel, token Bearer):
+- MARFEEL_API_TOKEN, MARFEEL_ACCOUNT_ID y MARFEEL_ENDPOINT en Render (tienen prioridad), o lo que un admin guarde en
+  el Panel Admin (tabla plantillas_config, clave «marfeel»). El token de Marfeel vence a los 14 días: hay que renovarlo.
+- El endpoint y el cuerpo del pedido son configurables (la API de reportes de Marfeel recibe la consulta en JSON);
+  la respuesta se lee de forma flexible: se busca la lista de filas y se reconocen las columnas por nombre.
+
+Respaldo sin credenciales: pegar el reporte (CSV o tabla copiada) o subir un .csv / .xlsx exportado de Compass.
+
+Criterios (clave «cerebro_criterios», editables en pantalla): filtran el ruido (Home, Not Editorial, Unknown, Dólar,
+Riesgo País…) salvo picos anormales y clasifican cada nota en 🔥 Empujar YA, 🎬 Ideal para video o 🛑 Frenar.
+"""
+from __future__ import annotations
+
+import io
+import json
+import logging
+import math
+import os
+import re
+import time
+import unicodedata
+from datetime import datetime, timezone
+
+import requests
+
+CLAVE_CONEXION = "marfeel"
+CLAVE_CRITERIOS = "cerebro_criterios"
+ENDPOINT_DEFECTO = "https://api.newsroom.bi/api/v1/reporting/query"
+
+CRITERIOS_DEFECTO = {
+    "reciente_h": 4,          # 🔥 nota publicada hace menos de estas horas
+    "et_empujar": 40,         # 🔥 engagement time mínimo (s)
+    "et_promedio": 25,        # promedio del diario (s): la nota tiene que superarlo
+    "social_bajo": 10,        # 🔥 % de lecturas que llegan de redes por debajo del cual se considera «baja distribución»
+    "pv_video": 15000,        # 🎬 páginas vistas acumuladas
+    "et_video": 45,           # 🎬 lectura sostenida (s)
+    "et_frenar": 15,          # 🛑 lectura por debajo de esto = rebote
+    "caida_pct": -30,         # 🛑 caída sostenida (% de variación)
+    "pico_ruido_pv": 50000,   # el ruido (Home, Dólar…) solo aparece si supera este pico
+    "ruido": "home, portada, dólar, dolar, riesgo país, riesgo pais, cotización, cotizacion, blue hoy, not editorial, unknown",
+}
+CATEGORIAS = {
+    "empujar": ("🔥 Empujar YA en Redes / Carrusel", "redes", "CARRUSEL"),
+    "video": ("🎬 Ideal para Video / Reel", "audiovisual", "REEL"),
+    "frenar": ("🛑 Frenar / No invertir tiempo", "", ""),
+}
+
+
+class ErrorMarfeel(RuntimeError):
+    """Falla de la conexión: el mensaje se puede mostrar tal cual (nunca incluye el token)."""
+
+
+# ---------------------------------------------------------------- configuración guardada
+
+def _leer(clave: str) -> dict:
+    try:
+        from services import plantillas_config
+
+        return (plantillas_config.leer(clave) or {}).get("config") or {}
+    except Exception:
+        logging.exception("cerebro: no se pudo leer %s", clave)
+        return {}
+
+
+def _guardar(clave: str, valor: dict, autor: str) -> None:
+    from services import plantillas_config
+
+    plantillas_config.guardar(clave, valor, autor)
+
+
+def criterios() -> dict:
+    c = dict(CRITERIOS_DEFECTO)
+    for k, v in _leer(CLAVE_CRITERIOS).items():
+        if k in c and (isinstance(v, (int, float)) and k != "ruido" or k == "ruido" and isinstance(v, str)):
+            c[k] = v
+    return c
+
+
+def guardar_criterios(c: dict, autor: str) -> None:
+    limpio = {k: (str(c.get(k, d)) if k == "ruido" else float(c.get(k, d))) for k, d in CRITERIOS_DEFECTO.items()}
+    _guardar(CLAVE_CRITERIOS, limpio, autor)
+
+
+def conexion() -> dict:
+    """{'token','cuenta','endpoint','cuerpo','origen'}: las variables de Render ganan sobre lo guardado."""
+    g = _leer(CLAVE_CONEXION)
+    token = os.getenv("MARFEEL_API_TOKEN", "").strip() or str(g.get("token", "")).strip()
+    return {"token": token, "cuenta": os.getenv("MARFEEL_ACCOUNT_ID", "").strip() or str(g.get("cuenta", "")).strip(),
+            "endpoint": os.getenv("MARFEEL_ENDPOINT", "").strip() or str(g.get("endpoint", "")).strip() or ENDPOINT_DEFECTO,
+            "cuerpo": str(g.get("cuerpo", "")).strip(),
+            "origen": "Render" if os.getenv("MARFEEL_API_TOKEN", "").strip() else ("Panel Admin" if token else "")}
+
+
+def guardar_conexion(token: str, cuenta: str, endpoint: str, cuerpo: str, autor: str) -> None:
+    previo = _leer(CLAVE_CONEXION)
+    if cuerpo.strip():
+        json.loads(cuerpo)  # que sea JSON válido (ValueError si no)
+    _guardar(CLAVE_CONEXION, {"token": token.strip() or previo.get("token", ""), "cuenta": cuenta.strip(),
+                              "endpoint": endpoint.strip(), "cuerpo": cuerpo.strip()}, autor)
+
+
+def estado() -> str:
+    c = conexion()
+    if c["token"]:
+        return f"🟢 Token cargado ({c['origen']})" + (f" · cuenta {c['cuenta']}" if c["cuenta"] else "")
+    return "🟡 Pendiente de credenciales (mientras tanto, usá pegar o subir reporte)"
+
+
+# ---------------------------------------------------------------- API online
+
+def _cuerpo(c: dict) -> dict:
+    if c["cuerpo"]:
+        cuerpo = json.loads(c["cuerpo"].replace("{cuenta}", c["cuenta"]))
+    else:  # consulta por defecto: artículos de las últimas 24 h con sus métricas principales
+        cuerpo = {"granularity": "realtime", "limit": 200, "from": 0,
+                  "dimensions": ["title", "url", "pageType", "publishTime"],
+                  "metrics": ["pageViews", "averageEngagedTime", "socialPageViews", "trend"]}
+        if c["cuenta"]:
+            cuerpo["accountId"] = c["cuenta"]
+    return cuerpo
+
+
+def traer() -> list[dict]:
+    """Pide el reporte a Marfeel y devuelve las notas normalizadas."""
+    c = conexion()
+    if not c["token"]:
+        raise ErrorMarfeel("Todavía no hay token de Marfeel cargado.")
+    try:
+        r = requests.post(c["endpoint"], json=_cuerpo(c), timeout=25,
+                          headers={"Authorization": f"Bearer {c['token']}", "Accept": "application/json"})
+    except requests.RequestException as e:
+        raise ErrorMarfeel(f"No se pudo llegar a Marfeel ({type(e).__name__}).") from None
+    if r.status_code in (401, 403):
+        raise ErrorMarfeel("Marfeel rechazó el token (vencido o sin el rol API habilitado). Generá uno nuevo.")
+    if r.status_code == 404:
+        raise ErrorMarfeel("Marfeel no encuentra ese endpoint: revisá la URL en el Panel Admin.")
+    if r.status_code >= 400:
+        raise ErrorMarfeel(f"Marfeel respondió con un error ({r.status_code}).")
+    try:
+        datos = r.json()
+    except ValueError:
+        raise ErrorMarfeel("Marfeel respondió algo que no es JSON.") from None
+    filas = _buscar_filas(datos)
+    if filas is None:
+        raise ErrorMarfeel("La respuesta de Marfeel no trae una lista de notas reconocible: revisá el cuerpo del pedido.")
+    return normalizar(filas)
+
+
+def probar() -> str:
+    t = time.time()
+    notas = traer()
+    return f"Conexión OK: {len(notas)} notas en {time.time() - t:.1f} s."
+
+
+def _buscar_filas(d, profundidad: int = 0):
+    """La primera lista de diccionarios dentro de la respuesta (rows, data, results…)."""
+    if profundidad > 5:
+        return None
+    if isinstance(d, list) and d and all(isinstance(x, dict) for x in d[:5]):
+        return d
+    if isinstance(d, dict):
+        for k in ("rows", "data", "results", "items", "articles", "pages"):
+            if k in d:
+                f = _buscar_filas(d[k], profundidad + 1)
+                if f is not None:
+                    return f
+        for v in d.values():
+            f = _buscar_filas(v, profundidad + 1)
+            if f is not None:
+                return f
+    return None
+
+
+# ---------------------------------------------------------------- respaldo: pegar o subir
+
+def leer_reporte(texto: str = "", archivo: bytes | None = None, nombre: str = "") -> list[dict]:
+    import pandas as pd
+
+    if archivo is not None:
+        if nombre.lower().endswith((".xlsx", ".xls")):
+            df = pd.read_excel(io.BytesIO(archivo))
+        else:
+            df = pd.read_csv(io.BytesIO(archivo), sep=None, engine="python")
+    else:
+        texto = (texto or "").strip()
+        if not texto:
+            return []
+        sep = "\t" if "\t" in texto.splitlines()[0] else None
+        df = pd.read_csv(io.StringIO(texto), sep=sep, engine="python")
+    df = df.dropna(how="all")
+    return normalizar(df.to_dict("records"))
+
+
+# ---------------------------------------------------------------- normalización de columnas
+
+def _clave(s) -> str:
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+ALIAS = {
+    "titulo": ("title", "titulo", "headline", "name", "articletitle", "pagetitle", "nota"),
+    "url": ("url", "canonical", "canonicalurl", "page", "path", "link", "pageurl"),
+    "pv": ("pageviews", "pageview", "pvs", "pv", "views", "vistas", "paginasvistas", "visitas"),
+    "et": ("averageengagedtime", "avgengagedtime", "engagementtime", "engagedtime", "avgengagementtime",
+           "averageengagementtime", "et", "tiempo", "tiempodelectura", "tiempomedio", "engagement"),
+    "publicado": ("publishtime", "publishdate", "publicationdate", "published", "publicado", "fecha", "fechapublicacion",
+                  "datepublished", "firstpublished"),
+    "edad_h": ("ageh", "agehours", "edadh", "horas", "hoursago"),
+    "tipo": ("pagetype", "type", "contenttype", "tipo", "editorial", "category"),
+    "social": ("socialshare", "social", "socialpct", "socialpageviews", "socialpv", "redes", "socialtraffic"),
+    "tendencia": ("trend", "tendencia", "variation", "variacion", "delta", "change", "trendpct"),
+    "seccion": ("section", "seccion", "vertical"),
+}
+_MAPA = {a: campo for campo, alias in ALIAS.items() for a in alias}
+
+
+def _num(v) -> float | None:
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip().replace("%", "").replace("s", "").strip()
+    if re.fullmatch(r"\d{1,2}:\d{2}", s):  # mm:ss
+        m, sg = s.split(":")
+        return int(m) * 60 + int(sg)
+    if re.fullmatch(r"-?\d{1,3}(\.\d{3})+(,\d+)?", s):  # 15.000 o 15.000,5
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _edad(v) -> float | None:
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    try:
+        if isinstance(v, (int, float)) and v > 1e9:  # epoch (s o ms)
+            dt = datetime.fromtimestamp(v / 1000 if v > 1e11 else v, tz=timezone.utc)
+        else:
+            import pandas as pd
+
+            txt = str(v).strip()
+            try:  # ISO (2026-12-11 08:00, con o sin zona): lo más común en las exportaciones
+                dt = datetime.fromisoformat(txt.replace("Z", "+00:00"))
+            except ValueError:  # 11/12/2026 08:00: día primero, como en Argentina
+                dt = pd.to_datetime(txt, dayfirst=True).to_pydatetime()
+            if dt.tzinfo is None:  # sin zona: hora de Buenos Aires (UTC-3)
+                from datetime import timedelta
+
+                dt = dt.replace(tzinfo=timezone(timedelta(hours=-3)))
+    except Exception:
+        return None
+    return max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600)
+
+
+def normalizar(filas: list[dict]) -> list[dict]:
+    salida = []
+    for f in filas:
+        n = {}
+        for k, v in f.items():
+            campo = _MAPA.get(_clave(k))
+            if campo and campo not in n:
+                n[campo] = v
+        titulo = str(n.get("titulo") or "").strip()
+        url = str(n.get("url") or "").strip()
+        if not titulo and not url:
+            continue
+        pv, et = _num(n.get("pv")), _num(n.get("et"))
+        edad = _num(n.get("edad_h")) if n.get("edad_h") is not None else _edad(n.get("publicado"))
+        social = _num(n.get("social"))
+        if social is not None and pv and social > 100:  # vino como páginas vistas desde redes: pasa a %
+            social = 100 * social / pv
+        elif social is not None and social <= 1 and isinstance(n.get("social"), float):
+            social *= 100
+        salida.append({"titulo": titulo or url, "url": url, "pv": pv or 0.0, "et": et, "edad_h": edad,
+                       "tipo": str(n.get("tipo") or "").strip(), "social": social,
+                       "tendencia": _num(n.get("tendencia")), "seccion": str(n.get("seccion") or "").strip()})
+    return salida
+
+
+# ---------------------------------------------------------------- motor de criterios
+
+def _es_ruido(n: dict, c: dict) -> bool:
+    palabras = [p.strip() for p in _sin_tildes(c["ruido"]).split(",") if p.strip()]
+    tipo = _sin_tildes(n["tipo"])
+    if tipo and ("not editorial" in tipo or tipo in ("unknown", "home", "desconocido") or "noeditorial" in tipo):
+        return True
+    url = n["url"].split("?")[0].rstrip("/")
+    if url and re.fullmatch(r"(https?://[^/]+)?", url):  # la portada
+        return True
+    texto = _sin_tildes(n["titulo"] + " " + n["url"])
+    return any(p in texto for p in palabras)
+
+
+def _es_portada(n: dict) -> bool:
+    url = n["url"].split("?")[0].rstrip("/")
+    return bool(re.fullmatch(r"(https?://[^/]+)?", url) and (url or _sin_tildes(n["titulo"]) in ("home", "portada")))
+
+
+def _sin_tildes(s: str) -> str:
+    return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+
+
+def clasificar(notas: list[dict], c: dict | None = None) -> dict:
+    """{'empujar': [...], 'video': [...], 'frenar': [...], 'ruido': n, 'picos': [...], 'sin_accion': n, 'total': n}.
+    Cada nota lleva 'motivo' y 'angulo' (para precargar Contenidos y la Planilla)."""
+    c = c or criterios()
+    out = {"empujar": [], "video": [], "frenar": [], "picos": [], "ruido": 0, "sin_accion": 0, "total": len(notas)}
+    for n in notas:
+        n = dict(n)
+        if _es_portada(n):  # la Home siempre tiene mucho tráfico: nunca es una recomendación
+            out["ruido"] += 1
+            continue
+        if _es_ruido(n, c):
+            if n["pv"] > c["pico_ruido_pv"]:
+                n["motivo"] = f"Ruido con pico anormal: {n['pv']:,.0f} pv (umbral {c['pico_ruido_pv']:,.0f})".replace(",", ".")
+                out["picos"].append(n)
+            else:
+                out["ruido"] += 1
+            continue
+        et, edad, social, tend = n["et"], n["edad_h"], n["social"], n["tendencia"]
+        puesto = False
+        if (et is not None and et < c["et_frenar"]) or (tend is not None and tend <= c["caida_pct"]):
+            n["motivo"] = (f"Rebote: {et:.0f} s de lectura" if et is not None and et < c["et_frenar"]
+                           else f"Caída sostenida ({tend:+.0f} %)")
+            out["frenar"].append(n)
+            continue
+        if (edad is not None and edad < c["reciente_h"] and et is not None and et > c["et_empujar"]
+                and et > c["et_promedio"] and (social is None or social < c["social_bajo"])):
+            soc = "sin dato de redes" if social is None else f"solo {social:.0f} % llega de redes"
+            n["motivo"] = f"Publicada hace {edad:.1f} h · {et:.0f} s de lectura (promedio {c['et_promedio']:.0f} s) · {soc}"
+            n["angulo"] = (f"Se lee mucho ({et:.0f} s) y casi no circula en redes: carrusel con las claves de la nota "
+                           "para llevarla a Instagram.")
+            out["empujar"].append(n)
+            puesto = True
+        if n["pv"] > c["pv_video"] and et is not None and et > c["et_video"]:
+            m = dict(n)
+            m["motivo"] = f"{n['pv']:,.0f} pv acumuladas · {et:.0f} s de lectura sostenida".replace(",", ".")
+            m["angulo"] = (f"Tema con volumen ({n['pv']:,.0f} pv) y lectura larga: reel explicativo de 45-60 s con "
+                           "el dato central.").replace(",", ".")
+            out["video"].append(m)
+            puesto = True
+        if not puesto:
+            out["sin_accion"] += 1
+    for k in ("empujar", "video"):
+        out[k].sort(key=lambda x: (x["et"] or 0) * (x["pv"] or 1), reverse=True)
+    out["frenar"].sort(key=lambda x: x["pv"], reverse=True)
+    return out

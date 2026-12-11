@@ -133,6 +133,44 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             cc2.form_submit_button("🔑 Actualizar clave", use_container_width=True, on_click=_clave, args=(e,))
 
 
+def _marfeel(yo: dict) -> None:
+    """📊 Conexión Marfeel Compass para el Cerebro Editorial. Las variables de Render ganan sobre lo guardado acá."""
+    from services import marfeel
+
+    c = marfeel.conexion()
+    st.markdown("#### 📊 Conexión Marfeel Compass")
+    st.markdown(f"**{marfeel.estado()}** · Cerebro Editorial")
+    with st.form("adm_marfeel", border=True):
+        st.caption("El token de la API de Marfeel (Bearer) vence a los 14 días. Si en Render están MARFEEL_API_TOKEN, "
+                   "MARFEEL_ACCOUNT_ID o MARFEEL_ENDPOINT, se usan esas en lugar de lo que guardes acá.")
+        token = st.text_input("Token de la API (MARFEEL_API_TOKEN)", type="password",
+                              placeholder="•••• guardado" if c["token"] else "Pegá el token", key="adm_mf_token")
+        a, b = st.columns(2)
+        cuenta = a.text_input("ID de cuenta (MARFEEL_ACCOUNT_ID)", c["cuenta"], key="adm_mf_cuenta")
+        endpoint = b.text_input("URL del endpoint de reportes", c["endpoint"], key="adm_mf_url")
+        cuerpo = st.text_area("Cuerpo del pedido en JSON (opcional; {cuenta} se reemplaza por el ID)", c["cuerpo"],
+                              height=90, key="adm_mf_cuerpo",
+                              help="Vacío: se piden los artículos en tiempo real con páginas vistas, engagement time, "
+                                   "tráfico social y tendencia.")
+        g, p_, _ = st.columns([1, 1, 2])
+        guardar = g.form_submit_button("💾 Guardar", type="primary")
+        probar = p_.form_submit_button("🔌 Probar conexión")
+    if guardar or probar:
+        try:
+            marfeel.guardar_conexion(token, cuenta, endpoint, cuerpo, str(yo.get("nombre") or yo.get("email") or ""))
+        except ValueError:
+            st.error("El cuerpo del pedido no es un JSON válido.")
+            return
+        if guardar:
+            st.success("Conexión guardada.")
+    if probar:
+        with st.spinner("Probando la conexión con Marfeel…"):
+            try:
+                st.success(marfeel.probar())
+            except marfeel.ErrorMarfeel as e:
+                st.error(str(e))
+
+
 def _google_calendar() -> None:
     """Estado de la conexión con Google Calendar (agenda de Audiovisual). Las claves van en Render, nunca acá."""
     from services import google_calendar as gc
@@ -174,6 +212,8 @@ def _panel(yo: dict) -> None:
     _usuarios(lista, yo["email"])
     st.divider()
     _google_calendar()
+    st.divider()
+    _marfeel(yo)
     if yo["email"] == am.CUENTA_EQUIPO:
         st.info("Entraste con la contraseña del equipo porque todavía no hay administradores. Configurá "
                 "ADMIN_EMAILS y ADMIN_DEFAULT_PASSWORD en Render (o aprobá a alguien y dale rol Admin): desde ese "

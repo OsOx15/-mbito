@@ -146,6 +146,9 @@ def asistente(archivo: str) -> None:
     """Panel derecho «Asistente de Contenido»: texto en bruto -> placas del carrusel del editor abierto."""
     with st.container(border=True, key="amb_asistente"):
         st.markdown("#### 💬 Asistente de Contenido - IA Editorial")
+        st.markdown('<span class="amb-carga-ia" hidden data-btn="Distribuir en Placas" data-msgs="Leyendo el texto…|Buscando el gancho y las claves…|'
+                    'Repartiendo en placas…|Respetando el orden de autor…|Revisando las placas…"></span>',
+                    unsafe_allow_html=True)  # etapas para la ruedita de carga mientras la IA arma las placas
         st.caption("Pegá una nota, gacetilla o desgrabación y elegí cuántas placas querés. Las placas del carrusel "
                    "se completan solas en el editor; las fotos que ya subiste se conservan.")
         with st.form("asis_form", border=False):  # todo viaja junto al tocar el botón (sin recargas al escribir)

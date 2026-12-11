@@ -160,7 +160,7 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     return ok, actual, previos
 
 
-def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 1, serie: str = "") -> str:
+def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 1, serie: str = "", area: str = "") -> str:
     """Suma una pieza nueva a la planilla compartida, por defecto en «En edición» (estado 1), y devuelve su id (P-NNN).
 
     Usa los mismos valores iniciales que «+ Pieza nueva» de la planilla. `estado` (0 a 5) y `serie` son opcionales.
@@ -181,6 +181,8 @@ def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 1, s
         id_pieza = f"P-{numero:03d}"
         piezas.append({"id": id_pieza, "t": titulo, "f": formato, "se": serie, "fi": "", "ed": "", "st": estado, "m": "",
                        "e": "", "p": "", "n": notas.strip(), "le": ""})
+        if area in ("audiovisual", "redes", "redaccion"):  # opcional: la pieza nace en esa área de Planillas
+            piezas[-1]["az"] = area
         ok, _, _ = guardar(version, contenido)
         if ok:
             return id_pieza

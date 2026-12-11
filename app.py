@@ -141,6 +141,34 @@ if(!window.ambLento){window.ambLento=1;
   const lim=window.ambLentoPrueba||LIM,mostrar=((desde&&ahora-desde>lim&&!barra)||(desc&&ahora-desc>3000))&&ahora-cerrado>60000;
   if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
 }
+// Ruedita de carga global («salvador de ansiosos»): mientras la app procesa, abajo al centro aparece una ruedita fina
+// con barra y porcentaje 1 % → 98 % (avance suave) y cierra en 100 %. Si la página marcó una tarea de IA
+// (<span class="amb-carga-ia" data-btn="Texto del botón" data-msgs="Etapa 1|Etapa 2|…">) y lo que se tocó fue ese
+// botón, avanza más lento y nombra cada etapa.
+// Si ya hay una barra propia a la vista (Comercial, Audio, Cerebro), no se duplica.
+if(!window.ambCarga){window.ambCarga=1;
+ let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0;
+ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b){clic=b.innerText.trim();clicT=Date.now()}},true);
+ const CALMA=['Cargando…','Ordenando los datos…','Acomodando la vista…','Ya casi…'];
+ const armarC=()=>{if(el)return el;el=document.createElement('div');el.id='amb-carga';el.setAttribute('role','progressbar');
+  el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
+  el.innerHTML='<span class="amb-c-rueda" aria-hidden="true"></span><span class="amb-c-cuerpo"><span class="amb-c-tx"><b class="amb-c-pct">1%</b> <span class="amb-c-msg">Cargando…</span></span><span class="amb-c-barra"><i></i></span></span>';
+  document.body.appendChild(el);return el};
+ const pintar=(p,msg)=>{const e=armarC();e.querySelector('.amb-c-pct').textContent=p+'%';e.querySelector('.amb-c-msg').textContent=msg;
+  e.querySelector('.amb-c-barra i').style.width=p+'%';e.setAttribute('aria-valuenow',String(p));e.setAttribute('aria-valuetext',p+'% · '+msg)};
+ setInterval(()=>{const app=document.querySelector('[data-testid="stApp"]');if(!app)return;
+  const est=app.getAttribute('data-test-script-state')||'',corre=est==='running'||est==='rerunRequested',ahora=Date.now();
+  const barraPropia=!!document.querySelector('[data-testid="stMain"] [data-testid="stProgress"]');
+  if(corre){if(!t0){t0=ahora;pct=0}const t=(ahora-t0)/1000;
+   if(t<0.35||barraPropia){if(el)el.classList.remove('ver');return}
+   const ia=[...document.querySelectorAll('[data-testid="stMain"] .amb-carga-ia')].find(x=>clic&&t0-clicT<3000&&(x.dataset.btn||'').split('|').some(b=>b&&clic.includes(b))),tau=ia?18:3.5;
+   pct=Math.max(pct,Math.min(98,1+Math.round(97*(1-Math.exp(-t/tau)))));
+   let msg;if(ia){const m=(ia.dataset.msgs||'').split('|').filter(Boolean);msg=m.length?m[Math.min(m.length-1,Math.floor(pct/(99/m.length)))]:'Trabajando…'}
+   else{const sp=document.querySelector('[data-testid="stMain"] [data-testid="stSpinner"]');msg=sp&&sp.innerText.trim()?sp.innerText.trim().slice(0,70):CALMA[Math.min(3,Math.floor(pct/25))]}
+   pintar(pct,msg);armarC().classList.add('ver');visto=1;fin=0}
+  else{if(t0&&visto&&el){pintar(100,'Listo');fin=ahora}t0=0;visto=0;
+   if(el&&fin&&ahora-fin>650){el.classList.remove('ver');fin=0}}},120);
+}
 // pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
 if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}
@@ -898,6 +926,14 @@ def pagina_planilla() -> None:
     planilla.mostrar(st.session_state.get("usuario"))
 
 
+def pagina_cerebro() -> None:
+    from cerebro import pagina as cerebro  # se carga recién al abrir la pestaña
+
+    st.markdown('<div class="amb-bar amb-sola">🧠 Cerebro Editorial<span>Marfeel Compass · qué empujar, filmar o frenar</span></div>',
+                unsafe_allow_html=True)
+    cerebro.mostrar(st.session_state.get("usuario"))
+
+
 def pagina_comercial() -> None:
     from comercial import pagina as propuestas  # se carga recién al abrir la pestaña
 
@@ -924,6 +960,7 @@ SECCIONES_APP = [
     (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
     (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
+    (pagina_cerebro, "🧠 Cerebro Editorial", "cerebro", "cerebro"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
     (pagina_admin, "⚙️ Panel Admin", "admin", "admin"),
 ]
@@ -951,6 +988,7 @@ INCISOS = {
     "analista-editorial": "Pegá una nota y obtené placas, carrusel, dato duro y copy con el criterio de Ámbito.",
     "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
     "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
+    "cerebro": "Datos de Marfeel con el criterio de Ámbito: qué empujar en redes, qué llevar a video y qué frenar.",
     "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
     "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
 }
