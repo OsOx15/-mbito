@@ -737,3 +737,14 @@ html[data-modo="dark"] [data-testid="stTabs"] [role="tab"] { color:var(--tx2); }
 html[data-modo="dark"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] { color:var(--titulo); }
 html[data-modo="dark"] [data-testid="stMultiSelect"] .react-aria-ComboBox > div { background-color:var(--sup) !important; border-color:var(--borde-f) !important; color:var(--tx) !important; }
 html[data-modo="dark"] [data-testid="stMultiSelect"] .react-aria-ComboBox input { color:var(--tx) !important; background:transparent !important; }
+
+/* ---------- Contenidos en modo oscuro: un mismo azul noche para el Asistente y todas las tarjetas ---------- */
+html[data-modo="dark"] .st-key-amb_asistente,
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-testid="stExpander"] details,
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-testid="stVerticalBlockBorderWrapper"],
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) .stVerticalBlock[class*="st-key-"][style*="border"] {
+  background-color:#0B1326 !important; border:1px solid rgba(96,165,250,.18) !important; }
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-baseweb="select"] > div,
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-baseweb="input"],
+html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-baseweb="textarea"] {
+  background-color:#0E1636 !important; border-color:#2E3D72 !important; }
