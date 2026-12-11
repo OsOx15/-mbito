@@ -1084,22 +1084,23 @@ def _usuario_menu() -> None:
 
 
 def cabecera() -> None:
-    """Una sola marca arriba y, debajo, el menú en una línea, en grilla de tres columnas (1fr · auto · 1fr): las
-    secciones de trabajo centradas en la pantalla y Panel Admin con la sesión a la derecha. A Julito se lo abre con su
-    botón flotante. Si la ventana es angosta, la columna vacía cede primero y después el menú se desliza de costado."""
-    st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
-                unsafe_allow_html=True)
+    """Header simétrico en dos filas. Arriba, grilla 1fr · auto · 1fr: columna vacía, el logo ámbito centrado y, a la
+    derecha, Panel Admin (discreto) y la persona con su menú de cuenta. Abajo, solo las secciones de trabajo, centradas
+    sobre el mismo eje que el logo. A Julito se lo abre con su botón flotante. Si la ventana es angosta, la barra de
+    secciones se desliza de costado."""
     por_ruta = {p.url_path or RUTA_INICIO: p for p in PAGINAS}
-    izquierda = [por_ruta[r] for r in MENU if r in por_ruta and r != "admin"]
-    izquierda += [p for r, p in por_ruta.items() if r not in MENU]  # «Sin secciones» u otra que no esté en el menú
-    with st.container(key="amb_menu", horizontal=True, gap=None, vertical_alignment="center"):
-        with st.container(key="amb_menu_izq", horizontal=True, gap=None, width="content", vertical_alignment="center"):
-            for pagina in izquierda:
-                _link_menu(pagina)
-        with st.container(key="amb_menu_der", horizontal=True, gap=None, width="content", vertical_alignment="center"):
+    secciones = [por_ruta[r] for r in MENU if r in por_ruta and r != "admin"]
+    secciones += [p for r, p in por_ruta.items() if r not in MENU]  # «Sin secciones» u otra que no esté en el menú
+    with st.container(key="amb_top", horizontal=True, gap=None, vertical_alignment="center"):
+        st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
+                    unsafe_allow_html=True)
+        with st.container(key="amb_cuenta", horizontal=True, gap=None, width="content", vertical_alignment="center"):
             if "admin" in por_ruta:
                 _link_menu(por_ruta["admin"])
             _usuario_menu()
+    with st.container(key="amb_menu", horizontal=True, gap=None, vertical_alignment="center"):
+        for pagina in secciones:
+            _link_menu(pagina)
     inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
