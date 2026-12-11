@@ -183,6 +183,9 @@ def mostrar() -> None:
     else:
         pre = None
     eleccion = st.selectbox("¿Qué pieza armamos?", list(HERRAMIENTAS), index=0, key="contenidos_herramienta")
+    import mr_ambito  # solo la Diseñadora y los admins ven estos ajustes
+
+    mr_ambito.ajustes_julito(st.session_state.get("usuario"))
     aviso = st.session_state.pop("ed_aviso_contenidos", None)
     if aviso and aviso.get("id"):
         st.markdown('<div class="amb-nota">Pieza ' + html.escape(str(aviso["id"])) + ' precargada desde Analista Editorial'

@@ -14,7 +14,7 @@ from pathlib import Path
 
 ARCHIVO_LOCAL = Path(__file__).resolve().parent.parent / "resultados" / "plantillas_config.json"
 MAXIMO_BYTES = 8_000_000  # con recursos gráficos (tramas, comillas) en PNG
-PLANTILLAS = {"jueves", "redes"}
+PLANTILLAS = {"jueves", "redes", "julito"}
 _candado = threading.Lock()
 
 TABLA = """

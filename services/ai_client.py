@@ -6,7 +6,7 @@ Cliente de IA central de Ámbito: todas las herramientas piden JSON por acá y l
 Perfiles (cada uno tiene su cascada):
 - redaccion (Analista Editorial, regeneración):
   Gemini principal (2 reintentos rápidos) -> Gemini lite -> Nemotron (OpenRouter) -> openrouter/free.
-- comercial (pestaña Comercial) y chat (Mr. Ámbito, que trabaja sobre el brief y las propuestas de Comercial):
+- comercial (pestaña Comercial) y chat (Julito, que trabaja sobre el brief y las propuestas de Comercial):
   solo Google, nada sale a OpenRouter. Gemini principal (2 reintentos rápidos) -> Gemini lite (1 intento).
 - auditor (Jefe de Redacción): Nemotron (OpenRouter) -> Gemini principal -> Gemini lite.
 - audio (Analista Audio): Gemini principal -> Gemini lite -> Gemini de audio. Solo Google.

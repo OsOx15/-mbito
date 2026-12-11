@@ -115,7 +115,7 @@ const _ps=history.pushState;
 history.pushState=function(){const r=_ps.apply(this,arguments);fade();return r;};
 addEventListener('popstate',fade);
 window.ambTemaAplicar=aplicar;aplicar();
-// Mr. Ámbito: abrir y cerrar sin viaje al servidor (data-mr="1" en <html>; el panel y el lanzador siempre están en la página).
+// Julito: abrir y cerrar sin viaje al servidor (data-mr="1" en <html>; el panel y el lanzador siempre están en la página).
 // El clic se atiende en captura y no le llega a Streamlit, así no hay rerun. Queda guardado para volver a abrirlo al navegar o recargar.
 const KM='ambito-mr',R=document.documentElement;
 const mr=(abrir)=>{if(abrir)R.dataset.mr='1';else delete R.dataset.mr;try{sessionStorage.setItem(KM,abrir?'1':'0')}catch(e){}
@@ -124,6 +124,23 @@ try{if(sessionStorage.getItem(KM)==='1')R.dataset.mr='1'}catch(e){}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
  if(t.closest('.st-key-mr_lanzador button')){e.stopPropagation();e.preventDefault();mr(true);}
  else if(t.closest('.st-key-mr_cerrar button')){e.stopPropagation();e.preventDefault();mr(false);}},true);
+// Aviso de demora o reconexión: si Streamlit sigue procesando más de 14 s, o se corta la conexión con el servidor,
+// aparece un cartel arriba con «Actualizar página». Se va solo apenas termina. No aparece si hay una barra de progreso
+// a la vista (esa espera ya se explica sola). Se instala una sola vez por pestaña.
+if(!window.ambLento){window.ambLento=1;
+ const LIM=14000;  // window.ambLentoPrueba (ms) acorta la espera para probarlo
+ let desde=0,desc=0,cerrado=0,cartel=null;
+ const armar=()=>{if(cartel)return cartel;cartel=document.createElement('div');cartel.id='amb-lento';cartel.setAttribute('role','status');cartel.setAttribute('aria-live','polite');
+  cartel.innerHTML='<span class="amb-lento-tx">⏳ El servidor está tardando más de lo habitual o despertando. Si notás que se trabó, tocá aquí para refrescar sin perder el rumbo.</span><button type="button" class="amb-lento-bt">🔄 Actualizar página</button><button type="button" class="amb-lento-x" aria-label="Cerrar aviso">✕</button>';
+  cartel.addEventListener('click',e=>{if(e.target.closest('.amb-lento-x')){cerrado=Date.now();cartel.hidden=true;return}location.reload()});
+  document.body.appendChild(cartel);return cartel};
+ setInterval(()=>{const ahora=Date.now(),app=document.querySelector('[data-testid="stApp"]'),est=app?app.getAttribute('data-test-script-state')||'':'',
+   con=app?app.getAttribute('data-test-connection-state')||'':'',corre=est==='running'||est==='rerunRequested',caido=!!con&&con!=='CONNECTED',
+   barra=!!document.querySelector('[data-testid="stMain"] [data-testid="stProgress"]');
+  desde=corre?(desde||ahora):0;desc=caido?(desc||ahora):0;
+  const lim=window.ambLentoPrueba||LIM,mostrar=((desde&&ahora-desde>lim&&!barra)||(desc&&ahora-desc>3000))&&ahora-cerrado>60000;
+  if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
+}
 // pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
 if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}
@@ -955,7 +972,7 @@ def cabecera() -> None:
     inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
-    mr.aviso_destino(RUTA)  # qué cambió Mr. Ámbito en esta vista, si la trajo él
+    mr.aviso_destino(RUTA)  # qué cambió Julito en esta vista, si la trajo él
     with st.container(key="amb_scripts"):  # scripts sin alto: fuera del flujo, no dejan hueco
         components.html(TEMA_JS, height=0)
         components.html(SESION_JS.replace("__NUEVA__", json.dumps(st.session_state.pop("sesion_nueva", ""))), height=0)
@@ -981,12 +998,12 @@ D.head.appendChild(s);s.remove();
 
 
 def contexto_mr() -> dict:
-    """Lo que Mr. Ámbito necesita saber de Analista Audio (se calcula solo cuando alguien le escribe)."""
+    """Lo que Julito necesita saber de Analista Audio (se calcula solo cuando alguien le escribe)."""
     return {"analisis_cargado": st.session_state.get("nombre", "") if st.session_state.get("resultado") else "",
             "analisis_guardados": list(analisis_anteriores())}
 
 
-mr.aplicar_pendientes()  # antes de cualquier widget: lo que Mr. Ámbito dejó prellenado
+mr.aplicar_pendientes()  # antes de cualquier widget: lo que Julito dejó prellenado
 cabecera()
 try:
     actual.run()  # st.navigation: solo corre el código de la pestaña abierta
@@ -1001,4 +1018,5 @@ except Exception as error:  # ScriptControlException (rerun/stop) es BaseExcepti
              "el resto de la app sigue funcionando.")
 st.markdown('<div class="amb-pie-espacio" aria-hidden="true"></div>', unsafe_allow_html=True)
 # al final, en su fragmento: no demora ni corre el contenido de la pestaña
+st.html(mr.estilo_julito())  # colores, sello y papel de diario que eligió la Diseñadora
 mr.panel(RUTA, st.session_state["amb_paginas"], contexto_mr)

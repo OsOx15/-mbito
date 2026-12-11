@@ -696,7 +696,7 @@ def _pedido(brief: str, estetica: str, catalogo: dict | None) -> tuple[str, str]
 
 
 def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espera=None,
-            catalogo: dict | None = None, max_slides: int = MAX_SLIDES_DEFECTO) -> list[dict]:
+            catalogo: dict | None = None, max_slides: int = MAX_SLIDES_DEFECTO, on_etapa=None) -> list[dict]:
     """Le pide los textos de los 10 bloques a la IA y devuelve la lista de diapositivas.
 
     `catalogo` es el catálogo de activos de la pantalla (claves sin prefijo: historias, historias_n, jueves, …);
@@ -716,6 +716,8 @@ def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espe
         con_accion = "obligatoria" if cat and cat["presencial"] else True
     datos, _ = ai_client.pedir_json(sistema, pedido, esquema(con_accion), perfil="comercial", temperatura=0.4,
                                     on_espera=on_espera)
+    if on_etapa:  # la IA ya respondió: lo que sigue es armado local (rápido)
+        on_etapa("armando")
     trabajo = completar(datos, cat, densidad)
     slides = bloques_a_diapositivas(trabajo, trabajo["entregables"])
     consistencia(slides)

@@ -41,7 +41,7 @@ REGLAS = CARPETA / "reglas_editoriales.md"
 LOGO = CARPETA / "ambito_com_curvas.png"
 AUDIO_POR_DEFECTO = "prueba.mp3"
 
-# URL REST de Gemini: la sigue usando Mr. Ámbito (mr_ambito.py). Los analistas usan el SDK (gemini_ia.py).
+# URL REST de Gemini: la sigue usando Julito (mr_ambito.py). Los analistas usan el SDK (gemini_ia.py).
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 DEEPGRAM_PARAMS = {

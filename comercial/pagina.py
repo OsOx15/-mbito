@@ -162,15 +162,78 @@ def _catalogo_activos() -> None:
 
 # ---------------------------------------------------------------- pantalla
 
+ETAPAS = ((10, "Leyendo requerimientos…"), (35, "Redactando propuesta comercial…"),
+          (65, "Componiendo diapositivas…"), (89, "Ajustando textos y cifras…"))
+
+
+def _generar_con_progreso(brief: str, tema: str) -> str | None:
+    """Genera la propuesta mostrando una barra 1 % → 100 %. La IA corre en un hilo aparte (sin tocar Streamlit)
+    y la barra avanza mientras espera; al volver, arma y deja calientes las vistas previas (etapa real del 90 %).
+    Devuelve el aviso para la persona si algo falló."""
+    import math
+    import threading
+    import time
+
+    res: dict = {}
+    densidad = st.session_state.get("pp_densidad", "Estándar")
+    max_slides = st.session_state.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
+    catalogo = _catalogo()
+
+    def trabajo() -> None:
+        try:
+            res["deck"] = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], catalogo=catalogo,
+                                     max_slides=max_slides, on_espera=lambda: res.__setitem__("espera", True),
+                                     on_etapa=lambda e: res.__setitem__("etapa", e))
+        except Exception as e:  # se informa abajo, en el hilo de la página
+            res["error"] = e
+
+    barra = st.progress(1, text="1% · Leyendo requerimientos…")
+    hilo = threading.Thread(target=trabajo, daemon=True)
+    hilo.start()
+    t0, pct = time.time(), 1
+    while hilo.is_alive():
+        hilo.join(0.3)
+        t = time.time() - t0
+        meta = 89 if res.get("etapa") else 1 + int(86 * (1 - math.exp(-t / 22)))  # nunca llega sola al 90 %
+        pct = max(pct, min(meta, 89))
+        etapa = next(txt for tope, txt in ETAPAS if pct <= tope)
+        if res.get("espera"):
+            etapa += " El motor principal está saturado: seguimos con el de respaldo."
+        barra.progress(pct, text=f"{pct}% · {etapa}")
+    if "error" in res:
+        barra.empty()
+        e = res["error"]
+        if isinstance(e, gp.ErrorGenerador):  # el brief es muy corto: el mensaje es para la persona
+            return str(e)
+        logging.error("Comercial: no se pudo generar la propuesta", exc_info=e)
+        return ai_client.MENSAJE_FALLA
+    deck = res["deck"]
+    st.session_state.pp_deck = deck
+    # 90 % → 99 %: se dibujan ya las vistas previas (quedan en caché y la página aparece de inmediato)
+    etiqueta = bool(st.session_state.get("pp_etiqueta")) and dz.TEMAS[tema]["etiqueta"]
+    archivo_logo = st.session_state.get("pp_logo")
+    logo = archivo_logo.getvalue() if archivo_logo is not None else None
+    for i, d in enumerate(deck):
+        barra.progress(90 + int(9 * i / max(len(deck), 1)),
+                       text=f"{90 + int(9 * i / max(len(deck), 1))}% · Renderizando diapositiva {i + 1} de {len(deck)}…")
+        try:
+            _vista(_sin_imagen(d), d.get("imagen") if d.get("layout") not in SIN_IMAGEN else None, tema, i + 1,
+                   len(deck), logo, etiqueta)
+        except Exception:  # la vista se vuelve a intentar al dibujar el editor
+            logging.exception("Comercial: no se pudo adelantar la vista previa")
+    barra.progress(100, text=f"100% · ¡Listo! {len(deck)} diapositivas en {time.time() - t0:.0f} s.")
+    return None
+
+
 def _formulario() -> None:
     with st.container(border=True):
         st.markdown('<div class="amb-paso">Nueva propuesta</div>', unsafe_allow_html=True)
-        if st.session_state.get("pp_estetica") not in ESTETICAS:  # Mr. Ámbito la puede prellenar
+        if st.session_state.get("pp_estetica") not in ESTETICAS:  # Julito la puede prellenar
             st.session_state["pp_estetica"] = "comercial"
         with st.container(key="pp_esteticas"):
             st.radio("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica",
                      horizontal=True)
-        st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Mr. Ámbito también la puede elegir
+        st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Julito también la puede elegir
         st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
                  help="Esto marca cuánto detalle va en cada diapositiva.")
         st.session_state.setdefault("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
@@ -205,22 +268,7 @@ def _formulario() -> None:
                 logging.exception("Comercial: no se pudo leer el .docx")
                 st.warning("No pudimos leer ese .docx. Probá guardarlo de nuevo en Word o pegá el texto.")
                 return
-        aviso = None
-        with st.status("Armando la estructura de la propuesta…", expanded=False) as estado:
-            try:
-                st.session_state.pp_deck = gp.generar(
-                    brief, st.session_state.get("pp_densidad", "Estándar"), dz.TEMAS[tema]["nombre"],
-                    on_espera=lambda: estado.update(label=ai_client.ESPERA_MOTOR), catalogo=_catalogo(),
-                    max_slides=st.session_state.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO))
-            except gp.ErrorGenerador as e:  # el brief es muy corto: el mensaje es para la persona
-                estado.update(label="No se pudo completar", state="error")
-                aviso = str(e)
-            except Exception:
-                logging.exception("Comercial: no se pudo generar la propuesta")
-                estado.update(label="No se pudo completar", state="error")
-                aviso = ai_client.MENSAJE_FALLA
-            else:
-                estado.update(label="Listo", state="complete")
+        aviso = _generar_con_progreso(brief, tema)
         if aviso:
             st.warning(aviso)
 
@@ -366,10 +414,10 @@ def mostrar() -> None:
     with zona_descargas.container(border=True):
         st.markdown('<div class="amb-paso">Exportar</div>', unsafe_allow_html=True)
         c1, c2, c3, _ = st.columns([1, 1, 1, 1])
-        with st.spinner("Preparando los archivos…"):
-            pptx = _pptx(deck_json, imagenes, tema, logo, etiqueta, titulo)
-            pdf = _pdf(deck_json, imagenes, tema, logo, etiqueta, titulo)
-            docx = _docx(deck_json, tema, logo, titulo)
+        # se arman recién al tocar cada botón (en un hilo aparte): editar ya no rehace los tres archivos cada vez
+        pptx = lambda: _pptx(deck_json, imagenes, tema, logo, etiqueta, titulo)  # noqa: E731
+        pdf = lambda: _pdf(deck_json, imagenes, tema, logo, etiqueta, titulo)  # noqa: E731
+        docx = lambda: _docx(deck_json, tema, logo, titulo)  # noqa: E731
         c1.download_button("Descargar .pptx", pptx, f"{nombre}.pptx", type="primary", width="stretch",
                            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation")
         c2.download_button("Descargar .pdf", pdf, f"{nombre}.pdf", width="stretch", mime="application/pdf")

@@ -1,5 +1,5 @@
 """
-Mr. Ámbito: el asistente flotante de la app (abajo a la derecha, en las cinco pestañas).
+Julito: el asistente flotante de la app (abajo a la derecha, en las cinco pestañas).
 
 Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la interfaz:
 - crear_presentacion_completa: va a Comercial, elige la estética, arma un brief estructurado si la
@@ -47,7 +47,7 @@ SUGERENCIAS = {
     "planilla": ["¿Cómo cargo una pieza nueva?", "Llevame a armar una placa", "Tirame un gancho comercial"],
     "comercial": ["Armame una propuesta estilo Ámbito", "¿Qué me falta cargar acá?", "Tirame un gancho comercial"],
 }
-SALUDO = ("Buenas. Soy Mr. Ámbito: te armo una propuesta de punta a punta, te edito las slides o te llevo a la "
+SALUDO = ("Buenas. Soy Julito: te armo una propuesta de punta a punta, te edito las slides o te llevo a la "
           "sección que necesites con todo listo. ¿Por dónde arrancamos?")
 
 _TEXTO = {"type": "string"}
@@ -92,8 +92,8 @@ ESQUEMA = {
 
 @st.cache_data(show_spinner=False)
 def instrucciones() -> str:
-    """El system prompt de Mr. Ámbito: se arma una sola vez y queda en memoria."""
-    return """Sos Mr. Ámbito, el copiloto editorial y comercial del equipo de Ámbito Financiero. Hablás como alguien
+    """El system prompt de Julito: se arma una sola vez y queda en memoria."""
+    return """Sos Julito (por Julio Ramos, el fundador de Ámbito), el copiloto editorial y comercial del equipo de Ámbito Financiero. Hablás como alguien
 de la redacción que conoce la City de memoria: porteño, culto, ágil, cómplice, preciso. Tuteo y voseo rioplatense
 ("mirá", "fijate", "te lo dejo listo", "vamos con eso"). Nada de solemnidad acartonada ni de frases de robot
 ("¡Claro! Como asistente…", "Espero que esto te sea útil"): andá al grano con oficio y una pizca de humor de
@@ -179,17 +179,17 @@ def _s():
 
 
 def aplicar_pendientes() -> None:
-    """Al principio de cada corrida completa (antes de dibujar los widgets): lo que Mr. Ámbito dejó para prellenar."""
+    """Al principio de cada corrida completa (antes de dibujar los widgets): lo que Julito dejó para prellenar."""
     for clave, valor in st.session_state.pop("mr_prellenar", {}).items():
         st.session_state[clave] = valor
 
 
 def aviso_destino(pagina: str) -> None:
-    """Aviso sutil en la vista a la que llevó Mr. Ámbito, para que se entienda qué cambió."""
+    """Aviso sutil en la vista a la que llevó Julito, para que se entienda qué cambió."""
     aviso = st.session_state.get("mr_aviso")
     if aviso and aviso.get("pagina") == pagina:
         st.session_state.pop("mr_aviso")
-        st.markdown(f'<div class="amb-mr-aviso"><span class="amb-mr-mono">á</span>{html.escape(aviso["texto"])}</div>',
+        st.markdown(f'<div class="amb-mr-aviso"><span class="amb-mr-mono" aria-hidden="true"></span>{html.escape(aviso["texto"])}</div>',
                     unsafe_allow_html=True)
 
 
@@ -249,12 +249,12 @@ def _gemini(sistema: str, contenido: str, esquema: dict, on_espera=None) -> dict
     # perfil «chat»: solo Gemini (el chat ve el brief y las propuestas de Comercial; nada de eso sale a otros proveedores)
     datos, motor = ai_client.pedir_json(sistema, contenido, esquema, perfil="chat", max_tokens=8192,
                                         on_espera=on_espera)
-    print(f"Mr. Ámbito: motor={motor}", flush=True)
+    print(f"Julito: motor={motor}", flush=True)
     return datos
 
 
 def _preguntar(pedido: str, pagina: str, extra: dict, on_espera=None) -> dict:
-    historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Mr. Ámbito'}: {m['texto']}"
+    historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Julito'}: {m['texto']}"
                          for m in st.session_state.mr_chat[-7:-1])  # los últimos 3 turnos
     contenido = (f"CONTEXTO DE LA APP\n{_contexto(pagina, extra)}\n\n"
                  + (f"CONVERSACIÓN PREVIA\n{historia}\n\n" if historia else "")
@@ -306,7 +306,7 @@ def _crear(a: dict, aviso: list, pedido: str = "", on_espera=None) -> str:
     s.pp_deck = deck
     s.mr_ultima_creacion = {"huella": huella, "hora": time.time()}
     s.mr_prellenar = {"pp_estetica": tema, "pp_densidad": densidad, "pp_brief": brief}
-    aviso.append(("comercial", f"Mr. Ámbito armó esta presentación: {len(deck)} diapositivas con la estética "
+    aviso.append(("comercial", f"Julito armó esta presentación: {len(deck)} diapositivas con la estética "
                                f"{dz.TEMAS[tema]['nombre']}. Revisala y editala abajo."))
     return f"Listo: {len(deck)} diapositivas en Comercial, estética {dz.TEMAS[tema]['nombre']}."
 
@@ -359,7 +359,7 @@ def _editar(a: dict, aviso: list) -> str:
     gp.consistencia(nuevo)  # un número de entregables que no coincide con la tabla se corrige solo
     s.mr_deshacer = copy.deepcopy(deck)
     s.pp_deck = _renovar_ids(nuevo)
-    aviso.append(("comercial", "Mr. Ámbito editó la presentación: " + ", ".join(hechos) + ". Podés deshacerlo desde el chat."))
+    aviso.append(("comercial", "Julito editó la presentación: " + ", ".join(hechos) + ". Podés deshacerlo desde el chat."))
     return "Hecho: " + ", ".join(hechos) + "."
 
 
@@ -369,7 +369,7 @@ def _deshacer(aviso: list) -> str:
     if not anterior:
         return "No hay un cambio para deshacer."
     s.pp_deck = _renovar_ids(anterior)
-    aviso.append(("comercial", "Mr. Ámbito volvió la presentación a como estaba antes del último cambio."))
+    aviso.append(("comercial", "Julito volvió la presentación a como estaba antes del último cambio."))
     return "Deshice el último cambio de la presentación."
 
 
@@ -401,7 +401,7 @@ def _navegar(a: dict, aviso: list, extra: dict) -> str:
     texto += (": " + ", ".join(hechos) + ".") if hechos else "."
     if falta:
         texto += f" Falta subir {falta}."
-    aviso.append((destino, texto.replace("Te traje", "Mr. Ámbito te trajo")))
+    aviso.append((destino, texto.replace("Te traje", "Julito te trajo")))
     return texto
 
 
@@ -414,14 +414,14 @@ def _burbuja(m: dict) -> str:
     if m["rol"] == "user":
         return f'<div class="amb-mr-fila amb-mr-fila-yo"><div class="amb-mr-msj amb-mr-yo">{texto}</div></div>'
     hecho = f'<div class="amb-mr-hecho">✓ {html.escape(m["hecho"])}</div>' if m.get("hecho") else ""
-    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true">á</span>'
+    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true"></span>'
             f'<div class="amb-mr-msj amb-mr-el">{texto}{hecho}</div></div>')
 
 
 def _escribiendo(texto: str = "") -> str:
     """Los tres puntos de «está escribiendo» (y, si hace falta, qué está haciendo)."""
     detalle = f'<span class="amb-mr-hace">{html.escape(texto)}</span>' if texto else ""
-    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true">á</span>'
+    return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true"></span>'
             f'<div class="amb-mr-msj amb-mr-el amb-mr-puntos"><i></i><i></i><i></i>{detalle}</div></div>')
 
 
@@ -453,7 +453,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
             r = _preguntar(pedido, pagina, extra, _espera)
             respuesta = (r.get("respuesta") or "").strip()
             a = r.get("accion") or {}
-            print(f"Mr. Ámbito: acción {a.get('tipo')} (brief {len(a.get('brief') or '')} caracteres)", flush=True)
+            print(f"Julito: acción {a.get('tipo')} (brief {len(a.get('brief') or '')} caracteres)", flush=True)
             tipo = a.get("tipo", "ninguna")
             if tipo == "crear_presentacion_completa":
                 puntos.markdown(_escribiendo("Armando la presentación en Comercial…"), unsafe_allow_html=True)
@@ -465,7 +465,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
             elif tipo == "navegar_y_preparar":
                 hecho = _navegar(a, aviso, extra)
     except Exception as error:  # el detalle técnico va al registro, no al chat
-        logging.exception("Mr. Ámbito: no pudo responder")
+        logging.exception("Julito: no pudo responder")
         mensaje = str(error) if error.__class__.__name__ == "ErrorGenerador" else _explicar(error)
         s.mr_chat.append({"rol": "assistant", "texto": mensaje})
         return
@@ -481,13 +481,13 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
 @st.fragment
 def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
     """Lanzador flotante + panel. Es un fragmento: charlar no vuelve a dibujar la página; la app entera se vuelve
-    a dibujar solo cuando Mr. Ámbito cambia algo en otra pestaña o carga slides. El panel está siempre dibujado:
+    a dibujar solo cuando Julito cambia algo en otra pestaña o carga slides. El panel está siempre dibujado:
     abrirlo y cerrarlo es del lado del navegador (data-mr="1" en <html>, ver TEMA_JS y estilos_ambito.css)."""
     s = _s()
     with st.container(key="mr_ambito"):
         with st.container(key="mr_panel"):
             cab, limpiar, cerrar = st.columns([6, 1, 1], vertical_alignment="center", gap="small")
-            cab.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono">á</span><div><b>Mr. Ámbito</b>'
+            cab.markdown('<div class="amb-mr-cab"><span class="amb-mr-mono" aria-hidden="true"></span><div><b>Julito</b>'
                          '<small>Copiloto editorial y comercial · Ámbito</small></div></div>',
                          unsafe_allow_html=True)
             if limpiar.button("↺", key="mr_limpiar", help="Empezar una conversación nueva"):
@@ -507,7 +507,7 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
                                                                     key="mr_deshacer_btn")
             with st.form("mr_form", clear_on_submit=True, border=False):
                 c1, c2 = st.columns([6, 1], vertical_alignment="center", gap="small")
-                escrito = c1.text_input("Escribile a Mr. Ámbito", placeholder="Escribile a Mr. Ámbito…",
+                escrito = c1.text_input("Escribile a Julito", placeholder="Escribile a Julito…",
                                         label_visibility="collapsed")
                 enviar = c2.form_submit_button("↑", help="Enviar")
             pedido = elegido or (escrito if enviar else "")
@@ -518,4 +518,110 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
                     _procesar(pedido, pagina, contexto_app, paginas, deshacer_directo=deshacer)
                 st.rerun(scope="fragment")
         # el lanzador y el ✕ no hacen rerun: los atiende el navegador (TEMA_JS en app.py) y solo cambian data-mr en <html>
-        st.button("Mr. Ámbito", key="mr_lanzador")
+        st.button("Julito", key="mr_lanzador")
+
+
+# ---------- estética de Julito (papel de diario) y sus ajustes para la Diseñadora ----------
+JULITO_DEFECTO = {"papel": "#F6F2E9", "filete": "#D8D0C0", "acento": "#022AAA", "sello": "J.", "editorial": True}
+SELLOS = {"J.": "J.", "J": "J", "á": "á", "📰": "📰 (diario)", "": "Sin sello"}
+
+
+def _hex(v, defecto: str) -> str:
+    return v if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) else defecto
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def config_julito() -> dict:
+    """La configuración que guardó la Diseñadora (o la de fábrica). Se relee cada minuto como mucho."""
+    c = dict(JULITO_DEFECTO)
+    try:
+        from services import plantillas_config
+
+        guardado = (plantillas_config.leer("julito") or {}).get("config") or {}
+    except Exception:
+        logging.exception("Julito: no se pudo leer su configuración")
+        guardado = {}
+    for k in ("papel", "filete", "acento"):
+        c[k] = _hex(guardado.get(k), c[k])
+    if guardado.get("sello") in SELLOS:
+        c["sello"] = guardado["sello"]
+    if isinstance(guardado.get("editorial"), bool):
+        c["editorial"] = guardado["editorial"]
+    return c
+
+
+def estilo_julito(c: dict | None = None) -> str:
+    """<style> con los colores, el sello y (si está prendido) el acabado de papel de diario."""
+    c = c or st.session_state.get("jul_previa") or config_julito()  # la Diseñadora ve sus cambios antes de guardar
+    sello = c["sello"].replace('"', "")
+    css = [f':root{{--jul-papel:{c["papel"]};--jul-filete:{c["filete"]};--jul-acento:{c["acento"]};--jul-sello:"{sello}";}}',
+           '.amb-mr-mono::before,.amb-mr-avatar::before{content:var(--jul-sello)}',
+           '.st-key-mr_lanzador button::before{content:var(--jul-sello)!important}']
+    if not sello:
+        css.append('.amb-mr-mono,.amb-mr-avatar{display:none!important}'
+                   '.st-key-mr_lanzador button{padding-left:22px!important}'
+                   '.st-key-mr_lanzador button::before,.st-key-mr_lanzador button::after{display:none!important}')
+    if c["editorial"]:
+        css.append("""
+.st-key-mr_lanzador button{background:var(--jul-papel)!important;border:1px solid var(--jul-filete)!important;
+ box-shadow:0 6px 18px rgba(60,48,20,.16),inset 0 -2px 0 var(--jul-acento)!important}
+.st-key-mr_lanzador button p{color:var(--jul-acento)!important;font:700 1.02rem Georgia,'Times New Roman',serif!important;letter-spacing:.01em}
+.st-key-mr_lanzador button::before{background:var(--jul-acento)!important;color:var(--jul-papel)!important;font:700 17px/34px Georgia,serif!important}
+.st-key-mr_lanzador button::after{border-color:var(--jul-papel)!important}
+.st-key-mr_panel{background:var(--jul-papel)!important;border:1px solid var(--jul-filete)!important}
+.st-key-mr_panel [data-testid="stHorizontalBlock"]:has(.amb-mr-cab){background:transparent!important;
+ border-bottom:3px double var(--jul-filete)!important}
+.amb-mr-cab b{font:700 1.3rem/1.1 Georgia,'Times New Roman',serif!important;color:var(--jul-acento)!important;letter-spacing:-.01em}
+.amb-mr-cab small{font-style:italic;font-family:Georgia,serif}
+.amb-mr-mono,.amb-mr-avatar{background:var(--jul-acento)!important;color:var(--jul-papel)!important;font-family:Georgia,serif!important;font-weight:700!important}
+.amb-mr-el{background:#FFFDF8!important;border:1px solid var(--jul-filete)!important;border-left:3px solid var(--jul-acento)!important;
+ font-family:Georgia,'Times New Roman',serif!important;font-size:.95rem!important;color:#2B2620!important}
+.amb-mr-yo{background:var(--jul-acento)!important}
+.st-key-mr_panel [data-testid="stTextInputRootElement"]{background:#FFFDF8!important;border-color:var(--jul-filete)!important}
+html[data-modo="dark"] .st-key-mr_panel,html[data-modo="dark"] .st-key-mr_lanzador button{background:#26231D!important;border-color:#4A4337!important}
+html[data-modo="dark"] .amb-mr-el{background:#302B23!important;color:#EFE9DC!important;border-color:#4A4337!important}
+html[data-modo="dark"] .st-key-mr_lanzador button p,html[data-modo="dark"] .amb-mr-cab b{color:#BFD3FF!important}
+html[data-modo="dark"] .st-key-mr_panel [data-testid="stTextInputRootElement"]{background:#302B23!important}
+""")
+    return "<style>" + "".join(css) + "</style>"
+
+
+def ajustes_julito(usuario: dict | None) -> None:
+    """Mini panel para la Diseñadora (y admins): colores, sello y toque editorial de Julito, para todo el equipo."""
+    from services import auth_manager, plantillas_config
+
+    if not auth_manager.es_disenadora(usuario):
+        return
+    c = config_julito()
+    with st.expander("🎨 Julito · ajustes visuales (Diseñadora)", expanded=False):
+        st.caption("Cambia el botón y el chat de Julito para todo el equipo. Se ve al guardar.")
+        a, b, d = st.columns(3)
+        papel = a.color_picker("Papel", c["papel"], key="jul_papel")
+        acento = b.color_picker("Acento", c["acento"], key="jul_acento")
+        filete = d.color_picker("Filete (bordes)", c["filete"], key="jul_filete")
+        e, f = st.columns(2)
+        sello = e.selectbox("Sello / avatar", list(SELLOS), index=list(SELLOS).index(c["sello"]),
+                            format_func=SELLOS.get, key="jul_sello")
+        editorial = f.toggle("Toque editorial (papel y serif)", value=c["editorial"], key="jul_editorial")
+        g, h, _ = st.columns([1, 1, 2])
+        if g.button("💾 Guardar para el equipo", key="jul_guardar", type="primary"):
+            plantillas_config.guardar("julito", {"papel": papel, "acento": acento, "filete": filete, "sello": sello,
+                                                 "editorial": editorial},
+                                      str(usuario.get("nombre") or usuario.get("email") or ""))
+            config_julito.clear()
+            st.session_state.pop("jul_previa", None)
+            st.toast("Julito quedó actualizado para todo el equipo.")
+            st.rerun()
+        if h.button("Volver a la versión de fábrica", key="jul_fabrica"):
+            plantillas_config.guardar("julito", dict(JULITO_DEFECTO), str(usuario.get("nombre") or usuario.get("email") or ""))
+            config_julito.clear()
+            st.session_state.pop("jul_previa", None)
+            for k in ("jul_papel", "jul_acento", "jul_filete", "jul_sello", "jul_editorial"):
+                st.session_state.pop(k, None)
+            st.rerun()
+        previa = {"papel": papel, "acento": acento, "filete": filete, "sello": sello, "editorial": editorial}
+        if previa != c:
+            st.session_state["jul_previa"] = previa  # solo en su sesión: el resto del equipo ve lo guardado
+            st.caption("👀 Estás viendo la vista previa: todavía no se guardó para el equipo.")
+        else:
+            st.session_state.pop("jul_previa", None)
