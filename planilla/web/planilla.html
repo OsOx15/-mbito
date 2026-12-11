@@ -298,7 +298,8 @@ const setSt=(r,n)=>{n=SV.includes(n)?n:1;const was=r.st;r.st=n;if(n<4)r.ar='';le
 const cerrarMx=ex=>document.querySelectorAll('.mxp:not([hidden])').forEach(p=>{if(p===ex)return;p.hidden=true;const b=p.previousElementSibling;if(b)b.setAttribute('aria-expanded','false')});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')cerrarMx();if(ev.key==='Enter'&&ev.target.matches&&ev.target.matches('textarea.ti')){ev.preventDefault();ev.target.blur()}});
 document.addEventListener('click',ev=>{if(!ev.target.closest('#view'))cerrarMx()});
-$('view').addEventListener('click',ev=>{const mb=ev.target.closest('[data-mx]');if(mb){const p=mb.nextElementSibling;cerrarMx(p);if(p){p.hidden=!p.hidden;mb.setAttribute('aria-expanded',String(!p.hidden));if(!p.hidden&&p.classList.contains('lkp')){const i=p.querySelector('input');if(i)i.focus()}}return}if(ev.target.closest('[data-limpiar]')){$('f-ed').value='';$('f-fo').value='';$('f-q').value='';render();return}
+$('view').addEventListener('click',ev=>{const mb=ev.target.closest('[data-mx]');if(mb){const p=mb.nextElementSibling;cerrarMx(p);if(p){p.hidden=!p.hidden;mb.setAttribute('aria-expanded',String(!p.hidden));if(!p.hidden&&(p.classList.contains('lkp')||p.classList.contains('fpp'))){const i=p.querySelector('input');if(i)i.focus()}}return}if(ev.target.closest('[data-limpiar]')){$('f-ed').value='';$('f-fo').value='';$('f-q').value='';render();return}
+const lf=ev.target.closest('[data-limf]');if(lf){const i=lf.parentElement.querySelector('input[type=date]');if(i){i.value='';i.dispatchEvent(new Event('change',{bubbles:true}))}return}
 if(ev.target.closest('.mxp')&&!ev.target.closest('[data-to],[data-borrar],[data-nob],a'))return;
 cerrarMx();
 if(ev.target.closest('[data-cancel]')){newDay=null;render();return}
@@ -321,7 +322,9 @@ const wnF=r=>warn(r).filter(w=>w!=='Sin persona asignada').map(w=>` <span class=
 const wnL=r=>warn(r).filter(w=>w!=='Aprobada sin fecha de salida').map(w=>` <span class="wn">${w}</span>`).join('');
 const nt=r=>`<input class="ti nt" data-id="${r.id}" data-k="n" value="${esc(r.n)}" maxlength="140" placeholder="Agregar nota" aria-label="Notas de ${esc(r.t)}">`;
 const rows=(useM=true)=>{const e=$('f-ed').value,f=$('f-fo').value,q=$('f-q').value.toLowerCase();return D.filter(r=>enA(r)&&(!useM||(!r.ar&&inM(r)))&&(!e||(e==='__'?!r.ed:r.ed===e))&&(!f||r.f===f)&&(!q||(r.t+' '+r.fi+' '+r.se).toLowerCase().includes(q)))};
-const fechasC=r=>`<span class="fchc"><span class="fm${r.m?'':' vac'}" title="Fecha de entrega de material">📥 Entrega: ${r.m?fd(r.m):'—'}</span><span class="dot">·</span><span class="fp${r.p?'':' vac'}" title="Fecha de publicación">🚀 Pub: ${r.p?fd(r.p):'—'}</span></span>`;
+/* 📥 Entrega y 🚀 Pub en la segunda línea: se editan ahí mismo con un popover chico */
+const fpop=(r,k,ico,cor,lar)=>`<span class="mx fpop"><button type="button" class="fbt ${k==='m'?'fm':'fp'}${r[k]?'':' vac'}" data-mx="${r.id}" aria-haspopup="dialog" aria-expanded="false" title="Cambiar ${lar.toLowerCase()}">${ico} ${cor}: ${r[k]?fd(r[k]):'—'}</button><span class="mxp fpp" role="dialog" aria-label="${lar}" hidden><label class="dl">${lar}<input type="date" data-id="${r.id}" data-k="${k}" value="${r[k]}"></label>${r[k]?`<button type="button" class="nx bk" data-limf>Limpiar fecha</button>`:''}</span></span>`;
+const fechasC=r=>`<span class="fchc">${fpop(r,'m','📥','Entrega','Fecha de entrega de material')}<span class="dot">·</span>${fpop(r,'p','🚀','Pub','Fecha de publicación')}</span>`;
 /* las dos fechas a la vista en cada pieza: entrega del material (m) y publicación (p) */
 const fechas=r=>`<div class="fch"><span class="fm${r.m?'':' vac'}" title="Fecha de entrega de material">📥 Entrega material: ${r.m?fd(r.m):'—'}</span><span class="fp${r.p?'':' vac'}" title="Fecha de publicación">🚀 Publicación: ${r.p?fd(r.p):'—'}</span></div>`;
 /* 📦 Archivar (queda guardada en Archivo) y 🗑️ Borrar (definitivo, con confirmación) */

@@ -330,3 +330,15 @@ textarea.ti{field-sizing:content;resize:none;overflow:hidden;white-space:pre-wra
 @media(max-width:1200px){.pl5.pl3 col.k2{width:38%}.pl5.pl3 col.k4{width:36%}.pl5.pl3 col.k5{width:26%}}
 @media(max-width:1000px){.pl5.pl3 .c4 .stk{flex-wrap:wrap}.pl5.pl3 .c4 select{flex-basis:45%}}
 @media(min-width:761px) and (max-width:1000px){.pl5.pl3 col.k2{width:36%}.pl5.pl3 col.k4{width:38%}.pl5.pl3 col.k5{width:26%}.pl5.pl3 tr.pz td{padding:6px 8px!important}.pl5.pl3 .detb{padding:0 8px}}
+
+/* fechas editables en la fila: mismo aspecto fino que el texto, con un subrayado punteado al pasar */
+.fchc .fpop{display:inline-flex}
+.fchc .fbt{all:unset;cursor:pointer;font:inherit;font-weight:600;line-height:1.35;border-radius:4px;padding:0 3px;margin:0 -3px;border-bottom:1px dashed transparent}
+.fchc .fbt.fm{color:#8a5a00}.fchc .fbt.fp{color:var(--at,#032AAB)}.fchc .fbt.vac{color:var(--mu);font-weight:400}
+.fchc .fbt:hover,.fchc .fbt[aria-expanded=true]{background:var(--sb);border-bottom-color:currentColor}
+.fchc .fbt:focus-visible{outline:2px solid #0088cd;outline-offset:1px}
+:root[data-modo=dark] .fchc .fbt.fm{color:#f3c969}:root[data-modo=dark] .fchc .fbt.fp{color:#9fc3ff}
+.fchc .mxp.fpp{left:0;right:auto;min-width:210px;display:grid;gap:8px;padding:10px 12px;font-size:13px}
+.fchc .mxp.fpp[hidden]{display:none}
+.fchc .mxp.fpp input[type=date]{width:100%!important;height:34px;margin-top:4px}
+.fchc .mxp.fpp .nx{justify-self:start;min-height:30px!important;height:30px!important;padding:0 10px!important;font-size:12.5px!important}
