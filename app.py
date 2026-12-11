@@ -142,26 +142,31 @@ if(!window.ambLento){window.ambLento=1;
   const lim=window.ambLentoPrueba||LIM,mostrar=((desde&&ahora-desde>lim&&!barra)||(desc&&ahora-desc>3000))&&ahora-cerrado>60000;
   if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
 }
-// Carga global («salvador de ansiosos»): a los 250 ms de que la app empieza a procesar aparece la ruedita fina con
-// barra y porcentaje 1 % → 98 % (avance suave) y cierra en 100 %. Dos intensidades:
-// - velo: al cambiar de sección o en una tarea de IA, un desenfoque transparente sobre la interfaz con la mano pasando el
-//   diario ámbito (trazo fino, animación sutil) y debajo la ruedita y el porcentaje;
-// - compacto: en las recargas comunes (un clic en Planillas, un filtro) solo la ruedita y el % abajo, sobre vidrio
-//   esmerilado, para no nublar la pantalla en cada clic.
+// Carga global («salvador de ansiosos»): a los 250 ms de que la app empieza a procesar aparece, en un único velo fijo
+// a pantalla completa (desenfoque transparente, sin caja), el diario ámbito con una mano que pasa la hoja y, debajo,
+// en una sola línea: ruedita, porcentaje 1 % → 98 % (avance suave), estado y barra fina; cierra en 100 % y se va.
 // Una tarea de IA la marca la página con <span class="amb-carga-ia" data-btn="Texto del botón" data-msgs="Etapa 1|…">:
 // si lo que se tocó fue ese botón, avanza más lento y nombra cada etapa. Si ya hay una barra propia a la vista
 // (Comercial, Audio, Cerebro), no se duplica. Más de 14 s: además aparece el aviso de «Actualizar página».
 if(!window.ambCarga){window.ambCarga=1;
- let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0,velo=false;
+ let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0;
  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b){clic=b.innerText.trim();clicT=Date.now()}},true);
  const CALMA=['Cargando…','Ordenando los datos…','Acomodando la vista…','Ya casi…'];
- const DIARIO='<svg class="amb-c-dib" viewBox="0 0 132 96" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
-  '<g class="amb-c-hojas"><rect class="pp" x="16" y="16" width="70" height="60" rx="3"/>'+
+ const DIARIO='<svg class="amb-c-dib" viewBox="0 0 150 96" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+  '<rect class="pp" x="16" y="16" width="70" height="60" rx="3"/>'+
   '<path class="t" d="M16 19a3 3 0 0 1 3-3h64a3 3 0 0 1 3 3v54a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3z"/>'+
   '<text x="24" y="31" class="mast">ámbito</text><path class="a" d="M24 36h54"/>'+
   '<rect class="c" x="24" y="41" width="24" height="17" rx="1.5"/><path class="t" d="M53 43h25M53 48h25M53 53h19M24 64h54M24 69h40"/>'+
-  '<path class="hoja" d="M51 16v60"/></g>'+
-  '<path class="t mano" d="M84 44c3-4 8-6 12-4l14 8c3 2 4 6 1 9l-9 9c-3 3-8 4-12 2l-6-3M86 52l-6-1M87 58l-7 0M88 64l-6 1"/>'+
+  '<path class="pliegue" d="M51 18v56"/>'+
+  '<g class="amb-c-pagina">'+
+   '<path class="pp t" d="M86 19c7 3 12 11 13 21c1 9-1 18-5 25c-2 4-5 8-8 10z"/>'+
+   '<path class="a fino" d="M89 30c3 3 5 7 5 11M89 50c2 3 3 6 2 9"/>'+
+   '<g class="mano">'+
+    '<path class="pp t" d="M121 33L101 40.6a2.6 2.6 0 0 0 .8 5L120 39.5"/>'+
+    '<path class="pp t" d="M114 51.5L101.8 48.4a2.4 2.4 0 0 0-1.2 4.6L112.5 57.5"/>'+
+    '<path class="t" d="M120 39.5c4 1 5 5 2 8c-2 2-5 3-8 4M121 33c6-2 12-1 16 3l10 10M112.5 57.5c5 3 11 5 17 4l10 6"/>'+
+   '</g>'+
+  '</g>'+
   '</svg>';
  const armarC=()=>{if(el)return el;el=document.createElement('div');el.id='amb-carga';el.setAttribute('role','progressbar');
   el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
@@ -175,12 +180,11 @@ if(!window.ambCarga){window.ambCarga=1;
   if(corre){if(!t0){t0=ahora;pct=0;fin=0}const t=(ahora-t0)/1000;
    const ia=[...document.querySelectorAll('[data-testid="stMain"] .amb-carga-ia')].find(x=>clic&&t0-clicT<3000&&(x.dataset.btn||'').split('|').some(b=>b&&clic.includes(b)));
    if(t<0.25||barraPropia){if(el)el.classList.remove('ver');return}
-   if(!visto)velo=!!ia||(ahora-(window.ambNavT||0)<4000&&t0-(window.ambNavT||0)<1500);
    const tau=ia?18:3.5;
    pct=Math.max(pct,Math.min(98,1+Math.round(97*(1-Math.exp(-t/tau)))));
    let msg;if(ia){const m=(ia.dataset.msgs||'').split('|').filter(Boolean);msg=m.length?m[Math.min(m.length-1,Math.floor(pct/(99/m.length)))]:'Trabajando…'}
-   else{const sp=document.querySelector('[data-testid="stMain"] [data-testid="stSpinner"]');msg=sp&&sp.innerText.trim()?sp.innerText.trim().slice(0,70):(velo?'Pasando a la sección…':CALMA[Math.min(3,Math.floor(pct/25))])}
-   pintar(pct,msg);const e=armarC();e.classList.toggle('velo',velo);e.classList.add('ver');visto=1}
+   else{const sp=document.querySelector('[data-testid="stMain"] [data-testid="stSpinner"]');msg=sp&&sp.innerText.trim()?sp.innerText.trim().slice(0,70):(ahora-(window.ambNavT||0)<4000&&t0-(window.ambNavT||0)<1500?'Pasando a la sección…':CALMA[Math.min(3,Math.floor(pct/25))])}
+   pintar(pct,msg);const e=armarC();e.classList.add('ver');visto=1}
   else{if(t0&&visto&&el){pintar(100,'Listo');fin=ahora}t0=0;visto=0;
    if(el&&fin&&ahora-fin>450){el.classList.remove('ver');fin=0}}},100);
 }
@@ -1033,22 +1037,22 @@ def _link_menu(pagina) -> None:
 
 
 def _usuario_menu() -> None:
-    """Bloque derecho: acceso a Julito, indicador de la persona y salir (los botones los atiende el script de la página)."""
+    """Bloque derecho: indicador de la persona y salir (los botones los atiende el script de la página)."""
     import iconos
 
     u = st.session_state.get("usuario") or {}
     nombre = (u.get("nombre") or u.get("email") or "").strip()
     iniciales = "".join(p[0] for p in nombre.replace("@", " ").split()[:2]).upper() or "·"
     st.html(f'''<div class="amb-nav-der">
-<button type="button" class="amb-nav-julito" title="Abrir a Julito, el asistente"><span class="amb-nav-j" aria-hidden="true"></span>Julito</button>
 <span class="amb-nav-yo" title="{html.escape(nombre)}"><span class="amb-nav-av" aria-hidden="true">{html.escape(iniciales)}</span><span class="amb-nav-nom">{html.escape(nombre.split("@")[0].split()[0] if nombre else "")}</span></span>
 <button type="button" class="amb-nav-salir" title="Cerrar sesión" aria-label="Cerrar sesión">{iconos.svg("salir", 18)}</button>
 </div>''')
 
 
 def cabecera() -> None:
-    """Una sola marca arriba y, debajo, el menú en una línea: módulos de trabajo a la izquierda; Julito, Panel Admin
-    y la sesión a la derecha, separados por un filete. Si la ventana es angosta, el menú se desliza de costado."""
+    """Una sola marca arriba y, debajo, el menú en una línea, en grilla de tres columnas (1fr · auto · 1fr): las
+    secciones de trabajo centradas en la pantalla y Panel Admin con la sesión a la derecha. A Julito se lo abre con su
+    botón flotante. Si la ventana es angosta, la columna vacía cede primero y después el menú se desliza de costado."""
     st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
                 unsafe_allow_html=True)
     por_ruta = {p.url_path or RUTA_INICIO: p for p in PAGINAS}
