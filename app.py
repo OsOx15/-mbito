@@ -143,7 +143,7 @@ if(!window.ambLento){window.ambLento=1;
   if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
 }
 // Carga global («salvador de ansiosos»): a los 250 ms de que la app empieza a procesar aparece, en un único velo fijo
-// a pantalla completa (desenfoque transparente, sin caja), el diario ámbito con una mano que pasa la hoja y, debajo,
+// a pantalla completa (desenfoque transparente, sin caja), el diario ámbito con una hoja que pasa sola y, debajo,
 // en una sola línea: ruedita, porcentaje 1 % → 98 % (avance suave), estado y barra fina; cierra en 100 % y se va.
 // Una tarea de IA la marca la página con <span class="amb-carga-ia" data-btn="Texto del botón" data-msgs="Etapa 1|…">:
 // si lo que se tocó fue ese botón, avanza más lento y nombra cada etapa. Si ya hay una barra propia a la vista
@@ -152,22 +152,8 @@ if(!window.ambCarga){window.ambCarga=1;
  let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0;
  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b){clic=b.innerText.trim();clicT=Date.now()}},true);
  const CALMA=['Cargando…','Ordenando los datos…','Acomodando la vista…','Ya casi…'];
- const DIARIO='<svg class="amb-c-dib" viewBox="0 0 150 96" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
-  '<rect class="pp" x="16" y="16" width="70" height="60" rx="3"/>'+
-  '<path class="t" d="M16 19a3 3 0 0 1 3-3h64a3 3 0 0 1 3 3v54a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3z"/>'+
-  '<text x="24" y="31" class="mast">ámbito</text><path class="a" d="M24 36h54"/>'+
-  '<rect class="c" x="24" y="41" width="24" height="17" rx="1.5"/><path class="t" d="M53 43h25M53 48h25M53 53h19M24 64h54M24 69h40"/>'+
-  '<path class="pliegue" d="M51 18v56"/>'+
-  '<g class="amb-c-pagina">'+
-   '<path class="pp t" d="M86 19c7 3 12 11 13 21c1 9-1 18-5 25c-2 4-5 8-8 10z"/>'+
-   '<path class="a fino" d="M89 30c3 3 5 7 5 11M89 50c2 3 3 6 2 9"/>'+
-   '<g class="mano">'+
-    '<path class="pp t" d="M121 33L101 40.6a2.6 2.6 0 0 0 .8 5L120 39.5"/>'+
-    '<path class="pp t" d="M114 51.5L101.8 48.4a2.4 2.4 0 0 0-1.2 4.6L112.5 57.5"/>'+
-    '<path class="t" d="M120 39.5c4 1 5 5 2 8c-2 2-5 3-8 4M121 33c6-2 12-1 16 3l10 10M112.5 57.5c5 3 11 5 17 4l10 6"/>'+
-   '</g>'+
-  '</g>'+
-  '</svg>';
+ // diario ámbito abierto: la hoja derecha se levanta y pasa sola de derecha a izquierda (animación en estilos_ambito.css)
+ const DIARIO='<div class="ambito-loader-wrap"><svg width="110" height="84" viewBox="0 0 110 84" fill="none" xmlns="http://www.w3.org/2000/svg" class="amb-c-dib ambito-newspaper-svg" aria-hidden="true"><g class="paper-body"><rect x="14" y="12" width="82" height="60" rx="4" fill="#F8F5EE" stroke="#0F172A" stroke-width="1.75"/><line x1="55" y1="12" x2="55" y2="72" stroke="#CBD5E1" stroke-width="1.25"/><text x="20" y="25" fill="#004B93" font-family="Georgia, serif" font-weight="700" font-size="10.5">ámbito</text><line x1="20" y1="29" x2="50" y2="29" stroke="#004B93" stroke-width="1.4"/><rect x="20" y="34" width="30" height="14" rx="1.5" fill="#BAE6FD"/><line x1="20" y1="53" x2="50" y2="53" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/><line x1="20" y1="58" x2="46" y2="58" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/><line x1="20" y1="63" x2="42" y2="63" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/><line x1="60" y1="22" x2="89" y2="22" stroke="#0F172A" stroke-width="1.6" stroke-linecap="round"/><line x1="60" y1="28" x2="84" y2="28" stroke="#64748B" stroke-width="1.4" stroke-linecap="round"/><rect x="60" y="34" width="29" height="15" rx="1.5" fill="#E0F2FE"/><line x1="60" y1="55" x2="89" y2="55" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/><line x1="60" y1="61" x2="81" y2="61" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/><g class="turning-sheet"><path d="M55 12 H92 C94.2 12 96 13.8 96 16 V68 C96 70.2 94.2 72 92 72 H55 V12 Z" fill="#FDFBF7" stroke="#0F172A" stroke-width="1.6"/><path d="M87 12 L96 21 H89 C87.9 21 87 20.1 87 19 V12 Z" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.2" stroke-linejoin="round"/><line x1="61" y1="24" x2="82" y2="24" stroke="#004B93" stroke-width="1.5" stroke-linecap="round"/><line x1="61" y1="31" x2="89" y2="31" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/><line x1="61" y1="37" x2="86" y2="37" stroke="#64748B" stroke-width="1.4" stroke-linecap="round"/><line x1="61" y1="43" x2="89" y2="43" stroke="#64748B" stroke-width="1.4" stroke-linecap="round"/><rect x="61" y="49" width="28" height="14" rx="1.5" fill="#BAE6FD"/></g></g></svg></div>';
  const armarC=()=>{if(el)return el;el=document.createElement('div');el.id='amb-carga';el.setAttribute('role','progressbar');
   el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
   el.innerHTML='<div class="amb-c-centro">'+DIARIO+'<div class="amb-c-fila"><span class="amb-c-rueda" aria-hidden="true"></span><span class="amb-c-cuerpo"><span class="amb-c-tx"><b class="amb-c-pct">1%</b> <span class="amb-c-msg">Cargando…</span></span><span class="amb-c-barra"><i></i></span></span></div></div>';
