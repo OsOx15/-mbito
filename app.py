@@ -22,6 +22,7 @@ import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
 import momentos_entrevista as me
+import iconos  # diccionario de íconos SVG (uno solo para toda la plataforma)
 import mr_ambito as mr  # liviano: lo pesado se carga recién cuando alguien le escribe
 import sesion
 import ui_comun  # liviano: solo Streamlit (la IA y la memoria se cargan al analizar)
@@ -122,7 +123,7 @@ const mr=(abrir)=>{if(abrir)R.dataset.mr='1';else delete R.dataset.mr;try{sessio
  if(abrir)setTimeout(()=>{const i=document.querySelector('.st-key-mr_panel [data-testid="stTextInput"] input');if(i)i.focus()},60);};
 try{if(sessionStorage.getItem(KM)==='1')R.dataset.mr='1'}catch(e){}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
- if(t.closest('.st-key-mr_lanzador button')){e.stopPropagation();e.preventDefault();mr(true);}
+ if(t.closest('.st-key-mr_lanzador button')||t.closest('.amb-nav-julito')){e.stopPropagation();e.preventDefault();mr(true);}
  else if(t.closest('.st-key-mr_cerrar button')){e.stopPropagation();e.preventDefault();mr(false);}},true);
 // Aviso de demora o reconexión: si Streamlit sigue procesando más de 14 s, o se corta la conexión con el servidor,
 // aparece un cartel arriba con «Actualizar página». Se va solo apenas termina. No aparece si hay una barra de progreso
@@ -131,7 +132,7 @@ if(!window.ambLento){window.ambLento=1;
  const LIM=14000;  // window.ambLentoPrueba (ms) acorta la espera para probarlo
  let desde=0,desc=0,cerrado=0,cartel=null;
  const armar=()=>{if(cartel)return cartel;cartel=document.createElement('div');cartel.id='amb-lento';cartel.setAttribute('role','status');cartel.setAttribute('aria-live','polite');
-  cartel.innerHTML='<span class="amb-lento-tx">⏳ El servidor está tardando más de lo habitual o despertando. Si notás que se trabó, tocá aquí para refrescar sin perder el rumbo.</span><button type="button" class="amb-lento-bt">🔄 Actualizar página</button><button type="button" class="amb-lento-x" aria-label="Cerrar aviso">✕</button>';
+  cartel.innerHTML='<svg class="amb-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="amb-lento-tx">El servidor está tardando más de lo habitual o despertando. Si notás que se trabó, tocá aquí para refrescar sin perder el rumbo.</span><button type="button" class="amb-lento-bt"><svg class="amb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 7v4.5H15"/><path d="M19 11.5A7.5 7.5 0 1 0 17.8 16"/></svg> Actualizar página</button><button type="button" class="amb-lento-x" aria-label="Cerrar aviso">✕</button>';
   cartel.addEventListener('click',e=>{if(e.target.closest('.amb-lento-x')){cerrado=Date.now();cartel.hidden=true;return}location.reload()});
   document.body.appendChild(cartel);return cartel};
  setInterval(()=>{const ahora=Date.now(),app=document.querySelector('[data-testid="stApp"]'),est=app?app.getAttribute('data-test-script-state')||'':'',
@@ -512,7 +513,7 @@ def tarjeta(c: dict) -> None:
         if fragmento is not None and fragmento.exists():
             st.audio(str(fragmento), format="audio/mp4")  # solo este tramo: arranca en el inicio del corte
         elif base:
-            st.caption("🔇 Sin audio de este tramo: subí de nuevo la entrevista para escucharlo acá.")
+            st.caption(":material/volume_off: Sin audio de este tramo: subí de nuevo la entrevista para escucharlo acá.")
         k_tit, k_por = f"c{rev}_{n}_titulo", f"c{rev}_{n}_por_que"
         st.text_input("Título", c["titulo"], key=k_tit, label_visibility="collapsed",
                       on_change=al_editar, args=(k_tit, n, "titulo"))
@@ -604,7 +605,7 @@ def panel_chat() -> None:
     st.rerun()
 
 
-# ---------------------------------------------------------------- 💬 mini chat de acotaciones
+# ---------------------------------------------------------------- mini chat de acotaciones
 
 def _id_audio() -> str:
     """Identificador del audio actual (nombre + huella del archivo): la charla queda ligada a ese audio."""
@@ -654,7 +655,7 @@ def _limpiar_acotaciones(id_audio: str) -> None:
 
 
 def _bajada_activa(id_audio: str) -> dict:
-    """Lo que viaja a Contenidos: la última bajada fijada con 📌 o, si no hay, el resumen del análisis."""
+    """Lo que viaja a Contenidos: la última bajada fijada con «Usar esta bajada» o, si no hay, el resumen del análisis."""
     s = st.session_state
     fijada = s.bajada_activa.get(id_audio)
     if fijada:
@@ -723,7 +724,7 @@ def _popover_armar(id_audio: str) -> None:
     from analista_editorial import armado
 
     s = st.session_state
-    with st.popover("🎨 Armar en Contenidos", width="stretch"):
+    with st.popover("Armar en Contenidos", icon=":material/palette:", width="stretch"):
         k_plantilla, k_tema, k_pieza = (f"au_arm_plantilla_{id_audio}", f"au_arm_tema_{id_audio}",
                                         f"au_arm_pieza_{id_audio}")
         st.markdown("**Paso 1 · Plantilla**")
@@ -754,14 +755,14 @@ def panel_acotaciones() -> None:
     pedido_armado = s.pop("audio_armar", None)
 
     with st.container(border=True, key="amb_acotar"):
-        st.markdown('<div class="amb-seccion">💬 Acotar o consultar sobre este audio</div>', unsafe_allow_html=True)
+        st.markdown('<div class="amb-seccion">'+iconos.svg("chat", 20)+' Acotar o consultar sobre este audio</div>', unsafe_allow_html=True)
         st.caption("Responde solo con lo que dice el audio, con minuto y textual. No cambia los cortes.")
         with st.container(horizontal=True, gap="small"):
-            st.button("🎯 Extraer textuales clave", key="acotar_textuales", on_click=_accion_rapida,
+            st.button("Extraer textuales clave", icon=":material/format_quote:", key="acotar_textuales", on_click=_accion_rapida,
                       args=("textuales",))
-            st.button("✂️ Resumir en 3 claves para redes", key="acotar_claves", on_click=_accion_rapida,
+            st.button("Resumir en 3 claves para redes", icon=":material/content_cut:", key="acotar_claves", on_click=_accion_rapida,
                       args=("claves",))
-            st.button("🔍 Buscar menciones a un tema", key="acotar_buscar_btn", on_click=_accion_rapida,
+            st.button("Buscar menciones a un tema", icon=":material/search:", key="acotar_buscar_btn", on_click=_accion_rapida,
                       args=("buscar",))
         if s.get("acotar_buscar"):
             c_tema, c_ir = st.columns([3, 1], vertical_alignment="bottom")
@@ -780,7 +781,7 @@ def panel_acotaciones() -> None:
                     st.markdown(f"**Propuesta** · {html.escape(m.get('titular', ''))}  \n"
                                 f"<span style='color:var(--amb-gris,#5b6472)'>{html.escape(m.get('bajada', ''))}</span>",
                                 unsafe_allow_html=True)
-                    st.button("📌 Usar esta bajada para armar en Contenidos", key=f"acotar_pin_{id_audio}_{i}",
+                    st.button("Usar esta bajada para armar en Contenidos", icon=":material/push_pin:", key=f"acotar_pin_{id_audio}_{i}",
                               type="tertiary", on_click=_fijar_bajada,
                               args=(id_audio, m.get("titular", ""), m.get("bajada", "")))
 
@@ -809,7 +810,7 @@ def panel_acotaciones() -> None:
             st.rerun(scope="fragment")
 
         activa = _bajada_activa(id_audio)
-        origen = "fijada con 📌" if activa["fijada"] else "por ahora, el resumen del análisis"
+        origen = "fijada en el chat" if activa["fijada"] else "por ahora, el resumen del análisis"
         texto_activa = " · ".join(x for x in (activa["tit"], activa["baj"]) if x)
         st.markdown(f'<div class="amb-cat" style="margin-top:6px">Bajada activa <small>({origen})</small></div>'
                     f'<div class="amb-resumen">{html.escape(texto_activa[:400])}</div>', unsafe_allow_html=True)
@@ -929,7 +930,7 @@ def pagina_planilla() -> None:
 def pagina_cerebro() -> None:
     from cerebro import pagina as cerebro  # se carga recién al abrir la pestaña
 
-    st.markdown('<div class="amb-bar amb-sola">🧠 Cerebro Editorial<span>Marfeel Compass · qué empujar, filmar o frenar</span></div>',
+    st.markdown('<div class="amb-bar amb-sola">Cerebro Editorial<span>Marfeel Compass · qué empujar, filmar o frenar</span></div>',
                 unsafe_allow_html=True)
     cerebro.mostrar(st.session_state.get("usuario"))
 
@@ -949,7 +950,7 @@ def pagina_admin() -> None:
 
 
 def sin_secciones() -> None:
-    estado_vacio("🔒", "Todavía no tenés secciones habilitadas",
+    estado_vacio(iconos.svg("candado", 30), "Todavía no tenés secciones habilitadas",
                  "Tu cuenta está aprobada, pero el administrador todavía no te asignó secciones. Pedile que te "
                  "habilite las que necesites.")
 
@@ -960,10 +961,22 @@ SECCIONES_APP = [
     (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
     (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
-    (pagina_cerebro, "🧠 Cerebro Editorial", "cerebro", "cerebro"),
+    (pagina_cerebro, "Cerebro Editorial", "cerebro", "cerebro"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
-    (pagina_admin, "⚙️ Panel Admin", "admin", "admin"),
+    (pagina_admin, "Panel Admin", "admin", "admin"),
 ]
+
+
+# menú: (etiqueta corta, ícono). Bloque izquierdo en este orden; el Panel Admin va a la derecha con Julito y la sesión.
+MENU = {
+    "planilla": ("Planillas", ":material/table_chart:"),
+    "contenidos": ("Contenidos", ":material/palette:"),
+    "cerebro": ("Cerebro Editorial", ":material/neurology:"),
+    "comercial": ("Comercial", ":material/slideshow:"),
+    "guionado": ("Audio", ":material/graphic_eq:"),
+    "analista-editorial": ("Editorial", ":material/article:"),
+    "admin": ("Panel Admin", ":material/tune:"),
+}
 
 
 def _paginas_permitidas() -> list:
@@ -973,7 +986,8 @@ def _paginas_permitidas() -> list:
     lista = [(f, t, r) for f, t, r, sec in SECCIONES_APP if am.puede(u, sec)]
     if not lista:
         return [st.Page(sin_secciones, title="Sin secciones", url_path="sin-secciones", default=True)]
-    return [st.Page(f, title=t, url_path=r, default=(i == 0)) for i, (f, t, r) in enumerate(lista)]
+    return [st.Page(f, title=t, url_path=r, default=(i == 0), icon=MENU.get(r, ("", None))[1])
+            for i, (f, t, r) in enumerate(lista)]
 
 
 PAGINAS = _paginas_permitidas()  # solo las secciones habilitadas: las demás no existen para esta sesión
@@ -996,17 +1010,44 @@ INCISOS = {
 
 
 
+def _link_menu(pagina) -> None:
+    ruta = pagina.url_path or RUTA_INICIO
+    etiqueta, icono = MENU.get(ruta, (pagina.title, None))
+    activo = pagina.url_path == actual.url_path
+    with st.container(key=f"amb_nav_{ruta.replace('-', '_')}" + ("_activo" if activo else ""), width="content"):
+        st.page_link(pagina, label=etiqueta, icon=icono, width="content")
+
+
+def _usuario_menu() -> None:
+    """Bloque derecho: acceso a Julito, indicador de la persona y salir (los botones los atiende el script de la página)."""
+    import iconos
+
+    u = st.session_state.get("usuario") or {}
+    nombre = (u.get("nombre") or u.get("email") or "").strip()
+    iniciales = "".join(p[0] for p in nombre.replace("@", " ").split()[:2]).upper() or "·"
+    st.html(f'''<div class="amb-nav-der">
+<button type="button" class="amb-nav-julito" title="Abrir a Julito, el asistente"><span class="amb-nav-j" aria-hidden="true"></span>Julito</button>
+<span class="amb-nav-yo" title="{html.escape(nombre)}"><span class="amb-nav-av" aria-hidden="true">{html.escape(iniciales)}</span><span class="amb-nav-nom">{html.escape(nombre.split("@")[0].split()[0] if nombre else "")}</span></span>
+<button type="button" class="amb-nav-salir" title="Cerrar sesión" aria-label="Cerrar sesión">{iconos.svg("salir", 18)}</button>
+</div>''')
+
+
 def cabecera() -> None:
-    """Una sola marca arriba y, debajo, el menú centrado entre dos líneas finas."""
+    """Una sola marca arriba y, debajo, el menú en una línea: módulos de trabajo a la izquierda; Julito, Panel Admin
+    y la sesión a la derecha, separados por un filete. Si la ventana es angosta, el menú se desliza de costado."""
     st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
                 unsafe_allow_html=True)
-    with st.container(key="amb_menu"):
-        for col, pagina in zip(st.columns(len(PAGINAS)), PAGINAS):
-            with col:
-                if pagina.url_path == actual.url_path:
-                    st.markdown(f'<div class="amb-menu-activo">{html.escape(pagina.title)}</div>', unsafe_allow_html=True)
-                else:
-                    st.page_link(pagina, label=pagina.title)
+    por_ruta = {p.url_path or RUTA_INICIO: p for p in PAGINAS}
+    izquierda = [por_ruta[r] for r in MENU if r in por_ruta and r != "admin"]
+    izquierda += [p for r, p in por_ruta.items() if r not in MENU]  # «Sin secciones» u otra que no esté en el menú
+    with st.container(key="amb_menu", horizontal=True, gap=None, vertical_alignment="center"):
+        with st.container(key="amb_menu_izq", horizontal=True, gap=None, width="content", vertical_alignment="center"):
+            for pagina in izquierda:
+                _link_menu(pagina)
+        with st.container(key="amb_menu_der", horizontal=True, gap=None, width="content", vertical_alignment="center"):
+            if "admin" in por_ruta:
+                _link_menu(por_ruta["admin"])
+            _usuario_menu()
     inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
@@ -1025,10 +1066,10 @@ const P=window.parent,D=P.document,nueva=__NUEVA__;
 const s=D.createElement('script');s.textContent=`(function(){
 const nueva=${JSON.stringify(nueva)};
 if(nueva)fetch('/api/sesion',{method:'POST',headers:{'X-Sesion':nueva},credentials:'same-origin'}).catch(()=>{});
-if(document.getElementById('amb-salir'))return;
-const b=document.createElement('button');b.id='amb-salir';b.type='button';b.className='amb-salir';b.textContent='Cerrar sesión';
-b.addEventListener('click',async()=>{b.disabled=true;try{await fetch('/api/salir',{method:'POST',credentials:'same-origin'})}catch(e){}location.replace('/');});
-document.body.appendChild(b);
+if(window.ambSalir)return;window.ambSalir=1;
+// el botón de salir está en el menú (bloque derecho); se atiende acá para no pasar por Streamlit
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('.amb-nav-salir');if(!b)return;
+ e.preventDefault();e.stopPropagation();b.disabled=true;try{await fetch('/api/salir',{method:'POST',credentials:'same-origin'})}catch(_){}location.replace('/');},true);
 })();`;
 D.head.appendChild(s);s.remove();
 })();

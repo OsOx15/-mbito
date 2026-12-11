@@ -137,17 +137,17 @@ input[type=range]{width:100%}
 @media(prefers-reduced-motion:reduce){.ai-dots i{animation:none;opacity:.8}.ai>summary::before{transition:none}}
 </style></head><body>
 <div class="acciones" role="toolbar" aria-label="Acciones del carrusel">
- <button type="button" class="ac ac-l" id="acLimpiar">🧹 Limpiar contenido de placas</button>
- <button type="button" class="ac ac-b" id="acBorrar">🗑️ Borrar todas las placas</button>
+ <button type="button" class="ac ac-l" id="acLimpiar">{{I:limpiar}} Limpiar contenido de placas</button>
+ <button type="button" class="ac ac-b" id="acBorrar">{{I:borrar}} Borrar todas las placas</button>
  <span class="ac-sep"></span>
  <input type="text" id="bTit" maxlength="80" placeholder="Nombre del borrador (ej.: Honda)" aria-label="Nombre del borrador">
- <button type="button" class="ac ac-g" id="bSave">💾 Guardar borrador</button>
- <span class="ac-msg" id="bMsg" role="status" aria-live="polite"></span><button type="button" class="ac-undo" id="acUndo" hidden>↩️ Deshacer</button>
+ <button type="button" class="ac ac-g" id="bSave">{{I:guardar}} Guardar borrador</button>
+ <span class="ac-msg" id="bMsg" role="status" aria-live="polite"></span><button type="button" class="ac-undo" id="acUndo" hidden>{{I:deshacer}} Deshacer</button>
 </div>
-<section class="bors" aria-labelledby="borsT"><h2 id="borsT">📂 Borradores guardados <small>los ve todo el equipo</small></h2><div class="bors-l" id="bList"><small>Cargando…</small></div></section>
+<section class="bors" aria-labelledby="borsT"><h2 id="borsT">{{I:cargar}} Borradores guardados <small>los ve todo el equipo</small></h2><div class="bors-l" id="bList"><small>Cargando…</small></div></section>
 <div class="wrap">
 <div class="pan">
- <details class="estudio" id="estudio" hidden open><summary>🎨 Estudio de Plantillas <small>(personalización y candados)</small></summary><div id="estudioB"></div></details>
+ <details class="estudio" id="estudio" hidden open><summary>{{I:contenidos}} Estudio de Plantillas <small>(personalización y candados)</small></summary><div id="estudioB"></div></details>
  <div class="step"><label data-t="Pieza"></label><div class="seg" id="pre"></div><small id="preHelp"></small></div>
  <div class="step"><label data-t="Entrevistado"></label>
   <input type="text" id="fNom" placeholder="Nombre y apellido">
@@ -168,19 +168,19 @@ input[type=range]{width:100%}
   <textarea id="chatTxt" rows="4" placeholder="Pegá la nota, la gacetilla o la desgrabación completa…"></textarea>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
   <div class="chat-in"><input type="text" id="chatPed" maxlength="400" placeholder="Ej.: armalo en 6 placas: portada, contexto, 3 citas y cierre"><button type="button" class="btn" id="chatBtn">Enviar</button></div>
-  <div class="chat-pie"><small id="chatMsg" role="status"></small><button type="button" class="btn g" id="chatUndo" style="display:none;padding:5px 9px;font-size:12px">↩️ Deshacer</button></div></div>
- <div class="step"><details class="ai-reglas"><summary>⚙️ Reglas visuales de esta temática</summary><div class="ar-b"><small class="ar-tema"></small><label>Estilo (en inglés, se suma a cada imagen)</label><input type="text" class="ar-est" maxlength="300" autocomplete="off" placeholder="ej. sober financial newspaper look, cool tones"><label>Reglas y ejemplos aprendidos</label><textarea class="ar-reg" rows="4" maxlength="2000" placeholder="Qué mostrar y qué evitar en esta temática. Ej.: góndolas y billetes sí; gráficos y flechas no."></textarea><button type="button" class="btn ar-save">Guardar reglas</button><small class="ar-msg" role="status" aria-live="polite"></small></div></details><small>Para las imágenes generadas con IA en contexto y cierre.</small></div>
+  <div class="chat-pie"><small id="chatMsg" role="status"></small><button type="button" class="btn g" id="chatUndo" style="display:none;padding:5px 9px;font-size:12px">{{I:deshacer}} Deshacer</button></div></div>
+ <div class="step"><details class="ai-reglas"><summary>{{I:admin}} Reglas visuales de esta temática</summary><div class="ar-b"><small class="ar-tema"></small><label>Estilo (en inglés, se suma a cada imagen)</label><input type="text" class="ar-est" maxlength="300" autocomplete="off" placeholder="ej. sober financial newspaper look, cool tones"><label>Reglas y ejemplos aprendidos</label><textarea class="ar-reg" rows="4" maxlength="2000" placeholder="Qué mostrar y qué evitar en esta temática. Ej.: góndolas y billetes sí; gráficos y flechas no."></textarea><button type="button" class="btn ar-save">Guardar reglas</button><small class="ar-msg" role="status" aria-live="polite"></small></div></details><small>Para las imágenes generadas con IA en contexto y cierre.</small></div>
  <div class="step" id="toolStep"><label data-t="Palabra clave de la cita"></label><div class="seg" id="tool"></div><small id="toolHelp"></small></div>
  <div class="step" id="pagesBox"><label data-t="Placas" id="pagesLab"></label><div class="pages" id="pages"></div>
   <button class="add" id="addPg" style="margin-top:10px;width:100%">+ Agregar placa de cita</button></div>
 </div>
 <div class="mid">
  <div class="tabs" id="tabs"></div>
- <label class="guia-chk"><input type="checkbox" id="grilla"> 📐 Mostrar grilla de márgenes</label>
+ <label class="guia-chk"><input type="checkbox" id="grilla"> {{I:grilla}} Mostrar grilla de márgenes</label>
  <div class="cvbox" id="cvbox">
   <canvas id="cv" width="1080" height="1350"></canvas>
   <canvas id="guia" width="1080" height="1350" aria-hidden="true"></canvas>
-  <button type="button" class="fondo-btn" id="fondoBtn">✂️ Quitar fondo</button>
+  <button type="button" class="fondo-btn" id="fondoBtn">{{I:recortar}} Quitar fondo</button>
  </div>
  <p class="fondo-msg" id="fondoMsg" role="status" aria-live="polite"></p>
  <div class="acts">
@@ -303,7 +303,7 @@ function partir(toks,font,ancho){const L=[];let cur=[],len=0;ctx.font=font(false
  L.push(cur);while(L.length&&!L[L.length-1].length)L.pop();return L.map(l=>({toks:l,w:l.length?l[l.length-1].x+l[l.length-1].width:0}));}
 const RES='#1E1E1E'; // resaltado editorial: //frase// en caja oscura con letra blanca
 // alineación del bloque de texto dentro de su grilla: cada renglón guarda su corrimiento (off)
-const ALS={izq:'⬅️ Izquierda',cen:'↔️ Centro',der:'➡️ Derecha'};
+const ALS={izq:ico('al_izq',15)+' Izquierda',cen:ico('al_cen',15)+' Centro',der:ico('al_der',15)+' Derecha'};
 function alinear(L,al,ancho){L.forEach(l=>{l.off=al==='cen'?(ancho-l.w)/2:al==='der'?ancho-l.w:0;});return L;}
 function escribir(L,font,x,yb,il,color,A,kwColor,lineOff,caja){ctx.textBaseline='alphabetic';const kp=A&&A.kw!=null?A.kw:1;
  L.forEach((l,i)=>{const la=A&&A.line?A.line(i+(lineOff||0)):1;if(la<=0)return;ctx.save();ctx.globalAlpha*=Math.min(1,la);const dy=(1-Math.min(1,la))*24;const y=yb+i*il+dy;
@@ -461,7 +461,7 @@ function guiasUI(){const g=$('guia');const on=$('grilla').checked&&GUIA;g.style.
 function placaActual(){const L=paginas();const pg=L[st.page];return pg&&pg.p;}
 let fondoBusy=false;
 function fondoUI(){const b=$('fondoBtn'),p=placaActual();const vid=!!(p&&p.foto&&p.foto.video);$('dlPlacaVid').style.display=vid?'':'none';const hay=!!(p&&p.foto)&&!vid;b.style.display=hay?'block':'none';if(!hay)return;
- b.disabled=fondoBusy;b.textContent=fondoBusy?'Quitando fondo…':p.fotoOrig?'↩️ Restaurar fondo':'✂️ Quitar fondo';}
+ b.disabled=fondoBusy;b.innerHTML=fondoBusy?'Quitando fondo…':p.fotoOrig?ico('deshacer',15)+' Restaurar fondo':ico('recortar',15)+' Quitar fondo';}
 async function quitarFondo(){const p=placaActual();if(!p||!p.foto||fondoBusy)return;$('fondoMsg').textContent='';
  if(p.fotoOrig){p.foto=p.fotoOrig;p.fotoOrig=null;draw();return;} // zoom, posición X e Y quedan como estaban
  const foto=p.foto;fondoBusy=true;fondoUI();let r=null;
@@ -479,14 +479,14 @@ function seg(el,opts,cur,on,dis){el.innerHTML='';for(const [k,v] of Object.entri
 function show(id,on){$(id).style.display=on?'':'none';}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function rango(lab,campo,min,max,val,paso){return `<div class="lab">${lab}</div><input type="range" data-r="${campo}" min="${min}" max="${max}" step="${paso||1}" value="${val}">`;}
-const AYUDA='<span class="kwtip">💡 Usá <b>**texto**</b> para negrita y <b>//texto//</b> para resaltar</span>';
-function candado(valor){return `<span class="lock">🔒 Bloqueado por Diseño${valor?' · '+valor:''}</span>`+(PUEDE?'<small class="lock-h">Lo definís en el Estudio de Plantillas.</small>':'');}
+const AYUDA='<span class="kwtip">'+ico('ideas',15)+' Usá <b>**texto**</b> para negrita y <b>//texto//</b> para resaltar</span>';
+function candado(valor){return `<span class="lock">${ico('candado',14)} Bloqueado por Diseño${valor?' · '+valor:''}</span>`+(PUEDE?'<small class="lock-h">Lo definís en el Estudio de Plantillas.</small>':'');}
 function moverPlaca(i,j){if(j<0||j>=st.placas.length||j===i)return;const [x]=st.placas.splice(i,1);st.placas.splice(j,0,x);st.page=j;ui();draw();enfocarPlaca();}
 function enfocarPlaca(){if(st.pre!=='carrusel')return;requestAnimationFrame(()=>{const el=document.querySelectorAll('#pages .pg')[st.page];if(el)el.scrollIntoView({block:'start',behavior:'smooth'});});}
 function tarjeta(p,i,total){const d=document.createElement('div');const car=st.pre==='carrusel';d.className='pg'+(car&&i===st.page?' on':'');
  const tot=st.placas.length;
- const head=car?(i===st.page?`<div class="editando">✏️ EDITANDO SLIDE #${i+1} DE ${tot}</div>`:'')+`<div class="top"><b>Placa ${i+1}</b><select data-tipo>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${p.tipo===k?'selected':''}>${v}</option>`).join('')}</select><button class="ic x" title="Quitar">Quitar</button></div>`+
-  `<div class="mover"><button type="button" class="ic" data-m="-1" ${i===0?'disabled':''} title="Mover antes">⬅️ Mover antes</button><button type="button" class="ic" data-m="1" ${i===tot-1?'disabled':''} title="Mover después">Mover después ➡️</button>`+
+ const head=car?(i===st.page?`<div class="editando">${ico('editar',17)} EDITANDO SLIDE #${i+1} DE ${tot}</div>`:'')+`<div class="top"><b>Placa ${i+1}</b><select data-tipo>${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${p.tipo===k?'selected':''}>${v}</option>`).join('')}</select><button class="ic x" title="Quitar">Quitar</button></div>`+
+  `<div class="mover"><button type="button" class="ic" data-m="-1" ${i===0?'disabled':''} title="Mover antes">${ico('izquierda',14)} Mover antes</button><button type="button" class="ic" data-m="1" ${i===tot-1?'disabled':''} title="Mover después">Mover después ${ico('derecha',14)}</button>`+
   `<label>a la posición <select data-pos aria-label="Mover esta placa a la posición">${st.placas.map((_,j)=>`<option value="${j}" ${j===i?'selected':''}>#${j+1}</option>`).join('')}</select></label></div>`:'';
  let body='';
  if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>${AYUDA}`+
@@ -561,7 +561,7 @@ function bloqueIA(p){const g=genDe(p);
   `<small class="ai-nota">Si escribís un detalle, se usa tal cual. Si no, se arma una escena concreta a partir del titular.</small>`+
   `<div class="seg ai-est" role="radiogroup" aria-label="Estética de la imagen">${AI_EST.map(([k,t])=>`<button type="button" role="radio" aria-checked="${g.est===k}" data-v="${k}" class="${g.est===k?'on':''}">${t}</button>`).join('')}</div>`+
   `<input type="text" class="ai-det" maxlength="140" autocomplete="off" value="${esc(g.det)}" title="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" placeholder="Detalle opcional (ej. primer plano de billetes, edificio del BCRA de noche...)" aria-label="Detalle opcional de la imagen">`+
-  `<button type="button" class="btn ai-btn${g.busy?' busy':''}"${g.busy?' disabled aria-busy="true"':''}><span class="ai-t">${g.busy?'Generando imagen…':g.ok?'🔄 Generar otra variante':'✨ Generar imagen'}</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`+
+  `<button type="button" class="btn ai-btn${g.busy?' busy':''}"${g.busy?' disabled aria-busy="true"':''}><span class="ai-t">${g.busy?'Generando imagen…':g.ok?ico('otra',16)+' Generar otra variante':ico('generar',16)+' Generar imagen'}</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`+
   `<small class="ai-msg${g.cl?' '+g.cl:''}" role="status" aria-live="polite">${esc(g.msg)}</small>`+
   `<small class="ai-prompt">${g.ok&&g.prompt?'Prompt usado: '+esc(g.prompt):''}</small></div></details>`;}
 function contextoIA(p,g){const f=ficha();const limpio=t=>(t||'').replace(/\*\*/g,'').replace(/[()\[\]]/g,'').trim();
@@ -611,7 +611,7 @@ function ui(){const car=st.pre==='carrusel';
  $('logoLab').textContent=st.logo?'Cambiar logo':'Subir logo';}
 // marca la placa activa en el panel izquierdo sin rearmar las tarjetas (no se pierde el foco al escribir)
 function marcarActiva(){const tot=st.placas.length;document.querySelectorAll('#pages .pg').forEach((el,j)=>{const on=st.pre==='carrusel'&&j===st.page;el.classList.toggle('on',on);
- let h=el.querySelector(':scope>.editando');if(on&&!h){h=document.createElement('div');h.className='editando';el.prepend(h);}if(h){if(on)h.textContent=`✏️ EDITANDO SLIDE #${j+1} DE ${tot}`;else h.remove();}});
+ let h=el.querySelector(':scope>.editando');if(on&&!h){h=document.createElement('div');h.className='editando';el.prepend(h);}if(h){if(on)h.innerHTML=`${ico('editar',17)} EDITANDO SLIDE #${j+1} DE ${tot}`;else h.remove();}});
  document.querySelectorAll('#tabs button').forEach((b,j)=>b.className=j===st.page?'on':'');}
 function tabs(){const T=$('tabs');const L=paginas();T.innerHTML='';if(L.length<2){T.style.display='none';return;}T.style.display='';const car=st.pre==='carrusel';
  L.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.n;b.className=i===st.page?'on':'';b.onclick=()=>{st.page=i;marcarActiva();draw();enfocarPlaca();};
@@ -778,7 +778,7 @@ function locales(){return Object.entries(borradores()).map(([k,v])=>({id:'L:'+k,
 async function listar(){const box=$('bList');let lista=[],err='';
  try{const r=await fetch(API_B+'?plantilla=jueves',{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error||'');lista=j.borradores;}catch(e){err='No se pudo leer la lista del servidor. ';}
  lista=lista.concat(locales());
- box.innerHTML=(err?`<small class="bors-err">${esc(err)}Probá de nuevo en un momento.</small>`:'')+(lista.length?lista.map(b=>`<div class="bor" data-id="${esc(String(b.id))}"><b title="${esc(b.titulo)}">${esc(b.titulo)}</b><small>${esc(b.actualizado||'')} · ${b.placas} placa${b.placas===1?'':'s'}${b.autor?' · '+esc(b.autor):''}</small><div><button type="button" class="ac ac-g" data-a="cargar">📥 Cargar en editor</button><button type="button" class="ac ac-x" data-a="eliminar">❌ Eliminar borrador</button></div></div>`).join(''):(err?'':'<small>Todavía no hay borradores. Armá el carrusel y tocá «💾 Guardar borrador».</small>'));
+ box.innerHTML=(err?`<small class="bors-err">${esc(err)}Probá de nuevo en un momento.</small>`:'')+(lista.length?lista.map(b=>`<div class="bor" data-id="${esc(String(b.id))}"><b title="${esc(b.titulo)}">${esc(b.titulo)}</b><small>${esc(b.actualizado||'')} · ${b.placas} placa${b.placas===1?'':'s'}${b.autor?' · '+esc(b.autor):''}</small><div><button type="button" class="ac ac-g" data-a="cargar">${ico('cargar',15)} Cargar en editor</button><button type="button" class="ac ac-x" data-a="eliminar">${ico('borrar',15)} Eliminar borrador</button></div></div>`).join(''):(err?'':'<small>Todavía no hay borradores. Armá el carrusel y tocá «Guardar borrador».</small>'));
  box.querySelectorAll('.bor').forEach(el=>{const id=el.dataset.id,b=lista.find(x=>String(x.id)===id);
   el.querySelector('[data-a=cargar]').onclick=async()=>{avisar('Cargando «'+b.titulo+'»…');const antes=instantanea();
    try{let d;if(b.local)d=borradores()[b.titulo];else{const r=await fetch(API_B+'?plantilla=jueves&id='+encodeURIComponent(id),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error);d=j.datos;}
@@ -791,11 +791,11 @@ $('bSave').onclick=async()=>{const t=$('bTit').value.trim()||[ficha().empresa,ne
  try{const r=await fetch(API_B,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plantilla:'jueves',titulo:t,placas:st.pre==='carrusel'?st.placas.length:1,datos:instantanea()})});
   const j=await r.json().catch(()=>({ok:false,error:'el servidor no respondió'}));if(!j.ok)throw new Error(j.error);$('bTit').value=t;avisar('Guardado: «'+t+'»'+(st.placas.some(p=>p.foto&&p.foto.video)?' (los videos no se guardan: hay que volver a subirlos).':'.'));listar();}
  catch(e){avisar('No se pudo guardar: '+(e.message||'probá de nuevo')+'.');}b.disabled=false;};
-// 🧹 vacía los textos de todas las placas: quedan la cantidad, el orden, las fotos, el logo y los ajustes
+// limpiar: vacía los textos de todas las placas: quedan la cantidad, el orden, las fotos, el logo y los ajustes
 $('acLimpiar').onclick=()=>{const antes=st.placas.map(p=>({p,cita:p.cita,texto:p.texto}));const u=st.unica,uc=[u.cita,u.texto];
  st.placas.forEach(p=>{p.cita='';p.texto='';});if(st.pre!=='carrusel'){u.cita='';u.texto='';}ui();draw();
  avisar(`Se vaciaron los textos de ${st.pre==='carrusel'?st.placas.length+' placas':'la placa'}. Fotos, logo y orden quedan.`,()=>{antes.forEach(a=>{a.p.cita=a.cita;a.p.texto=a.texto;});[u.cita,u.texto]=uc;ui();draw();});};
-// 🗑️ desde cero: una portada vacía, sin fotos, logo ni ficha
+// borrar: desde cero: una portada vacía, sin fotos, logo ni ficha
 $('acBorrar').onclick=()=>{if(!confirm('¿Borrar todas las placas? Se van los textos, las fotos, el logo y la ficha, y queda una sola portada vacía. Vas a poder deshacerlo mientras no recargues.'))return;
  const antes={placas:st.placas,unica:st.unica,logo:st.logo,logoL:Object.assign({},st.logoL),ficha:ficha(),pre:st.pre,page:st.page};
  st.placas=[placa('portada',{cita:''})];st.unica=placa('cita');st.logo=null;$('fNom').value='';$('fCar').value='';$('fEmp').value='';st.pre='carrusel';st.page=0;$('bTit').value='';logoUI();ui();draw();
@@ -810,7 +810,7 @@ function mezclar(c){const o=JSON.parse(JSON.stringify(CFG0));if(!c)return o;for(
 async function cargarPlantilla(){try{const r=await fetch(API_P,{cache:'no-store'});const j=await r.json();if(!j.ok)return;
   CFG=mezclar(j.config);PUEDE=!!j.puede_editar;CFG_INFO=j.actualizado?`Guardada el ${j.actualizado}${j.autor?' por '+j.autor:''}.`:'Todavía no hay una plantilla oficial guardada: se usan los valores de fábrica.';
   if(j.config&&!st.lpTocado)st.logoL=Object.assign({},st.logoL,CFG.logoEmp,{on:true});await aplicarRecursos();}catch(e){}}
-function grupo(titulo,lock,html){return `<div class="eg"><div class="eg-h"><b>${titulo}</b>${lock?`<label class="eg-l"><input type="checkbox" data-lock="${lock}" ${CFG.locks[lock]?'checked':''}> <span>${CFG.locks[lock]?'🔒 Bloqueado para CMs':'🔓 Editable por CMs'}</span></label>`:''}</div>${html}</div>`;}
+function grupo(titulo,lock,html){return `<div class="eg"><div class="eg-h"><b>${titulo}</b>${lock?`<label class="eg-l"><input type="checkbox" data-lock="${lock}" ${CFG.locks[lock]?'checked':''}> <span>${CFG.locks[lock]?ico('candado',14)+' Bloqueado para CMs':ico('abierto',14)+' Editable por CMs'}</span></label>`:''}</div>${html}</div>`;}
 function er(lab,path,min,max,paso){const v=path.split('.').reduce((o,k)=>o[k],CFG);return `<div class="er"><span>${lab}</span><input type="range" data-cfg="${path}" min="${min}" max="${max}" step="${paso||1}" value="${v}"><output>${v}</output></div>`;}
 function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
  $('estudioB').innerHTML=`<small class="e-info">${esc(CFG_INFO)} Los cambios se ven en la vista previa; para todos recién al guardar.</small>`+
@@ -823,7 +823,7 @@ function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
   grupo('Tamaños y márgenes','estilos',er('Margen lateral (px)','mx',-150,150)+er('Margen vertical (px)','my',-300,300)+er('Tipografía principal (%)','tipo',70,140)+er('Firma (%)','firma',70,140)+er('Interlineado (%)','inter',80,140)+
    `<div class="er"><span>Color del resaltado</span><input type="color" data-col="res" value="${CFG.res}"></div><div class="er"><span>Color de fondo</span><input type="color" data-col="fondo" value="${CFG.fondo}"></div>`)+
   grupo('Recursos gráficos base','',Object.entries(REC).map(([k,[,t]])=>`<div class="er"><span>${t}</span><label class="btn g e-up">${CFG.rec[k]?'Reemplazar':'Subir PNG'}<input type="file" accept="image/png,image/webp" data-rec="${k}" hidden></label>${CFG.rec[k]?`<button type="button" class="btn g e-up" data-recq="${k}">Quitar</button>`:''}</div>`).join(''))+
-  `<div class="e-acc"><button type="button" class="ac ac-g" id="cfgSave">💾 Guardar Plantilla Oficial</button><button type="button" class="btn g" id="cfgReset">Valores de fábrica</button></div><small class="e-msg" id="cfgMsg" role="status" aria-live="polite"></small>`;
+  `<div class="e-acc"><button type="button" class="ac ac-g" id="cfgSave">${ico('guardar',15)} Guardar Plantilla Oficial</button><button type="button" class="btn g" id="cfgReset">Valores de fábrica</button></div><small class="e-msg" id="cfgMsg" role="status" aria-live="polite"></small>`;
  const B=$('estudioB'),todo=()=>{logoUI();ui();draw();};
  B.querySelectorAll('[data-cfg]').forEach(el=>el.oninput=()=>{const ks=el.dataset.cfg.split('.');let o=CFG;ks.slice(0,-1).forEach(k=>o=o[k]);o[ks[ks.length-1]]=+el.value;el.nextElementSibling.textContent=el.value;
   if(ks[0]==='logoEmp')Object.assign(st.logoL,CFG.logoEmp);draw();});

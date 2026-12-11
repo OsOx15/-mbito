@@ -73,22 +73,58 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
 .amb-logo { display:flex; justify-content:center; padding:4px 0 12px; }
 .amb-logo img { height:42px; }
 html[data-modo="dark"] .amb-logo img { filter:brightness(0) invert(1); opacity:.95; }
-.st-key-amb_menu { border-top:1px solid var(--borde); border-bottom:1px solid var(--borde); padding:0; margin-bottom:6px; }
-.st-key-amb_menu [data-testid="stHorizontalBlock"] { justify-content:center; gap:4px; flex-wrap:wrap; }
-.st-key-amb_menu [data-testid="stColumn"] { flex:0 0 auto !important; width:auto !important; min-width:0 !important; }
-.st-key-amb_menu [data-testid="stElementContainer"] { margin:0; }
-/* el activo y los otros miden lo mismo (mismo alto, padding y peso): cambiar de pestaña no mueve nada */
-.st-key-amb_menu [data-testid="stPageLink"] a, .amb-menu-activo {
-  display:flex; align-items:center; height:46px; padding:0 18px; margin:0; border-radius:0;
-  border-bottom:3px solid transparent; box-sizing:border-box; background:none; }
-.st-key-amb_menu [data-testid="stPageLink"] a { transition:color var(--t), border-color var(--t), background var(--t); }
-.st-key-amb_menu [data-testid="stPageLink"] p, .amb-menu-activo {
-  font:700 .9rem/1 var(--sans) !important; letter-spacing:.01em; white-space:nowrap; }
-.st-key-amb_menu [data-testid="stPageLink"] p { color:var(--tx2); }
-.st-key-amb_menu [data-testid="stPageLink"] a:hover { background:var(--sup2); border-bottom-color:var(--hielo); }
-.st-key-amb_menu [data-testid="stPageLink"] a:hover p { color:var(--titulo); }
-.st-key-amb_menu [data-testid="stPageLink"] a:focus-visible { outline:2px solid var(--az); outline-offset:-2px; }
-.amb-menu-activo { color:var(--titulo); border-bottom-color:var(--az); }
+/* menú en una sola línea: módulos a la izquierda; Julito, Panel Admin y la sesión a la derecha tras un filete.
+   Nunca salta de renglón: si la ventana se achica, se desliza de costado con una barra discreta. */
+.st-key-amb_menu { border-top:1px solid var(--borde); border-bottom:1px solid var(--borde); padding:6px 4px; margin-bottom:6px;
+  flex-wrap:nowrap !important; justify-content:space-between !important; gap:16px !important; overflow-x:auto; overflow-y:hidden;
+  scrollbar-width:thin; scrollbar-color:var(--borde) transparent; }
+.st-key-amb_menu::-webkit-scrollbar { height:4px; } .st-key-amb_menu::-webkit-scrollbar-thumb { background:var(--borde); border-radius:4px; }
+.st-key-amb_menu_izq, .st-key-amb_menu_der { flex-wrap:nowrap !important; gap:4px !important; flex:0 0 auto !important; }
+.st-key-amb_menu_der { padding-left:14px; border-left:1px solid var(--borde); align-items:center; }
+.st-key-amb_menu [data-testid="stElementContainer"] { margin:0; width:auto !important; flex:0 0 auto; }
+.st-key-amb_menu [class*="st-key-amb_nav_"] { flex:0 0 auto !important; width:auto !important; }
+/* pill: el activo y los otros miden lo mismo; el activo se marca con el filete azul de abajo y fondo suave */
+.st-key-amb_menu [data-testid="stPageLink"] a {
+  display:flex; align-items:center; gap:7px; height:38px; padding:6px 12px; margin:0; border-radius:999px;
+  border:1px solid transparent; box-sizing:border-box; background:none; transition:color var(--t), border-color var(--t), background var(--t); }
+.st-key-amb_menu [data-testid="stPageLink"] p { font:700 .88rem/1 var(--sans) !important; letter-spacing:.01em; white-space:nowrap; color:var(--tx2); margin:0; overflow:visible !important; text-overflow:clip !important; }
+.st-key-amb_menu [data-testid="stPageLink"], .st-key-amb_menu [data-testid="stPageLink"] a, .st-key-amb_menu [data-testid="stPageLink"] span { max-width:none !important; }
+.st-key-amb_menu [data-testid="stPageLink"] [data-testid="stIconMaterial"] { font-size:19px !important; color:var(--tenue); }
+.st-key-amb_menu [data-testid="stPageLink"] a:hover { background:var(--sup2); border-color:var(--borde); }
+.st-key-amb_menu [data-testid="stPageLink"] a:hover p, .st-key-amb_menu [data-testid="stPageLink"] a:hover [data-testid="stIconMaterial"] { color:var(--titulo); }
+.st-key-amb_menu [data-testid="stPageLink"] a:focus-visible { outline:2px solid var(--az); outline-offset:1px; }
+.st-key-amb_menu [class*="_activo"] [data-testid="stPageLink"] a { background:var(--sup2); border-color:var(--hielo, #cfe6f5);
+  box-shadow:inset 0 -2px 0 var(--az); }
+.st-key-amb_menu [class*="_activo"] [data-testid="stPageLink"] p, .st-key-amb_menu [class*="_activo"] [data-testid="stIconMaterial"] { color:var(--titulo) !important; }
+/* bloque derecho armado en HTML: Julito (papel de diario), la persona y salir */
+.amb-nav-der { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+.amb-nav-julito { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:999px; cursor:pointer;
+  background:var(--jul-papel, #F6F2E9); border:1px solid var(--jul-filete, #D8D0C0); color:var(--jul-acento, #022AAA);
+  font:700 .92rem Georgia,'Times New Roman',serif; transition:box-shadow var(--t), transform var(--t); }
+.amb-nav-julito:hover { box-shadow:0 2px 8px rgba(2,42,170,.14); }
+.amb-nav-julito:focus-visible { outline:2px solid var(--az); outline-offset:2px; }
+.amb-nav-j { display:inline-flex; width:25px; height:25px; border-radius:50%; align-items:center; justify-content:center;
+  background:var(--jul-acento, #022AAA); color:var(--jul-papel, #F6F2E9); font:700 13px/1 Georgia,serif; }
+.amb-nav-j::before { content:var(--jul-sello, "J."); }
+html[data-modo="dark"] .amb-nav-julito { background:#26231D; border-color:#4A4337; color:#BFD3FF; }
+.amb-nav-yo { display:inline-flex; align-items:center; gap:6px; font:600 .84rem var(--sans); color:var(--tx2); }
+.amb-nav-av { display:inline-flex; width:26px; height:26px; border-radius:50%; align-items:center; justify-content:center;
+  background:var(--sup2); border:1px solid var(--borde); color:var(--titulo); font:800 .68rem var(--sans); letter-spacing:.02em; }
+.amb-nav-salir { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:50%;
+  border:1px solid transparent; background:none; color:var(--tenue); cursor:pointer; transition:color var(--t), border-color var(--t), background var(--t); }
+.amb-nav-salir:hover { color:var(--titulo); border-color:var(--borde); background:var(--sup2); }
+.amb-nav-salir:focus-visible { outline:2px solid var(--az); outline-offset:2px; }
+.amb-ico { display:inline-block; vertical-align:-0.2em; flex:none; }
+@media (max-width:1240px) { .amb-nav-nom { display:none; } }
+@media (max-width:1200px) {
+  .st-key-amb_menu { gap:10px !important; }
+  .st-key-amb_menu_der { padding-left:10px; }
+  .st-key-amb_menu_izq, .st-key-amb_menu_der { gap:2px !important; }
+  .st-key-amb_menu [data-testid="stPageLink"] a { padding:6px 9px; gap:5px; }
+  .st-key-amb_menu [data-testid="stPageLink"] p { font-size:.83rem !important; }
+  .st-key-amb_menu [data-testid="stPageLink"] [data-testid="stIconMaterial"] { font-size:17px !important; }
+  .amb-nav-julito { padding-right:10px; } .amb-nav-der { gap:6px; }
+}
 .stApp .amb-inciso { text-align:center; color:var(--tx2); font-size:1rem; margin:6px 0 22px !important; }
 .stApp .amb-inciso::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--az); margin-right:9px; vertical-align:2px; }
 
@@ -381,13 +417,11 @@ html:not([data-modo="dark"]) .st-key-amb_herramienta {
 /* ---------- notebook (1366 × 768) ---------- */
 @media (max-width:1400px) {
   .amb-logo img { height:38px; }
-  .st-key-amb_menu [data-testid="stPageLink"] a, .amb-menu-activo { height:42px; padding:0 14px; }
   .amb-bar { font-size:1.18rem; padding:12px 18px; }
   .stApp .amb-inciso { margin-bottom:16px !important; }
 }
 @media (max-width:760px) {
   .amb-salir { top:8px; right:8px; }
-  .st-key-amb_menu [data-testid="stPageLink"] a, .amb-menu-activo { padding:0 10px; }
 }
 /* ---------- Auditor de calidad editorial (Analista Editorial) ---------- */
 .amb-aud-card { --aud-c:#10B981; box-sizing:border-box; width:100%; max-width:100%; background:var(--sup);

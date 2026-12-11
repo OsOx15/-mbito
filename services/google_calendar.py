@@ -57,15 +57,15 @@ def estado() -> dict:
     faltan = [v for v in (*VARIABLES.values(), VAR_CREDENCIALES) if not os.getenv(v, "").strip()]
     cred = _credenciales()
     if cred and cred.get("_invalidas"):
-        return {"conectado": False, "texto": "🟡 Las credenciales cargadas no son un JSON válido de cuenta de servicio.",
+        return {"conectado": False, "texto": "Las credenciales cargadas no son un JSON válido de cuenta de servicio.",
                 "faltan": faltan, "cuenta": ""}
     if cred and not (cred.get("client_email") and cred.get("private_key")):
-        return {"conectado": False, "texto": "🟡 El JSON cargado no es de una cuenta de servicio (falta client_email o "
+        return {"conectado": False, "texto": "El JSON cargado no es de una cuenta de servicio (falta client_email o "
                 "private_key).", "faltan": faltan, "cuenta": ""}
     if faltan:
-        return {"conectado": False, "texto": "🟡 Pendiente de credenciales", "faltan": faltan,
+        return {"conectado": False, "texto": "Pendiente de credenciales", "faltan": faltan,
                 "cuenta": (cred or {}).get("client_email", "")}
-    return {"conectado": True, "texto": "🟢 Conectado", "faltan": [], "cuenta": cred.get("client_email", "")}
+    return {"conectado": True, "texto": "Conectado", "faltan": [], "cuenta": cred.get("client_email", "")}
 
 
 def _acceso() -> str:

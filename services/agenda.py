@@ -1,4 +1,4 @@
-"""Agenda de Audiovisual: 📅 Reuniones y 🎟️ Eventos (título, fecha, hora, lugar o link, participantes y notas).
+"""Agenda de Audiovisual: Reuniones y Eventos (título, fecha, hora, lugar o link, participantes y notas).
 
 - Con DATABASE_URL (Render): tabla nueva `agenda_audiovisual` en Neon. No toca la planilla de piezas.
 - Sin DATABASE_URL (pruebas locales): archivo resultados/agenda_local.json (no se sube al repo).
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 ARCHIVO_LOCAL = Path(__file__).resolve().parent.parent / "resultados" / "agenda_local.json"
-TIPOS = {"reunion": "📅 Reuniones", "evento": "🎟️ Eventos"}
+TIPOS = {"reunion": "Reuniones", "evento": "Eventos"}
 CAMPOS = ("titulo", "fecha", "hora", "hora_fin", "lugar", "participantes", "notas")
 _FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -187,7 +187,7 @@ def ics(tipo: str) -> str:
 
     ahora = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ambito//Agenda Audiovisual//ES", "CALSCALE:GREGORIAN",
-              f"X-WR-CALNAME:{e('Ámbito · ' + TIPOS[tipo][2:].strip())}", "X-WR-TIMEZONE:America/Argentina/Buenos_Aires"]
+              f"X-WR-CALNAME:{e('Ámbito · ' + TIPOS[tipo])}", "X-WR-TIMEZONE:America/Argentina/Buenos_Aires"]
     for x in listar(tipo):
         f = x["fecha"].replace("-", "")
         lineas += ["BEGIN:VEVENT", f"UID:ambito-{tipo}-{x['id']}@ambito", f"DTSTAMP:{ahora}"]

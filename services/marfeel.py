@@ -9,7 +9,7 @@ Conexión online (API de Marfeel, token Bearer):
 Respaldo sin credenciales: pegar el reporte (CSV o tabla copiada) o subir un .csv / .xlsx exportado de Compass.
 
 Criterios (clave «cerebro_criterios», editables en pantalla): filtran el ruido (Home, Not Editorial, Unknown, Dólar,
-Riesgo País…) salvo picos anormales y clasifican cada nota en 🔥 Empujar YA, 🎬 Ideal para video o 🛑 Frenar.
+Riesgo País…) salvo picos anormales y clasifican cada nota en Empujar YA, Ideal para video o Frenar.
 """
 from __future__ import annotations
 
@@ -30,21 +30,21 @@ CLAVE_CRITERIOS = "cerebro_criterios"
 ENDPOINT_DEFECTO = "https://api.newsroom.bi/api/v1/reporting/query"
 
 CRITERIOS_DEFECTO = {
-    "reciente_h": 4,          # 🔥 nota publicada hace menos de estas horas
-    "et_empujar": 40,         # 🔥 engagement time mínimo (s)
+    "reciente_h": 4,          # empujar: nota publicada hace menos de estas horas
+    "et_empujar": 40,         # empujar: engagement time mínimo (s)
     "et_promedio": 25,        # promedio del diario (s): la nota tiene que superarlo
-    "social_bajo": 10,        # 🔥 % de lecturas que llegan de redes por debajo del cual se considera «baja distribución»
-    "pv_video": 15000,        # 🎬 páginas vistas acumuladas
-    "et_video": 45,           # 🎬 lectura sostenida (s)
-    "et_frenar": 15,          # 🛑 lectura por debajo de esto = rebote
-    "caida_pct": -30,         # 🛑 caída sostenida (% de variación)
+    "social_bajo": 10,        # empujar: % de lecturas que llegan de redes por debajo del cual se considera «baja distribución»
+    "pv_video": 15000,        # video: páginas vistas acumuladas
+    "et_video": 45,           # video: lectura sostenida (s)
+    "et_frenar": 15,          # frenar: lectura por debajo de esto = rebote
+    "caida_pct": -30,         # frenar: caída sostenida (% de variación)
     "pico_ruido_pv": 50000,   # el ruido (Home, Dólar…) solo aparece si supera este pico
     "ruido": "home, portada, dólar, dolar, riesgo país, riesgo pais, cotización, cotizacion, blue hoy, not editorial, unknown",
 }
 CATEGORIAS = {
-    "empujar": ("🔥 Empujar YA en Redes / Carrusel", "redes", "CARRUSEL"),
-    "video": ("🎬 Ideal para Video / Reel", "audiovisual", "REEL"),
-    "frenar": ("🛑 Frenar / No invertir tiempo", "", ""),
+    "empujar": ("Empujar YA en Redes / Carrusel", "redes", "CARRUSEL"),
+    "video": ("Ideal para Video / Reel", "audiovisual", "REEL"),
+    "frenar": ("Frenar / No invertir tiempo", "", ""),
 }
 
 
@@ -104,8 +104,8 @@ def guardar_conexion(token: str, cuenta: str, endpoint: str, cuerpo: str, autor:
 def estado() -> str:
     c = conexion()
     if c["token"]:
-        return f"🟢 Token cargado ({c['origen']})" + (f" · cuenta {c['cuenta']}" if c["cuenta"] else "")
-    return "🟡 Pendiente de credenciales (mientras tanto, usá pegar o subir reporte)"
+        return f":material/check_circle: Token cargado ({c['origen']})" + (f" · cuenta {c['cuenta']}" if c["cuenta"] else "")
+    return ":material/schedule: Pendiente de credenciales (mientras tanto, usá pegar o subir reporte)"
 
 
 # ---------------------------------------------------------------- API online

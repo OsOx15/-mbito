@@ -127,7 +127,7 @@ def expander_reglas(herramienta: str) -> None:
     import hashlib
 
     # con el panel cerrado no se lee la base ni se dibuja el editor: abrir/cerrar es solo un rerun del fragmento
-    panel = st.expander("⚙️ Reglas y criterio Ámbito", key=f"reglas_{herramienta}", on_change="rerun")
+    panel = st.expander("Reglas y criterio Ámbito", icon=":material/tune:", key=f"reglas_{herramienta}", on_change="rerun")
     if not panel.open:
         return
     import memoria_ia

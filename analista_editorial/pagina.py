@@ -328,7 +328,7 @@ def _auditor(r: dict) -> None:
             logging.exception("Auditor: no se pudo leer la rúbrica")
             hay_preguntas = True
         if not hay_preguntas:
-            st.info("No hay preguntas activas. Activá al menos una en ⚙️ Configurar preguntas del Jefe de Redacción.")
+            st.info("No hay preguntas activas. Activá al menos una en «Configurar preguntas del Jefe de Redacción».")
             return
         st.info("Las propuestas están listas, pero todavía no se pudieron auditar.")
         st.button("Auditar ahora", key="aud_ahora", on_click=_pedir, args=("auditar",))
@@ -358,7 +358,7 @@ def _auditor(r: dict) -> None:
             c1.button("Re-auditar", key="aud_reauditar", on_click=_pedir, args=("reauditar",))
         elif not ia.aprobado(p):
             agotado = r.get("n_correcciones", 0) >= ia.MAX_CORRECCIONES
-            if c1.button("✨ Corregir observaciones y re-auditar", key="aud_corregir", type="primary",
+            if c1.button("Corregir observaciones y re-auditar", icon=":material/auto_fix_high:", key="aud_corregir", type="primary",
                          disabled=agotado):
                 if ia.hash_piezas(r["datos"]) != ia.hash_piezas(r["original"]):
                     _confirmar_correccion()
@@ -371,7 +371,7 @@ def _auditor(r: dict) -> None:
             c2.button("Volver al resultado del auditor", key="aud_volver", type="tertiary", on_click=_volver_al_auditor)
 
 
-# ---------------------------------------------------------------- 🎨 Armar en Contenidos
+# ---------------------------------------------------------------- Armar en Contenidos
 
 def _pedir_armado(formato: str, indice: int, clave_plantilla: str, clave_tema: str, clave_pieza: str) -> None:
     """Callback mínimo del botón «Abrir pieza lista»: anota qué se eligió. El trabajo (Planilla, precarga y cambio de
@@ -383,7 +383,7 @@ def _pedir_armado(formato: str, indice: int, clave_plantilla: str, clave_tema: s
 
 
 def _armar_en_contenidos(formato: str, indice: int = 0) -> None:
-    """El popover «🎨 Armar en Contenidos»: plantilla, temática (o pieza) y botón. Sin st.form: al cambiar la plantilla
+    """El popover «Armar en Contenidos»: plantilla, temática (o pieza) y botón. Sin st.form: al cambiar la plantilla
     se redibuja el paso 2."""
     s = st.session_state
     r = s.ed_resultado
@@ -391,7 +391,7 @@ def _armar_en_contenidos(formato: str, indice: int = 0) -> None:
     ref = f"p{indice}" if formato == "PLACA" else "carrusel"
     sufijo = f"{s.ed_rev}_{ref}"
     es_cita = formato == "PLACA" and bool(r["datos"]["placas"][indice].get("es_cita_textual"))
-    with st.popover("🎨 Armar en Contenidos", width="stretch"):
+    with st.popover("Armar en Contenidos", icon=":material/palette:", width="stretch"):
         k_plantilla, k_tema, k_pieza = f"ed_arm_plantilla_{sufijo}", f"ed_arm_tema_{sufijo}", f"ed_arm_pieza_{sufijo}"
         st.markdown("**Paso 1 · Plantilla**")
         plantilla = st.segmented_control("Plantilla", armado.PLANTILLAS, key=k_plantilla, default=armado.PLANTILLAS[0],
@@ -559,7 +559,7 @@ def expander_rubrica() -> None:
     import json
 
     # con el panel cerrado no se lee la base ni se dibuja el editor: abrir/cerrar es solo un rerun del fragmento
-    panel = st.expander("⚙️ Configurar preguntas del Jefe de Redacción", key="rubrica_editorial", on_change="rerun")
+    panel = st.expander("Configurar preguntas del Jefe de Redacción", icon=":material/tune:", key="rubrica_editorial", on_change="rerun")
     if not panel.open:
         return
     import pandas as pd  # recién con el panel abierto

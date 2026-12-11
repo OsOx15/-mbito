@@ -67,8 +67,10 @@ def html_herramienta(nombre: str) -> str:
     ({{G:...}}) quedan como URLs /ambito/a/... que el navegador guarda en caché, en vez de base64."""
     texto = (WEB / nombre).read_text(encoding="utf-8")
     estilo = (WEB / "estilo_app.css").read_text(encoding="utf-8")
-    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
-    texto = texto.replace("</body>", f"{DESPLIEGUE}</body>", 1)
+    import iconos
+
+    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}{iconos.script_js()}</head>", 1)
+    texto = iconos.marcas(texto.replace("</body>", f"{DESPLIEGUE}</body>", 1))
 
     def url(m):
         ruta = CARPETAS_ASSETS[m.group(1)] / m.group(2)
@@ -145,7 +147,7 @@ def _distribuir(archivo: str) -> None:
 def asistente(archivo: str) -> None:
     """Panel derecho «Asistente de Contenido»: texto en bruto -> placas del carrusel del editor abierto."""
     with st.container(border=True, key="amb_asistente"):
-        st.markdown("#### 💬 Asistente de Contenido - IA Editorial")
+        st.markdown("#### :material/chat: Asistente de Contenido - IA Editorial")
         st.markdown('<span class="amb-carga-ia" hidden data-btn="Distribuir en Placas" data-msgs="Leyendo el texto…|Buscando el gancho y las claves…|'
                     'Repartiendo en placas…|Respetando el orden de autor…|Revisando las placas…"></span>',
                     unsafe_allow_html=True)  # etapas para la ruedita de carga mientras la IA arma las placas
@@ -167,7 +169,7 @@ def asistente(archivo: str) -> None:
             st.radio("Modo", ["Optimizado", "Literal"], key="asis_modo", horizontal=True,
                      help="Literal: usa las frases del texto tal cual. Optimizado: las sintetiza para diseño, "
                           "sin inventar.")
-            st.form_submit_button("🚀 Distribuir en Placas", type="primary", use_container_width=True,
+            st.form_submit_button("Distribuir en Placas", icon=":material/send:", type="primary", use_container_width=True,
                                   on_click=_distribuir, args=(archivo,))
         if err := st.session_state.pop("asis_err", None):
             st.error(err)

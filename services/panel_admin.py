@@ -1,4 +1,4 @@
-"""Vista ⚙️ Panel Admin: solicitudes pendientes, usuarios, roles y permisos por sección y por área de Planillas.
+"""Vista Panel Admin: solicitudes pendientes, usuarios, roles y permisos por sección y por área de Planillas.
 
 Solo la abre quien tiene rol admin (app.py no la incluye en el menú de los demás y acá se vuelve a verificar).
 """
@@ -38,9 +38,9 @@ def _pendientes(lista: list[dict]) -> None:
             c1.markdown(f"**{html.escape(u['nombre'])}** · {html.escape(u['email'])}  \n"
                         f"<small>Área: {html.escape(u['area'] or '—')} · pidió acceso el {u['creado']}</small>",
                         unsafe_allow_html=True)
-            c2.button("✅ Aprobar", key=f"ap_{u['email']}", type="primary", use_container_width=True,
+            c2.button("Aprobar", icon=":material/check:", key=f"ap_{u['email']}", type="primary", use_container_width=True,
                       on_click=_cambiar, args=(u["email"], f"Aprobaste a {u['nombre']}."), kwargs={"estado": "approved"})
-            c3.button("❌ Rechazar", key=f"re_{u['email']}", use_container_width=True,
+            c3.button("Rechazar", icon=":material/close:", key=f"re_{u['email']}", use_container_width=True,
                       on_click=_cambiar, args=(u["email"], f"Rechazaste el pedido de {u['nombre']}."),
                       kwargs={"estado": "rejected"})
 
@@ -104,7 +104,7 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             st.radio("Rol", ["Usuario", "Admin"], index=1 if u["rol"] == "admin" else 0, key=f"adm_rol_{e}",
                      horizontal=True)
             st.caption(f"Área declarada: {u['area'] or '—'} · alta: {u['creado']}")
-            st.checkbox("🎨 Diseñadora / Plantillas Master", value=bool(p.get("disenadora")), key=f"adm_dis_{e}",
+            st.checkbox(":material/palette: Diseñadora / Plantillas Master", value=bool(p.get("disenadora")), key=f"adm_dis_{e}",
                         help="Edita las plantillas oficiales de Contenidos y sus candados. No puede cambiar roles "
                              "ni entrar a este panel. Solo un admin lo asigna o lo quita.")
         with c2:
@@ -118,7 +118,7 @@ def _usuarios(lista: list[dict], yo: str) -> None:
         if u["rol"] == "admin":
             st.caption("Los admins ven todas las secciones y áreas, más este panel.")
         b1, b2, _ = st.columns([1.2, 1.2, 2.6])
-        b1.button("💾 Guardar cambios", key=f"adm_g_{e}", type="primary", use_container_width=True,
+        b1.button("Guardar cambios", icon=":material/save:", key=f"adm_g_{e}", type="primary", use_container_width=True,
                   on_click=_guardar_usuario, args=(e, yo))
         if u["estado"] == "approved":
             b2.button("⏸️ Suspender", key=f"adm_su_{e}", use_container_width=True, on_click=_suspender,
@@ -130,15 +130,15 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             cc1, cc2, _ = st.columns([2, 1.1, 1.9], vertical_alignment="bottom")
             cc1.text_input("Nueva contraseña (opcional)", type="password", key=f"adm_clave_{e}",
                            placeholder="Mínimo 8 caracteres", autocomplete="new-password")
-            cc2.form_submit_button("🔑 Actualizar clave", use_container_width=True, on_click=_clave, args=(e,))
+            cc2.form_submit_button("Actualizar clave", icon=":material/key:", use_container_width=True, on_click=_clave, args=(e,))
 
 
 def _marfeel(yo: dict) -> None:
-    """📊 Conexión Marfeel Compass para el Cerebro Editorial. Las variables de Render ganan sobre lo guardado acá."""
+    """Conexión Marfeel Compass para el Cerebro Editorial. Las variables de Render ganan sobre lo guardado acá."""
     from services import marfeel
 
     c = marfeel.conexion()
-    st.markdown("#### 📊 Conexión Marfeel Compass")
+    st.markdown("#### :material/monitoring: Conexión Marfeel Compass")
     st.markdown(f"**{marfeel.estado()}** · Cerebro Editorial")
     with st.form("adm_marfeel", border=True):
         st.caption("El token de la API de Marfeel (Bearer) vence a los 14 días. Si en Render están MARFEEL_API_TOKEN, "
@@ -153,8 +153,8 @@ def _marfeel(yo: dict) -> None:
                               help="Vacío: se piden los artículos en tiempo real con páginas vistas, engagement time, "
                                    "tráfico social y tendencia.")
         g, p_, _ = st.columns([1, 1, 2])
-        guardar = g.form_submit_button("💾 Guardar", type="primary")
-        probar = p_.form_submit_button("🔌 Probar conexión")
+        guardar = g.form_submit_button("Guardar", icon=":material/save:", type="primary")
+        probar = p_.form_submit_button("Probar conexión", icon=":material/cable:")
     if guardar or probar:
         try:
             marfeel.guardar_conexion(token, cuenta, endpoint, cuerpo, str(yo.get("nombre") or yo.get("email") or ""))
@@ -177,7 +177,7 @@ def _google_calendar() -> None:
 
     e = gc.estado()
     st.markdown("#### Conexión con Google Calendar")
-    st.markdown(f"**{e['texto']}** · Reuniones y Eventos de Audiovisual")
+    st.markdown(f"{':material/check_circle:' if e['conectado'] else ':material/schedule:'} **{e['texto']}** · Reuniones y Eventos de Audiovisual")
     if e["conectado"]:
         st.caption(f"Cuenta de servicio: {e['cuenta']}. Cada reunión o evento que se guarda en la app se manda a su "
                    "calendario, y desde la agenda se pueden traer los eventos que ya estén en Google Calendar.")

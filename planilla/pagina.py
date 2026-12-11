@@ -39,18 +39,23 @@ def html_planilla(conf: str) -> str:
     texto = (WEB / "planilla.html").read_text(encoding="utf-8")
     estilo = (WEB / "estilo_planilla.css").read_text(encoding="utf-8")
     nube = (WEB / "nube.js").read_text(encoding="utf-8")
-    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}</head>", 1)
-    texto = texto.replace("</body>", f"{ALTO}<script>{nube}</script></body>", 1)
+    import iconos
+
+    texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}{iconos.script_js()}</head>", 1)
+    texto = iconos.marcas(texto.replace("</body>", f"{ALTO}<script>{nube}</script></body>", 1))
     return texto.replace("<body>", f"<body>{conf}", 1)
 
 
 def html_agenda() -> str:
     """Agenda de Audiovisual (Reuniones y Eventos): su propia página, guarda en /ambito/api/agenda."""
-    return (WEB / "agenda.html").read_text(encoding="utf-8")
+    import iconos
+
+    texto = (WEB / "agenda.html").read_text(encoding="utf-8")
+    return iconos.marcas(texto.replace("</head>", f"{iconos.script_js()}</head>", 1))
 
 
-AREAS = {"audiovisual": "🎬 Audiovisual", "redes": "📱 Redes", "redaccion": "✍️ Redacción"}
-SUB_AV = {"piezas": "🎬 Piezas", "reunion": "📅 Reuniones", "evento": "🎟️ Eventos"}
+AREAS = {"audiovisual": ":material/movie: Audiovisual", "redes": ":material/share: Redes", "redaccion": ":material/edit_note: Redacción"}
+SUB_AV = {"piezas": ":material/video_library: Piezas", "reunion": ":material/groups: Reuniones", "evento": ":material/event: Eventos"}
 
 
 def mostrar(usuario: dict | None = None) -> None:

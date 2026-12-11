@@ -523,7 +523,7 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
 
 # ---------- estética de Julito (papel de diario) y sus ajustes para la Diseñadora ----------
 JULITO_DEFECTO = {"papel": "#F6F2E9", "filete": "#D8D0C0", "acento": "#022AAA", "sello": "J.", "editorial": True}
-SELLOS = {"J.": "J.", "J": "J", "á": "á", "📰": "📰 (diario)", "": "Sin sello"}
+SELLOS = {"J.": "J.", "J": "J", "á": "á", "": "Sin sello"}
 
 
 def _hex(v, defecto: str) -> str:
@@ -560,7 +560,8 @@ def estilo_julito(c: dict | None = None) -> str:
     if not sello:
         css.append('.amb-mr-mono,.amb-mr-avatar{display:none!important}'
                    '.st-key-mr_lanzador button{padding-left:22px!important}'
-                   '.st-key-mr_lanzador button::before,.st-key-mr_lanzador button::after{display:none!important}')
+                   '.st-key-mr_lanzador button::before,.st-key-mr_lanzador button::after{display:none!important}'
+                   '.amb-nav-j{display:none!important}.amb-nav-julito{padding-left:12px!important}')
     if c["editorial"]:
         css.append("""
 .st-key-mr_lanzador button{background:var(--jul-papel)!important;border:1px solid var(--jul-filete)!important;
@@ -593,7 +594,7 @@ def ajustes_julito(usuario: dict | None) -> None:
     if not auth_manager.es_disenadora(usuario):
         return
     c = config_julito()
-    with st.expander("🎨 Julito · ajustes visuales (Diseñadora)", expanded=False):
+    with st.expander("Julito · ajustes visuales (Diseñadora)", icon=":material/palette:", expanded=False):
         st.caption("Cambia el botón y el chat de Julito para todo el equipo. Se ve al guardar.")
         a, b, d = st.columns(3)
         papel = a.color_picker("Papel", c["papel"], key="jul_papel")
@@ -604,7 +605,7 @@ def ajustes_julito(usuario: dict | None) -> None:
                             format_func=SELLOS.get, key="jul_sello")
         editorial = f.toggle("Toque editorial (papel y serif)", value=c["editorial"], key="jul_editorial")
         g, h, _ = st.columns([1, 1, 2])
-        if g.button("💾 Guardar para el equipo", key="jul_guardar", type="primary"):
+        if g.button("Guardar para el equipo", icon=":material/save:", key="jul_guardar", type="primary"):
             plantillas_config.guardar("julito", {"papel": papel, "acento": acento, "filete": filete, "sello": sello,
                                                  "editorial": editorial},
                                       str(usuario.get("nombre") or usuario.get("email") or ""))
@@ -622,6 +623,6 @@ def ajustes_julito(usuario: dict | None) -> None:
         previa = {"papel": papel, "acento": acento, "filete": filete, "sello": sello, "editorial": editorial}
         if previa != c:
             st.session_state["jul_previa"] = previa  # solo en su sesión: el resto del equipo ve lo guardado
-            st.caption("👀 Estás viendo la vista previa: todavía no se guardó para el equipo.")
+            st.caption(":material/visibility: Estás viendo la vista previa: todavía no se guardó para el equipo.")
         else:
             st.session_state.pop("jul_previa", None)

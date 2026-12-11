@@ -1,5 +1,5 @@
 """
-«🎨 Armar en Contenidos»: arma el pedido de precarga (`contenido_prefill`) que lleva una placa o el carrusel del
+«Armar en Contenidos»: arma el pedido de precarga (`contenido_prefill`) que lleva una placa o el carrusel del
 Analista Editorial a las plantillas de Contenidos (General redes o Jueves de CEOs).
 
 Es lógica pura (sin Streamlit): la pantalla solo la llama. Los textos salen tal cual los editó el equipo; acá no
