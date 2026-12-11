@@ -157,6 +157,25 @@ def _analizar(fuente: str, cargar) -> None:
 
 
 def mostrar(usuario: dict | None) -> None:
+    radar, oraculo = st.tabs([":material/analytics: Radar Marfeel Compass",
+                              ":material/auto_awesome: Oráculo de Piezas y Notas (con aprendizaje)"])
+    with radar:
+        try:
+            _radar(usuario)
+        except Exception:  # un problema del Radar nunca tumba el resto de la app
+            logging.exception("Cerebro: falló el Radar")
+            st.error("El Radar tuvo un problema y no pudo mostrarse. Probá de nuevo en un momento.")
+    with oraculo:
+        from cerebro import oraculo as orac
+
+        try:
+            orac.mostrar(usuario)
+        except Exception:
+            logging.exception("Cerebro: falló el Oráculo")
+            st.error("El Oráculo tuvo un problema y no pudo mostrarse. Probá de nuevo en un momento.")
+
+
+def _radar(usuario: dict | None) -> None:
     from services import auth_manager as am
 
     st.markdown('<span class="amb-carga-ia" hidden data-btn="Analizar reporte|Traer datos" data-msgs="Conectando con Marfeel…|Leyendo las notas…|'

@@ -113,8 +113,8 @@ b.addEventListener('click',()=>{try{localStorage.setItem(K,modo()==='dark'?'ligh
 const fade=()=>{const m=document.querySelector('[data-testid="stMainBlockContainer"]');
  if(!m)return;m.classList.remove('amb-fade');void m.offsetWidth;m.classList.add('amb-fade');};
 const _ps=history.pushState;
-history.pushState=function(){const r=_ps.apply(this,arguments);fade();return r;};
-addEventListener('popstate',fade);
+history.pushState=function(){const r=_ps.apply(this,arguments);window.ambNavT=Date.now();fade();return r;};
+addEventListener('popstate',()=>{window.ambNavT=Date.now();fade()});
 window.ambTemaAplicar=aplicar;aplicar();
 // Julito: abrir y cerrar sin viaje al servidor (data-mr="1" en <html>; el panel y el lanzador siempre están en la página).
 // El clic se atiende en captura y no le llega a Streamlit, así no hay rerun. Queda guardado para volver a abrirlo al navegar o recargar.
@@ -142,33 +142,47 @@ if(!window.ambLento){window.ambLento=1;
   const lim=window.ambLentoPrueba||LIM,mostrar=((desde&&ahora-desde>lim&&!barra)||(desc&&ahora-desc>3000))&&ahora-cerrado>60000;
   if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
 }
-// Ruedita de carga global («salvador de ansiosos»): mientras la app procesa, abajo al centro aparece una ruedita fina
-// con barra y porcentaje 1 % → 98 % (avance suave) y cierra en 100 %. Si la página marcó una tarea de IA
-// (<span class="amb-carga-ia" data-btn="Texto del botón" data-msgs="Etapa 1|Etapa 2|…">) y lo que se tocó fue ese
-// botón, avanza más lento y nombra cada etapa.
-// Si ya hay una barra propia a la vista (Comercial, Audio, Cerebro), no se duplica.
+// Carga global («salvador de ansiosos»): a los 250 ms de que la app empieza a procesar aparece la ruedita fina con
+// barra y porcentaje 1 % → 98 % (avance suave) y cierra en 100 %. Dos intensidades:
+// - velo: al cambiar de sección o en una tarea de IA, un desenfoque transparente sobre la interfaz con la mano pasando el
+//   diario ámbito (trazo fino, animación sutil) y debajo la ruedita y el porcentaje;
+// - compacto: en las recargas comunes (un clic en Planillas, un filtro) solo la ruedita y el % abajo, sobre vidrio
+//   esmerilado, para no nublar la pantalla en cada clic.
+// Una tarea de IA la marca la página con <span class="amb-carga-ia" data-btn="Texto del botón" data-msgs="Etapa 1|…">:
+// si lo que se tocó fue ese botón, avanza más lento y nombra cada etapa. Si ya hay una barra propia a la vista
+// (Comercial, Audio, Cerebro), no se duplica. Más de 14 s: además aparece el aviso de «Actualizar página».
 if(!window.ambCarga){window.ambCarga=1;
- let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0;
+ let t0=0,pct=0,el=null,fin=0,visto=0,clic='',clicT=0,velo=false;
  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b){clic=b.innerText.trim();clicT=Date.now()}},true);
  const CALMA=['Cargando…','Ordenando los datos…','Acomodando la vista…','Ya casi…'];
+ const DIARIO='<svg class="amb-c-dib" viewBox="0 0 132 96" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+  '<g class="amb-c-hojas"><rect class="pp" x="16" y="16" width="70" height="60" rx="3"/>'+
+  '<path class="t" d="M16 19a3 3 0 0 1 3-3h64a3 3 0 0 1 3 3v54a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3z"/>'+
+  '<text x="24" y="31" class="mast">ámbito</text><path class="a" d="M24 36h54"/>'+
+  '<rect class="c" x="24" y="41" width="24" height="17" rx="1.5"/><path class="t" d="M53 43h25M53 48h25M53 53h19M24 64h54M24 69h40"/>'+
+  '<path class="hoja" d="M51 16v60"/></g>'+
+  '<path class="t mano" d="M84 44c3-4 8-6 12-4l14 8c3 2 4 6 1 9l-9 9c-3 3-8 4-12 2l-6-3M86 52l-6-1M87 58l-7 0M88 64l-6 1"/>'+
+  '</svg>';
  const armarC=()=>{if(el)return el;el=document.createElement('div');el.id='amb-carga';el.setAttribute('role','progressbar');
   el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
-  el.innerHTML='<span class="amb-c-rueda" aria-hidden="true"></span><span class="amb-c-cuerpo"><span class="amb-c-tx"><b class="amb-c-pct">1%</b> <span class="amb-c-msg">Cargando…</span></span><span class="amb-c-barra"><i></i></span></span>';
+  el.innerHTML='<div class="amb-c-centro">'+DIARIO+'<div class="amb-c-fila"><span class="amb-c-rueda" aria-hidden="true"></span><span class="amb-c-cuerpo"><span class="amb-c-tx"><b class="amb-c-pct">1%</b> <span class="amb-c-msg">Cargando…</span></span><span class="amb-c-barra"><i></i></span></span></div></div>';
   document.body.appendChild(el);return el};
  const pintar=(p,msg)=>{const e=armarC();e.querySelector('.amb-c-pct').textContent=p+'%';e.querySelector('.amb-c-msg').textContent=msg;
   e.querySelector('.amb-c-barra i').style.width=p+'%';e.setAttribute('aria-valuenow',String(p));e.setAttribute('aria-valuetext',p+'% · '+msg)};
  setInterval(()=>{const app=document.querySelector('[data-testid="stApp"]');if(!app)return;
   const est=app.getAttribute('data-test-script-state')||'',corre=est==='running'||est==='rerunRequested',ahora=Date.now();
   const barraPropia=!!document.querySelector('[data-testid="stMain"] [data-testid="stProgress"]');
-  if(corre){if(!t0){t0=ahora;pct=0}const t=(ahora-t0)/1000;
-   if(t<0.35||barraPropia){if(el)el.classList.remove('ver');return}
-   const ia=[...document.querySelectorAll('[data-testid="stMain"] .amb-carga-ia')].find(x=>clic&&t0-clicT<3000&&(x.dataset.btn||'').split('|').some(b=>b&&clic.includes(b))),tau=ia?18:3.5;
+  if(corre){if(!t0){t0=ahora;pct=0;fin=0}const t=(ahora-t0)/1000;
+   const ia=[...document.querySelectorAll('[data-testid="stMain"] .amb-carga-ia')].find(x=>clic&&t0-clicT<3000&&(x.dataset.btn||'').split('|').some(b=>b&&clic.includes(b)));
+   if(t<0.25||barraPropia){if(el)el.classList.remove('ver');return}
+   if(!visto)velo=!!ia||(ahora-(window.ambNavT||0)<4000&&t0-(window.ambNavT||0)<1500);
+   const tau=ia?18:3.5;
    pct=Math.max(pct,Math.min(98,1+Math.round(97*(1-Math.exp(-t/tau)))));
    let msg;if(ia){const m=(ia.dataset.msgs||'').split('|').filter(Boolean);msg=m.length?m[Math.min(m.length-1,Math.floor(pct/(99/m.length)))]:'Trabajando…'}
-   else{const sp=document.querySelector('[data-testid="stMain"] [data-testid="stSpinner"]');msg=sp&&sp.innerText.trim()?sp.innerText.trim().slice(0,70):CALMA[Math.min(3,Math.floor(pct/25))]}
-   pintar(pct,msg);armarC().classList.add('ver');visto=1;fin=0}
+   else{const sp=document.querySelector('[data-testid="stMain"] [data-testid="stSpinner"]');msg=sp&&sp.innerText.trim()?sp.innerText.trim().slice(0,70):(velo?'Pasando a la sección…':CALMA[Math.min(3,Math.floor(pct/25))])}
+   pintar(pct,msg);const e=armarC();e.classList.toggle('velo',velo);e.classList.add('ver');visto=1}
   else{if(t0&&visto&&el){pintar(100,'Listo');fin=ahora}t0=0;visto=0;
-   if(el&&fin&&ahora-fin>650){el.classList.remove('ver');fin=0}}},120);
+   if(el&&fin&&ahora-fin>450){el.classList.remove('ver');fin=0}}},100);
 }
 // pantalla de carga propia de Ámbito (Service Worker; solo existe cuando corre servidor.py)
 if(location.search.includes('despierto=')){const u=new URL(location.href);u.searchParams.delete('despierto');history.replaceState(history.state,'',u);}
@@ -429,9 +443,9 @@ def analizar_audio(archivo) -> bool:
 # ---------------------------------------------------------------- piezas de interfaz
 
 def encabezado() -> None:
-    nombre = html.escape(st.session_state.nombre) if st.session_state.nombre else "Subí una entrevista para empezar"
+    nombre = st.session_state.nombre if st.session_state.nombre else "Subí una entrevista para empezar"
     st.markdown(
-        f'<div class="amb-bar amb-sola">Mejores momentos de entrevistas<span>{nombre}</span></div>',
+        iconos.barra("Mejores momentos de entrevistas", nombre, "audio"),
         unsafe_allow_html=True,
     )
 
@@ -906,7 +920,7 @@ def pagina_guionado() -> None:
 def pagina_editorial() -> None:
     from analista_editorial import pagina as analista_editorial  # se carga recién al abrir la pestaña
 
-    st.markdown('<div class="amb-bar amb-sola">Analista Editorial<span>Placas · carrusel · dato duro · copy</span></div>',
+    st.markdown(iconos.barra("Analista Editorial", "Placas · carrusel · dato duro · copy", "editorial"),
                 unsafe_allow_html=True)
     analista_editorial.mostrar()
 
@@ -914,7 +928,7 @@ def pagina_editorial() -> None:
 def pagina_contenidos() -> None:
     from contenidos import pagina as herramientas_contenidos
 
-    st.markdown('<div class="amb-bar amb-sola">Contenidos para redes<span>Placas · carruseles · portadas</span></div>',
+    st.markdown(iconos.barra("Contenidos para redes", "Placas · carruseles · portadas", "contenidos"),
                 unsafe_allow_html=True)
     herramientas_contenidos.mostrar()
 
@@ -922,7 +936,7 @@ def pagina_contenidos() -> None:
 def pagina_planilla() -> None:
     from planilla import pagina as planilla
 
-    st.markdown('<div class="amb-bar amb-sola">Planillas del equipo<span>Audiovisual · Redes · Redacción</span></div>',
+    st.markdown(iconos.barra("Planillas del equipo", "Audiovisual · Redes · Redacción", "planillas"),
                 unsafe_allow_html=True)
     planilla.mostrar(st.session_state.get("usuario"))
 
@@ -930,7 +944,7 @@ def pagina_planilla() -> None:
 def pagina_cerebro() -> None:
     from cerebro import pagina as cerebro  # se carga recién al abrir la pestaña
 
-    st.markdown('<div class="amb-bar amb-sola">Cerebro Editorial<span>Marfeel Compass · qué empujar, filmar o frenar</span></div>',
+    st.markdown(iconos.barra("Cerebro Editorial", "Radar Marfeel · Oráculo de piezas", "cerebro"),
                 unsafe_allow_html=True)
     cerebro.mostrar(st.session_state.get("usuario"))
 
@@ -944,7 +958,7 @@ def pagina_comercial() -> None:
 def pagina_admin() -> None:
     from services import panel_admin
 
-    st.markdown('<div class="amb-bar amb-sola">Panel Admin<span>Usuarios · permisos · solicitudes</span></div>',
+    st.markdown(iconos.barra("Panel Admin", "Usuarios · permisos · solicitudes", "admin"),
                 unsafe_allow_html=True)
     panel_admin.mostrar(st.session_state.usuario)
 

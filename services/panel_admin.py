@@ -142,12 +142,12 @@ def _marfeel(yo: dict) -> None:
     st.markdown(f"**{marfeel.estado()}** · Cerebro Editorial")
     with st.form("adm_marfeel", border=True):
         st.caption("El token de la API de Marfeel (Bearer) vence a los 14 días. Si en Render están MARFEEL_API_TOKEN, "
-                   "MARFEEL_ACCOUNT_ID o MARFEEL_ENDPOINT, se usan esas en lugar de lo que guardes acá.")
+                   "MARFEEL_ACCOUNT_ID o MARFEEL_API_URL, se usan esas en lugar de lo que guardes acá.")
         token = st.text_input("Token de la API (MARFEEL_API_TOKEN)", type="password",
                               placeholder="•••• guardado" if c["token"] else "Pegá el token", key="adm_mf_token")
         a, b = st.columns(2)
         cuenta = a.text_input("ID de cuenta (MARFEEL_ACCOUNT_ID)", c["cuenta"], key="adm_mf_cuenta")
-        endpoint = b.text_input("URL del endpoint de reportes", c["endpoint"], key="adm_mf_url")
+        endpoint = b.text_input("URL de la API (MARFEEL_API_URL)", c["endpoint"], key="adm_mf_url")
         cuerpo = st.text_area("Cuerpo del pedido en JSON (opcional; {cuenta} se reemplaza por el ID)", c["cuerpo"],
                               height=90, key="adm_mf_cuerpo",
                               help="Vacío: se piden los artículos en tiempo real con páginas vistas, engagement time, "

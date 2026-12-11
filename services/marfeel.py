@@ -1,7 +1,7 @@
 """Cerebro Editorial: datos de Marfeel Compass + criterios editables de Ámbito.
 
 Conexión online (API de Marfeel, token Bearer):
-- MARFEEL_API_TOKEN, MARFEEL_ACCOUNT_ID y MARFEEL_ENDPOINT en Render (tienen prioridad), o lo que un admin guarde en
+- MARFEEL_API_TOKEN, MARFEEL_ACCOUNT_ID y MARFEEL_API_URL (o MARFEEL_ENDPOINT) en Render (tienen prioridad), o lo que un admin guarde en
   el Panel Admin (tabla plantillas_config, clave «marfeel»). El token de Marfeel vence a los 14 días: hay que renovarlo.
 - El endpoint y el cuerpo del pedido son configurables (la API de reportes de Marfeel recibe la consulta en JSON);
   la respuesta se lee de forma flexible: se busca la lista de filas y se reconocen las columnas por nombre.
@@ -88,7 +88,8 @@ def conexion() -> dict:
     g = _leer(CLAVE_CONEXION)
     token = os.getenv("MARFEEL_API_TOKEN", "").strip() or str(g.get("token", "")).strip()
     return {"token": token, "cuenta": os.getenv("MARFEEL_ACCOUNT_ID", "").strip() or str(g.get("cuenta", "")).strip(),
-            "endpoint": os.getenv("MARFEEL_ENDPOINT", "").strip() or str(g.get("endpoint", "")).strip() or ENDPOINT_DEFECTO,
+            "endpoint": (os.getenv("MARFEEL_API_URL", "").strip() or os.getenv("MARFEEL_ENDPOINT", "").strip()
+                         or str(g.get("endpoint", "")).strip() or ENDPOINT_DEFECTO),
             "cuerpo": str(g.get("cuerpo", "")).strip(),
             "origen": "Render" if os.getenv("MARFEEL_API_TOKEN", "").strip() else ("Panel Admin" if token else "")}
 

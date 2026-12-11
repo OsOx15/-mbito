@@ -380,7 +380,9 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None, etiqueta
 
 
 def mostrar() -> None:
-    st.markdown('<div class="amb-bar amb-sola">Comercial · Propuestas<span>Presentaciones 16:9</span></div>',
+    import iconos
+
+    st.markdown(iconos.barra("Comercial · Propuestas", "Presentaciones 16:9", "comercial"),
                 unsafe_allow_html=True)
     _formulario()
     deck = _deck()

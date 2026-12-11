@@ -1,0 +1,180 @@
+"""Pestaña «Oráculo de Piezas y Notas»: subir una placa, un carrusel (hasta 8) o pegar una nota, elegir canal y
+recibir veredicto, puntajes, diagnóstico por slide o párrafo y 2 propuestas mejoradas. Debajo, el historial para
+marcar cómo rindió cada pieza (eso alimenta el aprendizaje)."""
+from __future__ import annotations
+
+import gc
+import html
+import logging
+import re
+
+import streamlit as st
+
+from services import oraculo
+
+COLOR = {"Publicar así": "#0E7A4E", "Ajustar antes de publicar": "#A15C00", "Replantear enfoque": "#B42318"}
+ICONO = {"Publicar así": ":material/check_circle:", "Ajustar antes de publicar": ":material/build:",
+         "Replantear enfoque": ":material/restart_alt:"}
+
+
+def _orden_natural(nombre: str):
+    return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", nombre)]
+
+
+def _autor(usuario: dict | None) -> str:
+    u = usuario or {}
+    return str(u.get("nombre") or u.get("email") or "")
+
+
+def _analizar(usuario: dict | None) -> None:
+    s = st.session_state
+    archivos = sorted(s.get("orc_archivos") or [], key=lambda a: _orden_natural(a.name))
+    titulo, bajada, texto = (s.get("orc_titulo", "").strip(), s.get("orc_bajada", "").strip(),
+                             s.get("orc_texto", "").strip())
+    if not archivos and not (titulo or texto):
+        s["orc_error"] = "Subí al menos una imagen o pegá el título y el texto de la nota."
+        return
+    aviso = ""
+    if len(archivos) > oraculo.MAX_IMAGENES:
+        aviso = f"Se analizaron las primeras {oraculo.MAX_IMAGENES} imágenes (el tope por carrusel)."
+        archivos = archivos[:oraculo.MAX_IMAGENES]
+    imagenes = []
+    try:
+        for a in archivos:  # de a una: se achica y se suelta el original enseguida
+            crudo = a.getvalue()
+            imagenes.append(oraculo.preparar_imagen(crudo))
+            del crudo
+    except Exception:
+        logging.exception("Oráculo: imagen ilegible")
+        s["orc_error"] = "Alguna imagen no se pudo leer. Probá con PNG, JPG o WEBP."
+        return
+    canal = s.get("orc_canal") or oraculo.CANALES[0]
+    try:
+        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, s.get("orc_tema", "").strip())
+    except Exception as e:  # cuota, red o respuesta rara: mensaje amable, nada más se rompe
+        logging.warning("Oráculo: no se pudo analizar (%s: %s)", type(e).__name__, e)
+        s["orc_error"] = ("El Oráculo no pudo analizar la pieza ahora (la IA puede estar saturada o sin cupo diario). "
+                          "Esperá un minuto y probá de nuevo; lo cargado queda acá.")
+        return
+    finally:
+        n = len(imagenes)
+        imagenes.clear()
+        gc.collect()
+    tipo = "carrusel" if n > 1 else ("placa" if n == 1 else "nota")
+    nombre = titulo or (r.get("propuestas") or [{}])[0].get("titular", "") or f"{tipo.capitalize()} sin título"
+    try:
+        r["id"] = oraculo.guardar(_autor(usuario), canal, tipo, r.get("tema", ""), nombre[:200], r["veredicto"],
+                                  r["puntajes"], r.get("rasgos", ""))
+    except Exception:
+        logging.exception("Oráculo: no se pudo guardar en el historial")
+        r["id"] = None
+    r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
+    s["orc_resultado"] = r
+
+
+def _resultado(r: dict) -> None:
+    color = COLOR.get(r["veredicto"], "#004B93")
+    cuantas = f" · {r['n']} imágenes" if r["n"] > 1 else ""
+    st.markdown(f'<div class="amb-orc-ver" style="--c:{color}"><span>Veredicto</span><b>{html.escape(r["veredicto"])}</b>'
+                f'<em>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</em></div>',
+                unsafe_allow_html=True)
+    st.markdown(f"{ICONO.get(r['veredicto'], '')} {r.get('resumen', '')}")
+    if r.get("aviso"):
+        st.caption(r["aviso"])
+    cols = st.columns(4)
+    for col, (k, nombre) in zip(cols, oraculo.CRITERIOS.items()):
+        v = r["puntajes"][k]
+        with col:
+            st.markdown(f'<div class="amb-orc-pt"><span>{html.escape(nombre)}</span><b>{v}<small>/10</small></b>'
+                        f'<i><u style="width:{v * 10}%"></u></i></div>', unsafe_allow_html=True)
+    st.markdown("##### :material/troubleshoot: Diagnóstico " + ("slide por slide" if r["n"] > 1 else "por parte"))
+    for d in r.get("diagnostico", []):
+        st.markdown(f'<div class="amb-orc-dg"><b>{html.escape(d["parte"])}</b>'
+                    f'<p><span class="ok">Funciona:</span> {html.escape(d["funciona"])}</p>'
+                    f'<p><span class="no">Frena:</span> {html.escape(d["frena"])}</p></div>', unsafe_allow_html=True)
+    st.markdown("##### :material/tips_and_updates: Recomendaciones")
+    st.markdown("\n".join(f"- {x}" for x in r.get("recomendaciones", [])))
+    st.markdown("##### :material/edit_note: Dos propuestas mejoradas")
+    for i, p in enumerate(r.get("propuestas", []), 1):
+        st.caption(f"Propuesta {i}")
+        st.code(f"{p['titular']}\n\n{p['copy']}", language=None, wrap_lines=True)
+    if r.get("id"):
+        st.caption(f"Guardado en el historial (#{r['id']}). Cuando se publique, marcá abajo cómo rindió: así el "
+                   "Oráculo aprende.")
+
+
+def _marcar(id_: int) -> None:
+    valor = st.session_state.get(f"orc_res_{id_}")
+    try:
+        oraculo.marcar(id_, resultado=valor or "")
+        st.toast("Rendimiento anotado: el Oráculo lo usa desde el próximo análisis.")
+    except Exception:
+        logging.exception("Oráculo: no se pudo anotar el resultado")
+        st.toast("No se pudo anotar ahora. Probá de nuevo.")
+
+
+def _historial() -> None:
+    st.markdown("#### :material/history_edu: Historial y Retroalimentación del Oráculo")
+    try:
+        filas = oraculo.listar(12)
+    except Exception:
+        logging.exception("Oráculo: no se pudo leer el historial")
+        st.info("El historial no está disponible en este momento.")
+        return
+    if not filas:
+        st.caption("Todavía no hay piezas analizadas.")
+        return
+    st.caption("Marcá cómo rindió cada pieza publicada. Los casos que superaron el promedio y los que rindieron bajo "
+               "se usan para calibrar los diagnósticos siguientes.")
+    for f in filas:
+        with st.container(border=True, key=f"orc_h_{f['id']}"):
+            a, b, c = st.columns([2.6, 2.4, 0.9], vertical_alignment="center")
+            a.markdown(f'<div class="amb-orc-h"><b>{html.escape(f["titulo"] or "Sin título")}</b>'
+                       f'<span>{html.escape(f["creado"])} · {html.escape(f["canal"])} · {html.escape(f["tipo"])} · '
+                       f'<i style="color:{COLOR.get(f["veredicto"], "#004B93")}">{html.escape(f["veredicto"])}</i></span></div>',
+                       unsafe_allow_html=True)
+            k = f"orc_res_{f['id']}"
+            if k not in st.session_state:
+                st.session_state[k] = f.get("resultado") or None
+            b.segmented_control("Rendimiento", list(oraculo.RESULTADOS), key=k, label_visibility="collapsed",
+                                on_change=_marcar, args=(f["id"],))
+            with c.popover("Métricas", icon=":material/monitoring:", width="stretch"):
+                m = f.get("metricas") or {}
+                with st.form(f"orc_m_{f['id']}", border=False):
+                    alc = st.number_input("Alcance", 0, 100_000_000, int(m.get("alcance", 0)), step=100)
+                    gua = st.number_input("Guardados", 0, 10_000_000, int(m.get("guardados", 0)), step=1)
+                    et = st.number_input("Engagement time (s)", 0, 3600, int(m.get("engagement_s", 0)), step=1)
+                    if st.form_submit_button("Guardar métricas", icon=":material/save:", type="primary"):
+                        try:
+                            oraculo.marcar(f["id"], metricas={"alcance": alc, "guardados": gua, "engagement_s": et})
+                            st.toast("Métricas guardadas.")
+                        except Exception:
+                            logging.exception("Oráculo: no se pudieron guardar las métricas")
+                            st.toast("No se pudieron guardar ahora.")
+
+
+def mostrar(usuario: dict | None) -> None:
+    s = st.session_state
+    st.markdown('<span class="amb-carga-ia" hidden data-btn="Analizar efectividad" data-msgs="Leyendo la pieza…|'
+                'Leyendo el gancho…|Revisando jerarquía y legibilidad…|Cruzando con lo que rindió en Ámbito…|'
+                'Escribiendo el diagnóstico…"></span>', unsafe_allow_html=True)
+    st.caption("Subí una placa, un carrusel (hasta 8 imágenes, en orden) o pegá una nota, elegí el canal y tocá "
+               "«Analizar efectividad». Las imágenes se achican antes de analizarse y no se guardan.")
+    st.segmented_control("Canal de destino", list(oraculo.CANALES), default=oraculo.CANALES[0], key="orc_canal")
+    izq, der = st.columns(2, gap="large")
+    with izq:
+        st.file_uploader("Placa o carrusel (PNG, JPG o WEBP · hasta 8, se ordenan por nombre)",
+                         type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key="orc_archivos")
+        st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Ej.: Economía, dólar, elecciones…")
+    with der:
+        st.text_input("Título de la nota (opcional)", key="orc_titulo")
+        st.text_input("Bajada (opcional)", key="orc_bajada")
+        st.text_area("Texto de la nota (opcional)", key="orc_texto", height=110)
+    st.button("Analizar efectividad", icon=":material/auto_awesome:", type="primary", key="orc_btn",
+              on_click=_analizar, args=(usuario,))
+    if err := s.pop("orc_error", None):
+        st.warning(err)
+    if r := s.get("orc_resultado"):
+        _resultado(r)
+    st.divider()
+    _historial()

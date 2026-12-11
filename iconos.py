@@ -94,3 +94,39 @@ def script_js() -> str:
             "return '<svg class=\"amb-ico\" width=\"'+t+'\" height=\"'+t+'\" viewBox=\"0 0 24 24\" fill=\"none\" "
             "stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" "
             "aria-hidden=\"true\">'+c+'</svg>'};</script>")
+
+
+# ---------------------------------------------------------------- micro-ilustraciones de módulo (cabeceras)
+# Tres tonos por clase (los pinta estilos_ambito.css): t = tinta #0F172A, a = azul Ámbito #004B93, c = celeste #BAE6FD
+# (relleno). En modo oscuro la tinta pasa a clara para que se siga viendo.
+ILUSTRACIONES = {
+    "planillas": '<rect class="c" x="3.5" y="4" width="19" height="5" rx="1.5"/><rect class="t" x="3.5" y="4" width="19" height="18" rx="2"/>'
+                 '<path class="t" d="M3.5 9h19M3.5 14.5h19M9.5 9v13"/><path class="a" d="m12.8 18 1.8 1.8 3.8-3.9"/>',
+    "contenidos": '<rect class="c" x="6" y="6.5" width="14" height="8.5" rx="1"/><rect class="t" x="3.5" y="3.5" width="19" height="19" rx="2"/>'
+                  '<path class="t" d="m6 15 4-4 3 3 2.5-2.5L20 15"/><path class="a" d="M6.5 18.5h9M6.5 20.5h5"/>',
+    "cerebro": '<circle class="c" cx="13" cy="13" r="6.5"/><circle class="t" cx="13" cy="13" r="9.5"/>'
+               '<path class="a" d="m10 16 1.8-4.6L16.4 9.6l-1.8 4.6z"/><path class="t" d="M13 3.5v2M13 20.5v2M3.5 13h2M20.5 13h2"/>',
+    "comercial": '<rect class="c" x="5.5" y="6" width="15" height="9.5" rx="1"/><rect class="t" x="3.5" y="4" width="19" height="13.5" rx="1.8"/>'
+                 '<path class="t" d="M13 17.5V21M9 22h8"/><path class="a" d="M8.5 13.5v-2.5M12 13.5V9M15.5 13.5v-4.5"/>',
+    "admin": '<path class="c" d="M13 3.5 21 6.5v6c0 4.7-3.4 8.2-8 9.5-4.6-1.3-8-4.8-8-9.5v-6z"/>'
+             '<path class="t" d="M13 3.5 21 6.5v6c0 4.7-3.4 8.2-8 9.5-4.6-1.3-8-4.8-8-9.5v-6z"/>'
+             '<path class="t" d="M9 10.5h8M9 15h8"/><circle class="a" cx="14.5" cy="10.5" r="1.6"/><circle class="a" cx="11" cy="15" r="1.6"/>',
+    "audio": '<rect class="c" x="9.5" y="3.5" width="7" height="11" rx="3.5"/><rect class="t" x="9.5" y="3.5" width="7" height="11" rx="3.5"/>'
+             '<path class="t" d="M6 11.5a7 7 0 0 0 14 0M13 18.5v4"/><path class="a" d="M3.5 9v5M22.5 9v5"/>',
+    "editorial": '<path class="c" d="M7 3.5h8.5L19.5 7.5v4H7z"/><path class="t" d="M7 3.5h8.5L19.5 7.5v15H7z"/>'
+                 '<path class="t" d="M15.5 3.5v4h4"/><path class="a" d="M10 14h6.5M10 17h6.5M10 20h4"/>',
+}
+
+
+def ilustracion(nombre: str, tam: int = 26) -> str:
+    cuerpo = ILUSTRACIONES.get(nombre, "")
+    return (f'<svg class="amb-ilus" width="{tam}" height="{tam}" viewBox="0 0 26 26" fill="none" stroke-width="1.75" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{cuerpo}</svg>')
+
+
+def barra(titulo: str, sub: str, ilus: str) -> str:
+    """La barra de título de un módulo, con su micro-ilustración."""
+    import html
+
+    return (f'<div class="amb-bar amb-sola"><b class="amb-bar-tit">{ilustracion(ilus)}{html.escape(titulo)}</b>'
+            f'<span>{html.escape(sub)}</span></div>')
