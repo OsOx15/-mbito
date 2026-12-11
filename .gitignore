@@ -44,3 +44,4 @@ config.json
 modelos/
 resultados/borradores_contenidos.json
 resultados/plantillas_config.json
+resultados/agenda_local.json

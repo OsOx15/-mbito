@@ -135,7 +135,8 @@ async def cerrar_sesion(request):
 
 # ---------------------------------------------------------------- herramientas embebidas (iframe) y sus assets
 
-HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "planilla.html": "planilla"}
+HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "planilla.html": "planilla",
+                     "agenda.html": "planilla"}
 _html_armado: dict[str, tuple[float, bytes, str]] = {}  # nombre -> (versión, cuerpo, etag)
 
 
@@ -180,10 +181,14 @@ async def herramienta(request):
     nombre = request.path_params["nombre"]
     if nombre not in HERRAMIENTAS_HTML:
         return PlainTextResponse("no encontrado", status_code=404)
-    if not _sesion_valida(request, "planillas" if nombre == "planilla.html" else "contenidos"):
+    if not _sesion_valida(request, "planillas" if nombre in ("planilla.html", "agenda.html") else "contenidos"):
         return PlainTextResponse("Sesión vencida o sin permiso: recargá la página", status_code=401,
                                  headers={"Cache-Control": "no-store"})
     tipo = "text/html; charset=utf-8"
+    if nombre == "agenda.html":
+        from planilla import pagina as pl
+
+        return Response(pl.html_agenda().encode("utf-8"), media_type=tipo, headers={"Cache-Control": "no-store"})
     if nombre == "planilla.html":
         cuerpo = await run_in_threadpool(_armar_planilla)
         return Response(cuerpo, media_type=tipo, headers={"Cache-Control": "no-store"})
@@ -351,6 +356,91 @@ async def plantilla_config_api(request):
         return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
     except Exception as error:
         print(f"plantilla oficial: {type(error).__name__}: {error}")
+        return JSONResponse({"ok": False, "error": "No se pudo guardar ahora. Probá de nuevo en un momento."},
+                            status_code=503, headers=sin_cache)
+
+
+def _puede_agenda(request) -> dict | None:
+    """Usuario con Planillas y el área Audiovisual (la agenda es de Audiovisual)."""
+    from services import auth_manager
+
+    u = _usuario(request)
+    if u and auth_manager.puede(u, "planillas") and "audiovisual" in auth_manager.areas_de(u):
+        return u
+    return None
+
+
+async def agenda_api(request):
+    """Reuniones y Eventos de Audiovisual. GET ?tipo= (lista + estado de Google Calendar) · GET ?tipo=&formato=ics ·
+    POST {tipo, id?, item} · POST ?accion=enviar|traer {tipo} · DELETE ?tipo=&id="""
+    from services import agenda, google_calendar as gc
+
+    sin_cache = {"Cache-Control": "no-store"}
+    u = _puede_agenda(request)
+    if not u:
+        return JSONResponse({"ok": False, "codigo": "sesion"}, status_code=401, headers=sin_cache)
+    autor = str(u.get("nombre") or u.get("email") or "")
+    try:
+        if request.method == "GET":
+            tipo = request.query_params.get("tipo", "")
+            if tipo not in agenda.TIPOS:
+                return JSONResponse({"ok": False, "error": "tipo"}, status_code=400, headers=sin_cache)
+            if request.query_params.get("formato") == "ics":
+                cuerpo = await run_in_threadpool(agenda.ics, tipo)
+                return Response(cuerpo, media_type="text/calendar; charset=utf-8", headers={
+                    **sin_cache, "Content-Disposition": f'attachment; filename="ambito-{tipo}s.ics"'})
+            items = await run_in_threadpool(agenda.listar, tipo)
+            return JSONResponse({"ok": True, "items": items, "gcal": gc.estado()["texto"],
+                                 "gcal_ok": gc.estado()["conectado"] and bool(gc.calendario(tipo))}, headers=sin_cache)
+        if request.method == "DELETE":
+            tipo, id_item = request.query_params.get("tipo", ""), int(request.query_params.get("id", "0"))
+            borrado = await run_in_threadpool(agenda.eliminar, tipo, id_item)
+            if borrado and borrado.get("gcal_id"):
+                await run_in_threadpool(gc.borrar, tipo, borrado["gcal_id"])
+            return JSONResponse({"ok": bool(borrado)}, headers=sin_cache)
+        d = json.loads(await request.body())
+        tipo = d.get("tipo", "")
+        if tipo not in agenda.TIPOS:
+            return JSONResponse({"ok": False, "error": "tipo"}, status_code=400, headers=sin_cache)
+        accion = request.query_params.get("accion", "")
+        if accion == "traer":
+            nuevos = await run_in_threadpool(gc.traer, tipo)
+            ya = await run_in_threadpool(agenda.ids_gcal, tipo)
+            n = 0
+            for x in nuevos:
+                if x["gcal_id"] not in ya:
+                    await run_in_threadpool(agenda.guardar, tipo, x, "Google Calendar", None, x["gcal_id"])
+                    n += 1
+            return JSONResponse({"ok": True, "n": n}, headers=sin_cache)
+        if accion == "enviar":
+            n = 0
+            for x in await run_in_threadpool(agenda.listar, tipo):
+                gid = await run_in_threadpool(gc.enviar, tipo, x)
+                if gid != x.get("gcal_id"):
+                    await run_in_threadpool(agenda.marcar_gcal, x["id"], gid)
+                n += 1
+            return JSONResponse({"ok": True, "n": n}, headers=sin_cache)
+        id_item = int(d["id"]) if d.get("id") else None
+        nuevo_id = await run_in_threadpool(agenda.guardar, tipo, d.get("item") or {}, autor, id_item)
+        aviso = ""
+        if gc.estado()["conectado"] and gc.calendario(tipo):  # con Google conectado, cada cambio se manda solo
+            try:
+                x = next(i for i in await run_in_threadpool(agenda.listar, tipo) if i["id"] == nuevo_id)
+                gid = await run_in_threadpool(gc.enviar, tipo, x)
+                if gid != x.get("gcal_id"):
+                    await run_in_threadpool(agenda.marcar_gcal, nuevo_id, gid)
+                aviso = "También quedó en Google Calendar."
+            except gc.ErrorCalendario as error:
+                aviso = f"Se guardó en la app, pero no en Google Calendar: {error}"
+        return JSONResponse({"ok": True, "id": nuevo_id, "aviso": aviso}, headers=sin_cache)
+    except agenda.ErrorAgenda as error:
+        return JSONResponse({"ok": False, "error": str(error)}, status_code=400, headers=sin_cache)
+    except gc.ErrorCalendario as error:
+        return JSONResponse({"ok": False, "error": str(error)}, status_code=502, headers=sin_cache)
+    except (ValueError, TypeError, KeyError):
+        return JSONResponse({"ok": False, "error": "formato"}, status_code=400, headers=sin_cache)
+    except Exception as error:
+        print(f"agenda: {type(error).__name__}: {error}")
         return JSONResponse({"ok": False, "error": "No se pudo guardar ahora. Probá de nuevo en un momento."},
                             status_code=503, headers=sin_cache)
 
@@ -572,6 +662,7 @@ app = st.App(
         Route("/ambito/api/armar-placas", armar_placas, methods=["POST"]),
         Route("/ambito/api/borradores", borradores_api, methods=["GET", "POST", "DELETE"]),
         Route("/ambito/api/plantilla-config", plantilla_config_api, methods=["GET", "POST"]),
+        Route("/ambito/api/agenda", agenda_api, methods=["GET", "POST", "DELETE"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

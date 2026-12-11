@@ -43,6 +43,7 @@
   });
   const actual = () => ({ D: copia(D), eds: copia(eds) });
   function aplicar(d) {
+    if (P.norm) P.norm(d.D);                              // estados viejos (Por empezar, Frenado) → En edición
     D.splice(0, D.length, ...d.D); eds.splice(0, eds.length, ...d.eds);
     try { localStorage.setItem(KEY, J(d)); } catch (_) {}
     team(); render();

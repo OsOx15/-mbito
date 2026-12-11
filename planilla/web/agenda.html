@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ámbito · Agenda de Audiovisual</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--a:#022aaa;--ed:#0088cd;--tx:#0F172A;--tx2:#334155;--mu:#64748b;--pg:#F8FAFC;--sf:#fff;--sf2:#f8fafc;--sb:#f1f5f9;--br:#e2e8f0;--fb:#cbd5e1;--rj:#b42318;--ok:#157347;--ama:#F5EF42;
+ --ui:'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:light}
+:root[data-modo=dark]{--a:#2f5bea;--tx:#eef0f6;--tx2:#cbd2e4;--mu:#a3a8bd;--pg:#0b0e1a;--sf:#151a2b;--sf2:#111627;--sb:#1c2236;--br:#2a3148;--fb:#3a4462;--rj:#ff8a8a;--ok:#6fd39a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--tx);font:15px/1.5 var(--ui);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.in{padding:4px 4px 28px}
+.mes{display:flex;align-items:center;gap:14px;background:var(--a);color:#fff;border-radius:14px;padding:12px 20px;flex-wrap:wrap}
+.mes b{font-size:24px;font-weight:700;text-transform:capitalize}.mes small{opacity:.85}
+.mb{width:38px;height:38px;border:1px solid rgba(255,255,255,.55);background:none;color:#fff;border-radius:50%;font-size:20px;cursor:pointer}
+.mb:hover{background:rgba(255,255,255,.12)}.mt{flex:1;display:grid}
+.mes .hoy{background:#fff;color:var(--a);border:0;border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 10px}
+.seg{display:inline-flex;background:var(--sb);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:7px 14px;border-radius:8px;font-weight:600;cursor:pointer;color:var(--tx2)}
+.seg button[aria-pressed=true]{background:var(--sf);color:var(--tx);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.btn{border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer;background:var(--a);color:#fff;white-space:nowrap}
+.btn:hover{filter:brightness(1.08)}.btn.g{background:var(--sf);color:var(--a);box-shadow:inset 0 0 0 1px var(--fb)}.btn:disabled{opacity:.5;cursor:wait}
+.btn.amar{background:var(--ama);color:#121212}
+.sp{flex:1}
+.gc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--br);border-radius:12px;background:var(--sf);margin-bottom:12px;font-size:13.5px}
+.gc b{font-weight:700}.gc small{color:var(--mu)}
+form.nf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:var(--sf);border:1px solid var(--br);border-radius:12px;padding:14px;margin-bottom:12px}
+form.nf h3{grid-column:1/-1;margin:0;font-size:16px}
+form.nf label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--tx2)}
+form.nf .w2{grid-column:span 2}form.nf .w4{grid-column:1/-1}
+input,select,textarea{border:1px solid var(--fb);border-radius:8px;padding:8px 10px;background:var(--sf);min-height:40px}
+textarea{min-height:64px;resize:vertical}
+.act{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.msg{min-height:1.4em;font-weight:600;margin:4px 0 8px}.msg.err{color:var(--rj)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal.wk div{font-size:12px;font-weight:700;color:var(--mu);text-transform:uppercase;padding:0 4px}
+.day{min-height:96px;background:var(--sf);border:1px solid var(--br);border-radius:10px;padding:6px}
+.day.out{opacity:.45}.day.today{border:2px solid var(--ed)}
+.day h4{margin:0 0 4px;font-size:12px;color:var(--mu);font-weight:600}
+.ev{display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--ed);background:var(--sf2);border-radius:6px;padding:4px 6px;margin-bottom:4px;font-size:12px;cursor:pointer;line-height:1.3}
+.ev:hover{background:var(--sb)}.ev i{font-style:normal;color:var(--mu)}
+.lista{display:grid;gap:8px}
+.it{display:grid;grid-template-columns:78px 1fr auto;gap:12px;align-items:start;background:var(--sf);border:1px solid var(--br);border-radius:12px;padding:10px 12px}
+.it.pas{opacity:.6}
+.fe{text-align:center;border-right:1px solid var(--br);padding-right:10px}.fe b{display:block;font-size:24px;line-height:1}.fe span{font-size:12px;color:var(--mu)}
+.it h4{margin:0;font-size:15px}.it p{margin:2px 0 0;font-size:13px;color:var(--tx2)}.it .meta{font-size:12.5px;color:var(--mu)}
+.it a{color:var(--ed)}.ia{display:flex;gap:6px;flex-wrap:wrap}.ia .btn{padding:6px 10px;font-size:12.5px}
+.btn.rj{background:var(--sf);color:var(--rj);box-shadow:inset 0 0 0 1px #e8b4b4}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--sb);color:var(--tx2);margin-left:6px}
+.vacio{padding:28px 0;text-align:center;color:var(--mu)}
+@media(max-width:760px){form.nf{grid-template-columns:1fr 1fr}.cal{grid-template-columns:1fr}.cal.wk{display:none}.day.out{display:none}}
+</style>
+<script>(function(){var r=document.documentElement,K='ambito-tema';function f(){try{r.dataset.modo=localStorage.getItem(K)==='dark'?'dark':'light'}catch(e){}}f();addEventListener('storage',function(e){if(e.key===K)f()})})()</script>
+</head><body><div class="in">
+<div class="mes"><button class="mb" id="prev" aria-label="Mes anterior">‹</button><div class="mt"><small id="tag"></small><b id="mname"></b></div><button class="mb" id="next" aria-label="Mes siguiente">›</button><button class="hoy" id="hoy" hidden>Ir al mes actual</button></div>
+<div class="bar"><div class="seg" role="group" aria-label="Vista"><button id="v-c" aria-pressed="true">Calendario</button><button id="v-l" aria-pressed="false">Agenda cronológica</button></div>
+<span class="sp"></span><button class="btn amar" id="nuevo" type="button" aria-expanded="false">＋ <span id="nuevoT"></span></button></div>
+<div class="gc" id="gc"><b>Google Calendar:</b> <span id="gcE">…</span><span class="sp"></span>
+ <a class="btn g" id="ics" href="#">⬇️ Exportar .ics</a><button class="btn g" id="gEnviar" type="button">⬆️ Enviar a Google Calendar</button><button class="btn g" id="gTraer" type="button">⬇️ Traer de Google Calendar</button>
+ <small id="gcAyuda"></small></div>
+<form class="nf" id="nf" hidden><h3 id="nfT"></h3>
+ <label class="w2">Título<input name="titulo" maxlength="120" required></label>
+ <label>Fecha<input type="date" name="fecha" required></label>
+ <label>Hora<input type="time" name="hora"></label>
+ <label>Hasta<input type="time" name="hora_fin"></label>
+ <label class="w2">Lugar o link<input name="lugar" maxlength="300" placeholder="Sala, dirección o link de la videollamada"></label>
+ <label>Participantes<input name="participantes" maxlength="400" placeholder="Nombres, separados por coma"></label>
+ <label class="w4">Notas<textarea name="notas" maxlength="2000" placeholder="Temario, qué llevar, contactos…"></textarea></label>
+ <div class="act"><button class="btn" type="submit" id="nfOk">Guardar</button><button class="btn g" type="button" id="nfX">Cancelar</button></div></form>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
+<div id="view"></div>
+</div>
+<script>
+{
+const TIPO=new URLSearchParams(location.search).get('tipo')==='evento'?'evento':'reunion';
+const NOM={reunion:['reunión','Reunión','Reuniones'],evento:['evento','Evento','Eventos']}[TIPO];
+const API='/ambito/api/agenda';const $=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],WD=['dom','lun','mar','mié','jue','vie','sáb'];
+const now=new Date(),TODAY=new Date(now.getTime()-now.getTimezoneOffset()*6e4).toISOString().slice(0,10),CUR=TODAY.slice(0,7);
+const shift=(m,n)=>{let y=+m.slice(0,4),k=+m.slice(5,7)-1+n;y+=Math.floor(k/12);k=((k%12)+12)%12;return y+'-'+String(k+1).padStart(2,'0')};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const link=t=>/^https?:\/\/\S+$/i.test(t)?`<a href="${esc(t)}" target="_blank" rel="noopener">${esc(t.length>48?t.slice(0,48)+'…':t)}</a>`:esc(t);
+let items=[],view='c',M=CUR,edit=null;
+const msg=(t,err)=>{const m=$('msg');m.textContent=t||'';m.className='msg'+(err?' err':'')};
+$('nuevoT').textContent='Nueva '+NOM[0];if(TIPO==='evento')$('nuevoT').textContent='Nuevo evento';
+$('ics').href=API+'?tipo='+TIPO+'&formato=ics';
+async function cargar(){try{const r=await fetch(API+'?tipo='+TIPO,{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.codigo==='sesion'?'Sesión vencida o sin permiso para Audiovisual: recargá la página.':'');items=j.items;
+  $('gcE').textContent=j.gcal;['gEnviar','gTraer'].forEach(id=>$(id).disabled=!j.gcal_ok);
+  $('gcAyuda').textContent=j.gcal_ok?'Cada '+NOM[0]+' que guardes se manda sola a su calendario.':'Mientras tanto, la agenda funciona igual y se puede exportar en .ics. Un admin configura la conexión.';render();}
+ catch(e){msg(e.message||'No se pudo leer la agenda. Revisá la conexión.',true);}}
+function abrir(x,fecha){edit=x||null;const f=$('nf');f.hidden=false;$('nuevo').setAttribute('aria-expanded','true');$('nfT').textContent=x?'Editar '+NOM[0]:(TIPO==='evento'?'Nuevo evento':'Nueva reunión');
+ for(const k of ['titulo','fecha','hora','hora_fin','lugar','participantes','notas'])f.elements[k].value=x?(x[k]||''):(k==='fecha'?(fecha||TODAY):'');f.elements.titulo.focus();}
+function cerrar(){$('nf').hidden=true;$('nuevo').setAttribute('aria-expanded','false');edit=null;}
+$('nuevo').onclick=()=>$('nf').hidden?abrir():cerrar();$('nfX').onclick=cerrar;
+$('nf').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target,item={};for(const k of ['titulo','fecha','hora','hora_fin','lugar','participantes','notas'])item[k]=f.elements[k].value;
+ const b=$('nfOk');b.disabled=true;try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:TIPO,id:edit&&edit.id,item})});const j=await r.json();if(!j.ok)throw new Error(j.error||'');
+  msg((edit?'Se guardaron los cambios de':'Se agregó')+' «'+item.titulo+'».'+(j.aviso?' '+j.aviso:''));M=item.fecha.slice(0,7);cerrar();await cargar();}
+ catch(e){msg('No se pudo guardar: '+(e.message||'probá de nuevo')+'.',true);}b.disabled=false;});
+async function borrar(x){if(!confirm('¿Eliminar «'+x.titulo+'» de la agenda?'+(x.gcal_id?' También se borra de Google Calendar.':'')))return;
+ try{const r=await fetch(API+'?tipo='+TIPO+'&id='+x.id,{method:'DELETE'});const j=await r.json();if(!j.ok)throw 0;msg('Se eliminó «'+x.titulo+'».');await cargar();}catch(e){msg('No se pudo eliminar. Probá de nuevo.',true);}}
+async function gAccion(accion,b){b.disabled=true;msg(accion==='traer'?'Trayendo de Google Calendar…':'Enviando a Google Calendar…');
+ try{const r=await fetch(API+'?accion='+accion,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:TIPO})});const j=await r.json();if(!j.ok)throw new Error(j.error||'');
+  msg(accion==='traer'?(j.n?'Se sumaron '+j.n+' de Google Calendar.':'No hay nada nuevo en Google Calendar.'):'Se enviaron '+j.n+' a Google Calendar.');await cargar();}
+ catch(e){msg('Google Calendar: '+(e.message||'no respondió')+'.',true);}b.disabled=false;}
+$('gEnviar').onclick=e=>gAccion('enviar',e.currentTarget);$('gTraer').onclick=e=>gAccion('traer',e.currentTarget);
+const hora=x=>x.hora?(x.hora+(x.hora_fin?'–'+x.hora_fin:'')):'Todo el día';
+function cal(){const y=+M.slice(0,4),m=+M.slice(5,7),first=new Date(y,m-1,1,12),last=new Date(y,m,0,12),start=new Date(first),end=new Date(last);
+ start.setDate(1-((first.getDay()+6)%7));end.setDate(last.getDate()+6-((last.getDay()+6)%7));const ds=[];for(const d=new Date(start);d<=end;d.setDate(d.getDate()+1))ds.push(new Date(d));
+ const nm=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+ return `<div class="cal wk">${nm.map(n=>`<div>${n}</div>`).join('')}</div><div class="cal">${ds.map((d,i)=>{const k=iso(d),out=k.slice(0,7)!==M,ev=items.filter(x=>x.fecha===k);
+  return `<div class="day${k===TODAY?' today':''}${out?' out':''}"><h4>${nm[i%7]} ${d.getDate()}</h4>${ev.map(x=>`<button type="button" class="ev" data-ed="${x.id}" title="${esc(x.titulo)}"><i>${esc(x.hora||'')}</i> ${esc(x.titulo)}</button>`).join('')}${out?'':`<button type="button" class="ev" data-nuevo="${k}" style="border-left-color:transparent;background:none;color:var(--mu)">＋</button>`}</div>`}).join('')}</div>`;}
+function lista(){const L=items.filter(x=>x.fecha.slice(0,7)>=M).concat([]);const prox=L.filter(x=>x.fecha>=TODAY||x.fecha.slice(0,7)>M),pas=items.filter(x=>x.fecha.slice(0,7)===M&&x.fecha<TODAY);
+ const fila=x=>{const d=new Date(x.fecha+'T12:00');return `<div class="it${x.fecha<TODAY?' pas':''}"><div class="fe"><b>${d.getDate()}</b><span>${WD[d.getDay()]} · ${MES[d.getMonth()].slice(0,3)}</span></div><div><h4>${esc(x.titulo)}${x.gcal_id?'<span class="tag">Google Calendar</span>':''}</h4><div class="meta">🕒 ${esc(hora(x))}${x.lugar?' · 📍 '+link(x.lugar):''}</div>${x.participantes?`<p>👥 ${esc(x.participantes)}</p>`:''}${x.notas?`<p>${esc(x.notas)}</p>`:''}</div><div class="ia"><button type="button" class="btn g" data-ed="${x.id}">Editar</button><button type="button" class="btn rj" data-del="${x.id}">Eliminar</button></div></div>`};
+ if(!prox.length&&!pas.length)return `<div class="vacio"><b>No hay ${NOM[2].toLowerCase()} desde ${MES[+M.slice(5,7)-1]}.</b><br>Tocá «${$('nuevo').textContent.trim()}» para cargar la primera.</div>`;
+ return (pas.length?`<p class="meta" style="margin:0 0 6px">Ya pasaron este mes</p><div class="lista">${pas.map(fila).join('')}</div><p class="meta" style="margin:14px 0 6px">Próximas</p>`:'')+`<div class="lista">${prox.map(fila).join('')||'<div class="vacio">Nada más adelante.</div>'}</div>`;}
+function render(){$('mname').textContent=MES[+M.slice(5,7)-1]+' '+M.slice(0,4);$('tag').textContent=NOM[2]+' · '+(M===CUR?'mes en curso':M<CUR?'mes pasado':'mes que viene');$('hoy').hidden=M===CUR;
+ $('view').innerHTML=view==='c'?cal():lista();['c','l'].forEach(v=>$('v-'+v).setAttribute('aria-pressed',v===view));}
+$('view').addEventListener('click',ev=>{const e=ev.target.closest('[data-ed]');if(e){abrir(items.find(x=>String(x.id)===e.dataset.ed));scrollTo({top:0,behavior:'smooth'});return}
+ const n=ev.target.closest('[data-nuevo]');if(n){abrir(null,n.dataset.nuevo);scrollTo({top:0,behavior:'smooth'});return}
+ const d=ev.target.closest('[data-del]');if(d)borrar(items.find(x=>String(x.id)===d.dataset.del));});
+$('prev').onclick=()=>{M=shift(M,-1);render()};$('next').onclick=()=>{M=shift(M,1);render()};$('hoy').onclick=()=>{M=CUR;render()};
+$('v-c').onclick=()=>{view='c';render()};$('v-l').onclick=()=>{view='l';render()};
+render();cargar();
+}
+</script>
+<script>(function(){var f=window.frameElement;if(!f)return;function a(){var h=Math.ceil(document.body.getBoundingClientRect().height)+24;f.style.setProperty('height',h+'px','important')}new ResizeObserver(a).observe(document.body);addEventListener('load',a);a()})()</script>
+</body></html>

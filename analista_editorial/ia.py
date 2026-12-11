@@ -367,8 +367,8 @@ def _notas_planilla(notas: str, url: str = "") -> str:
     return notas.strip() + "\n\nOrigen: Analista Editorial" + (f"\nNota original: {url}" if url else "")
 
 
-def enviar_a_planilla(formato: str, titulo: str, notas: str, estado: int = 0, serie: str = "", url: str = "") -> str:
-    """Suma la pieza a la planilla compartida (por defecto en «Por empezar») y devuelve su id. `url` es el link de la
+def enviar_a_planilla(formato: str, titulo: str, notas: str, estado: int = 1, serie: str = "", url: str = "") -> str:
+    """Suma la pieza a la planilla compartida (por defecto en «En edición») y devuelve su id. `url` es el link de la
     nota original de ámbito.com: va dentro de las notas de la pieza, no en el link de entrega."""
     from planilla import datos
 

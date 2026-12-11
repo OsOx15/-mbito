@@ -133,6 +133,30 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             cc2.form_submit_button("🔑 Actualizar clave", use_container_width=True, on_click=_clave, args=(e,))
 
 
+def _google_calendar() -> None:
+    """Estado de la conexión con Google Calendar (agenda de Audiovisual). Las claves van en Render, nunca acá."""
+    from services import google_calendar as gc
+
+    e = gc.estado()
+    st.markdown("#### Conexión con Google Calendar")
+    st.markdown(f"**{e['texto']}** · Reuniones y Eventos de Audiovisual")
+    if e["conectado"]:
+        st.caption(f"Cuenta de servicio: {e['cuenta']}. Cada reunión o evento que se guarda en la app se manda a su "
+                   "calendario, y desde la agenda se pueden traer los eventos que ya estén en Google Calendar.")
+        return
+    with st.expander("Cómo activarla (una sola vez)"):
+        st.markdown(
+            "1. En Google Cloud, creá una **cuenta de servicio** con la API de Google Calendar habilitada y bajá su "
+            "clave en JSON.\n"
+            "2. En Google Calendar del correo del medio, creá (o elegí) un calendario para Reuniones y otro para "
+            "Eventos y **compartí cada uno** con el email de la cuenta de servicio, con permiso «Hacer cambios en "
+            "eventos». En «Integrar calendario» está el **ID del calendario**.\n"
+            "3. En Render → Environment cargá estas variables y guardá con «Save, rebuild and deploy»:")
+        st.code("\n".join(f"{v}=" for v in (*gc.VARIABLES.values(), gc.VAR_CREDENCIALES)), language="bash")
+        st.caption(f"Faltan: {', '.join(e['faltan']) or 'nada'}. En {gc.VAR_CREDENCIALES} va el contenido entero del "
+                   "JSON (o el mismo contenido en base64). Mientras no estén, la agenda funciona igual y exporta .ics.")
+
+
 @st.fragment
 def _panel(yo: dict) -> None:
     if msg := st.session_state.pop("adm_msg", None):
@@ -148,6 +172,8 @@ def _panel(yo: dict) -> None:
     _pendientes(lista)
     st.divider()
     _usuarios(lista, yo["email"])
+    st.divider()
+    _google_calendar()
     if yo["email"] == am.CUENTA_EQUIPO:
         st.info("Entraste con la contraseña del equipo porque todavía no hay administradores. Configurá "
                 "ADMIN_EMAILS y ADMIN_DEFAULT_PASSWORD en Render (o aprobá a alguien y dale rol Admin): desde ese "

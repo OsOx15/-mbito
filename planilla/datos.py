@@ -38,6 +38,29 @@ def clave_planilla() -> str:
     return hmac.new(secreto.encode(), b"planilla-ambito", hashlib.sha256).hexdigest() if secreto else ""
 
 
+# Estados: 1 En edición, 2 En revisión, 3 Aprobado, 4 Publicado. «Por empezar» (0) y «Frenado» (5) ya no se usan:
+# las piezas que los tengan pasan a «En edición» al leer y al guardar (migración segura: no se borra ni se pisa
+# ningún otro dato; los números de estado no cambian, así los clientes viejos siguen entendiendo la planilla).
+ESTADOS_VALIDOS = range(1, 5)
+
+
+def _estado(st) -> int:
+    try:
+        n = int(st)
+    except (TypeError, ValueError):
+        return 1
+    return n if n in ESTADOS_VALIDOS else 1
+
+
+def normalizar(datos: dict | None) -> dict | None:
+    """Migra en el lugar las piezas en «Por empezar» o «Frenado» a «En edición». Devuelve los mismos datos."""
+    if isinstance(datos, dict) and isinstance(datos.get("D"), list):
+        for p in datos["D"]:
+            if isinstance(p, dict) and p.get("st") not in ESTADOS_VALIDOS:
+                p["st"] = _estado(p.get("st"))
+    return datos
+
+
 def _base():
     """Módulo con el pool de conexiones si hay base de datos (None = modo archivo local)."""
     import momentos_entrevista as me  # liviano: no carga librerías pesadas
@@ -69,7 +92,7 @@ def leer(forzar: bool = False) -> tuple[int, dict | None]:
             if not ARCHIVO_LOCAL.exists():
                 return 0, None
             d = json.loads(ARCHIVO_LOCAL.read_text(encoding="utf-8"))
-            return d["version"], d["datos"]
+            return d["version"], normalizar(d["datos"])
     with _candado_cache:
         if not forzar and _cache["version"] is not None and time.monotonic() < _cache["hasta"]:
             return _cache["version"], _cache["datos"]
@@ -84,13 +107,14 @@ def leer(forzar: bool = False) -> tuple[int, dict | None]:
             return cur.fetchone()
 
     fila = me.con_reintento(_consultar)
-    resultado = (fila[0], fila[1]) if fila else (0, None)
+    resultado = (fila[0], normalizar(fila[1])) if fila else (0, None)
     _cache_poner(*resultado)
     return resultado
 
 
 def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     """Guarda si nadie guardó desde `version`. Devuelve (ok, versión actual, datos actuales si no se pudo)."""
+    normalizar(datos)  # un navegador con la versión vieja de la planilla no vuelve a meter estados que ya no existen
     me = _base()
     if me is None:
         with _candado:
@@ -99,7 +123,7 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
                 d = json.loads(ARCHIVO_LOCAL.read_text(encoding="utf-8"))
                 actual, previos = d["version"], d["datos"]
             if actual != version:
-                return False, actual, previos
+                return False, actual, normalizar(previos)
             ARCHIVO_LOCAL.write_text(json.dumps({"version": actual + 1, "datos": datos}, ensure_ascii=False),
                                      encoding="utf-8")
             return True, actual + 1, None
@@ -115,7 +139,7 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
             fila = cur.fetchone()
             actual = fila[0] if fila else 0
             if actual != version:
-                return False, actual, fila[1] if fila else None
+                return False, actual, normalizar(fila[1]) if fila else None
             if fila:
                 cur.execute("UPDATE planilla_compartida SET version = %s, datos = %s, actualizado = now() WHERE id = 1",
                             (actual + 1, Json(datos)))
@@ -125,7 +149,7 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
                 if cur.rowcount == 0:  # otra persona guardó la primera versión al mismo tiempo
                     cur.execute("SELECT version, datos FROM planilla_compartida WHERE id = 1")
                     fila = cur.fetchone()
-                    return False, fila[0], fila[1]
+                    return False, fila[0], normalizar(fila[1])
         return True, actual + 1, None
 
     ok, actual, previos = me.con_reintento(_escribir)
@@ -136,8 +160,8 @@ def guardar(version: int, datos: dict) -> tuple[bool, int, dict | None]:
     return ok, actual, previos
 
 
-def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 0, serie: str = "") -> str:
-    """Suma una pieza nueva a la planilla compartida, por defecto en «Por empezar» (estado 0), y devuelve su id (P-NNN).
+def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 1, serie: str = "") -> str:
+    """Suma una pieza nueva a la planilla compartida, por defecto en «En edición» (estado 1), y devuelve su id (P-NNN).
 
     Usa los mismos valores iniciales que «+ Pieza nueva» de la planilla. `estado` (0 a 5) y `serie` son opcionales.
     Si otra persona guardó en el medio (conflicto de versión), vuelve a leer y reintenta hasta 3 veces.
@@ -147,6 +171,7 @@ def agregar_pieza(formato: str, titulo: str, notas: str = "", estado: int = 0, s
         raise ValueError("La pieza necesita un título.")
     if estado not in range(6):
         raise ValueError("Estado de pieza inválido.")
+    estado = _estado(estado)  # 0 y 5 (ya no se usan) entran en «En edición»
     for _ in range(3):
         version, contenido = leer(True)
         if not contenido or not isinstance(contenido.get("D"), list):
@@ -177,6 +202,8 @@ def actualizar_pieza(id_pieza: str, st_min: int | None = None, **campos) -> dict
         raise ValueError(f"Campos que no se pueden editar: {', '.join(sorted(invalidos))}")
     if ("st" in campos and campos["st"] not in range(6)) or (st_min is not None and st_min not in range(6)):
         raise ValueError("Estado de pieza inválido.")
+    if "st" in campos:
+        campos["st"] = _estado(campos["st"])
     for _ in range(3):
         version, contenido = leer(True)
         if not contenido or not isinstance(contenido.get("D"), list):

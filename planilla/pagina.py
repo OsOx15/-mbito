@@ -44,7 +44,13 @@ def html_planilla(conf: str) -> str:
     return texto.replace("<body>", f"<body>{conf}", 1)
 
 
+def html_agenda() -> str:
+    """Agenda de Audiovisual (Reuniones y Eventos): su propia página, guarda en /ambito/api/agenda."""
+    return (WEB / "agenda.html").read_text(encoding="utf-8")
+
+
 AREAS = {"audiovisual": "🎬 Audiovisual", "redes": "📱 Redes", "redaccion": "✍️ Redacción"}
+SUB_AV = {"piezas": "🎬 Piezas", "reunion": "📅 Reuniones", "evento": "🎟️ Eventos"}
 
 
 def mostrar(usuario: dict | None = None) -> None:
@@ -57,6 +63,15 @@ def mostrar(usuario: dict | None = None) -> None:
     elegida = st.segmented_control("Área", opciones, default=opciones[0], key="pl_area",
                                    label_visibility="collapsed") or opciones[0]
     area = next(a for a, t in AREAS.items() if t == elegida)
+    if area == "audiovisual":  # Audiovisual suma su agenda: Reuniones y Eventos (calendario + lista, sin estados)
+        sub_t = st.segmented_control("Audiovisual", list(SUB_AV.values()), default=SUB_AV["piezas"], key="pl_sub_av",
+                                     label_visibility="collapsed") or SUB_AV["piezas"]
+        sub = next(k for k, t in SUB_AV.items() if t == sub_t)
+        if sub != "piezas":
+            version = int((WEB / "agenda.html").stat().st_mtime)
+            with st.container(key="amb_herramienta"):
+                components.iframe(f"/ambito/h/agenda.html?v={version}&tipo={sub}", height=900, scrolling=False)
+            return
     version = max((WEB / n).stat().st_mtime for n in ("planilla.html", "estilo_planilla.css", "nube.js"))
     with st.container(key="amb_herramienta"):  # el cuadro toma el alto de la planilla (ver estilos_ambito.css)
         components.iframe(f"/ambito/h/planilla.html?v={int(version)}&area={area}", height=900, scrolling=False)
