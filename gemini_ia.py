@@ -1,7 +1,7 @@
 """
 Módulo común de IA de Ámbito: cliente de Gemini (SDK oficial `google-genai`) y puerta de entrada del Analista Audio.
 
-- Modelo: gemini-3.5-flash (gemini-2.5-flash ya no está disponible para cuentas nuevas). GEMINI_MODELO lo cambia.
+- Modelo: gemini-3.6-flash, con la cascada de services/ai_client (gemini-2.5 y 2.0 ya no existen). GEMINI_MODELO lo cambia.
 - Respuesta siempre en JSON con esquema (response_mime_type + response_schema).
 - Reintentos, cascada de modelos y respaldo viven en services/ai_client.py (perfil «audio»: solo Google).
 
@@ -13,7 +13,7 @@ import os
 
 # Modelo de los analistas. GEMINI_MODELO (variable de entorno) lo cambia sin tocar el código, por si Google
 # retira el modelo o la cuenta no lo tiene disponible (error 404).
-MODELO = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.5-flash"
+MODELO = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.6-flash"
 TIMEOUT_MS = 300_000  # 5 minutos por llamada (las entrevistas largas tardan)
 
 _cliente = None

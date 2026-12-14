@@ -791,3 +791,9 @@ html[data-modo="dark"] .amb-orc-b u.ok { background:#22C55E; } html[data-modo="d
 html[data-modo="dark"] .amb-orc-fd p.aj span { color:#FBBF24; }
 html[data-modo="dark"] .amb-orc-fd b, html[data-modo="dark"] .amb-orc-b b { color:#E8F1F8; }
 html[data-modo="dark"] .amb-orc-fd p, html[data-modo="dark"] .amb-orc-b span { color:#CBD5E1; }
+
+/* ---------- aviso discreto de modo respaldo de la IA ---------- */
+.amb-respaldo { display:flex; align-items:center; justify-content:center; gap:8px; width:max-content; max-width:100%; margin:2px auto 8px;
+  padding:4px 12px; border:1px solid #F3D58A; border-radius:999px; background:#FFF8E6; font:600 .76rem var(--sans); color:#7A5200; }
+.amb-respaldo i { width:7px; height:7px; border-radius:50%; background:#E0A100; flex:none; }
+html[data-modo="dark"] .amb-respaldo { background:#2A2310; border-color:#5A4A1A; color:#F3D58A; }

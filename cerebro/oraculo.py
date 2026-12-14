@@ -52,11 +52,20 @@ def _analizar(usuario: dict | None) -> None:
     canal = s.get("orc_canal") or oraculo.CANALES[0]
     try:
         r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, s.get("orc_tema", "").strip())
-    except Exception as e:  # cuota, red o respuesta rara: mensaje amable, nada más se rompe
-        logging.warning("Oráculo: no se pudo analizar (%s: %s)", type(e).__name__, e)
-        s["orc_error"] = ("El Oráculo no pudo analizar la pieza ahora (la IA puede estar saturada o sin cupo diario). "
-                          "Esperá un minuto y probá de nuevo; lo cargado queda acá.")
-        return
+    except Exception as e:  # cuota, red o respuesta rara: evaluación local por reglas, nada se rompe
+        logging.warning("Oráculo: IA no disponible, respaldo local (%s: %s)", type(e).__name__, e)
+        try:
+            from services import ai_client, respaldo_local
+
+            exitosos = [f["titulo"] for f in oraculo.patrones()[0]]
+            r = respaldo_local.oraculo([respaldo_local.medir_imagen(i) for i in imagenes], canal, titulo, bajada,
+                                       texto, exitosos)
+            ai_client.anotar_respaldo(3, "reglas locales")
+        except Exception:
+            logging.exception("Oráculo: tampoco funcionó el respaldo local")
+            s["orc_error"] = ("El Oráculo no pudo analizar la pieza ahora. Esperá un minuto y probá de nuevo; lo "
+                              "cargado queda acá.")
+            return
     finally:
         n = len(imagenes)
         imagenes.clear()
@@ -86,6 +95,8 @@ def _resultado(r: dict) -> None:
     st.html(f'<div class="amb-orc-tab {CLASE.get(color, "")}"><div class="amb-orc-g"><span>Puntaje global de efectividad</span>'
             f'<b>{g}<small>/100</small></b><em><i></i>{html.escape(r["veredicto"])}</em>'
             f'<p>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</p></div><div class="amb-orc-bs">{barras}</div></div>')
+    if r.get("respaldo"):
+        st.caption(":material/offline_bolt: Modo respaldo activo · evaluación por reglas locales")
     st.markdown(r.get("resumen", ""))
     if r.get("aviso"):
         st.caption(r["aviso"])

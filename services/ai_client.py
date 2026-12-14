@@ -11,7 +11,13 @@ Perfiles (cada uno tiene su cascada):
 - auditor (Jefe de Redacción): Nemotron (OpenRouter) -> Gemini principal -> Gemini lite.
 - audio (Analista Audio): Gemini principal -> Gemini lite -> Gemini de audio. Solo Google.
 
-Los modelos se pueden cambiar por entorno (GEMINI_MODELO, GEMINI_MODELO_LITE, GEMINI_MODELO_AUDIO_3). Si todos los
+Modelos de Google (dic. 2026; gemini-2.5 y 2.0 ya no existen): gemini-3.6-flash -> gemini-3.5-flash ->
+gemini-3.5-flash-lite -> gemini-3.1-flash-lite. Un modelo que se cuelga, da 503/504 o agota el cupo se saltea unos
+minutos (corte rápido) y cada intento tiene un tope de tiempo, salvo el último motor: así un modelo saturado ya no
+deja a nadie esperando dos minutos. Cuando responde un motor que no es el primero, se anota «modo respaldo» para
+mostrar un aviso discreto en pantalla.
+Los modelos se pueden cambiar por entorno (GEMINI_MODELO, GEMINI_MODELO_2, GEMINI_MODELO_LITE, GEMINI_MODELO_LITE_2,
+GEMINI_MODELO_AUDIO_3). Si todos los
 escalones fallan se levanta MotorNoDisponible, con un mensaje en español y sin detalle técnico: el detalle va al
 registro «ambito.ia». Nada de acá llega a la pantalla.
 
@@ -36,7 +42,9 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 NEMOTRON = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_RESPALDO = "openrouter/free"
 ESPERAS_RAPIDAS = (1.0, 2.5)  # pausas antes de cada reintento del Gemini principal
-PAUSA_APAGADO = 900  # un modelo que dio 404 o agotó su cuota diaria se saltea 15 minutos
+PAUSA_APAGADO = 900  # un modelo que dio 404 o agotó su cuota se saltea 15 minutos
+PAUSA_LENTO = 300  # un modelo saturado (503/504) o que se colgó se saltea 5 minutos
+TOPE_INTENTO = 40  # segundos por intento mientras quede otro motor detrás (el último usa el tiempo completo)
 MAX_TOKENS_OPENROUTER = 16384
 
 # tiempo máximo por intento (segundos); el chat además tiene un tope por escalón (reintentos incluidos)
@@ -45,6 +53,7 @@ TOPE_ESCALON = {"chat": 20}
 THINKING = {"redaccion": 1024, "audio": 2048, "auditor": 1024, "chat": None, "comercial": 1024, "consulta": 512}  # tokens de razonamiento de Gemini
 
 _APAGADOS: dict[str, float] = {}  # "proveedor:modelo" -> cuándo se apagó
+_LENTOS: dict[str, float] = {}  # "proveedor:modelo" -> cuándo se saturó o se colgó
 _SIN_PENSAR: dict[str, bool] = {}  # modelo -> rechazó la config de razonamiento (se aprende en el primer pedido)
 
 
@@ -61,31 +70,33 @@ class _Fallo(Exception):
     def __init__(self, detalle: str, codigo: int | None = None, transitorio: bool = False, apagar: bool = False):
         super().__init__(detalle)
         self.codigo, self.transitorio, self.apagar = codigo, transitorio, apagar
+        self.lento = False
 
 
 # ---------------------------------------------------------------- configuración
 
-def _modelos_gemini() -> tuple[str, str, str]:
-    principal = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.5-flash"
+def _modelos_gemini() -> tuple[str, str, str, str, str]:
+    """(principal, segundo, lite, lite 2, audio 3). Todos vigentes y probados en dic. 2026."""
+    principal = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.6-flash"
+    segundo = os.getenv("GEMINI_MODELO_2", "").strip() or "gemini-3.5-flash"
     lite = os.getenv("GEMINI_MODELO_LITE", "").strip() or "gemini-3.5-flash-lite"
-    audio3 = os.getenv("GEMINI_MODELO_AUDIO_3", "").strip() or "gemini-flash-lite-latest"
-    return principal, lite, audio3
+    lite2 = os.getenv("GEMINI_MODELO_LITE_2", "").strip() or "gemini-3.1-flash-lite"
+    audio3 = os.getenv("GEMINI_MODELO_AUDIO_3", "").strip() or "gemini-3.1-flash-lite"
+    return principal, segundo, lite, lite2, audio3
 
 
 def _escalones(perfil: str) -> list[tuple[str, str, int]]:
     """(proveedor, modelo, reintentos) en orden de prueba."""
-    principal, lite, audio3 = _modelos_gemini()
+    principal, segundo, lite, lite2, audio3 = _modelos_gemini()
+    google = [("gemini", principal, 1), ("gemini", segundo, 0), ("gemini", lite, 1), ("gemini", lite2, 0)]
     if perfil == "auditor":
-        lista = [("openrouter", NEMOTRON, 0), ("gemini", principal, 2), ("gemini", lite, 0)]
+        lista = [("openrouter", NEMOTRON, 0)] + google
     elif perfil == "audio":
-        lista = [("gemini", principal, 2), ("gemini", lite, 0), ("gemini", audio3, 0)]
-    elif perfil == "consulta":  # mini chat del Analista de Audio: solo Google, con más tiempo que «chat»
-        lista = [("gemini", principal, 2), ("gemini", lite, 1)]
-    elif perfil in ("comercial", "chat"):  # privacidad: lo de Comercial (briefs de clientes) solo viaja a Google
-        lista = [("gemini", principal, 2), ("gemini", lite, 0)]
+        lista = google + [("gemini", audio3, 0)]
+    elif perfil in ("consulta", "comercial", "chat"):  # privacidad: briefs de clientes y chats solo viajan a Google
+        lista = google
     else:  # redaccion
-        lista = [("gemini", principal, 2), ("gemini", lite, 0), ("openrouter", NEMOTRON, 0),
-                 ("openrouter", OPENROUTER_RESPALDO, 0)]
+        lista = google + [("openrouter", NEMOTRON, 0), ("openrouter", OPENROUTER_RESPALDO, 0)]
     salida: list[tuple[str, str, int]] = []
     for esc in lista:  # si dos escalones quedaron con el mismo modelo (por entorno), se prueba una sola vez
         if not any(esc[:2] == e[:2] for e in salida):
@@ -103,7 +114,42 @@ def _simulado(modelo: str) -> bool:
 
 
 def _apagado(esc: tuple[str, str, int]) -> bool:
-    return time.time() - _APAGADOS.get(f"{esc[0]}:{esc[1]}", 0) < PAUSA_APAGADO
+    k = f"{esc[0]}:{esc[1]}"
+    return (time.time() - _APAGADOS.get(k, 0) < PAUSA_APAGADO) or (time.time() - _LENTOS.get(k, 0) < PAUSA_LENTO)
+
+
+def estado_motores() -> list[dict]:
+    """Para el Panel Admin: cada motor de la cascada de redacción y si está salteado ahora."""
+    ahora, out = time.time(), []
+    for prov, mod, _ in _escalones("redaccion"):
+        k = f"{prov}:{mod}"
+        if ahora - _APAGADOS.get(k, 0) < PAUSA_APAGADO:
+            est = "sin cupo o no disponible"
+        elif ahora - _LENTOS.get(k, 0) < PAUSA_LENTO:
+            est = "saturado (se reintenta solo en unos minutos)"
+        else:
+            est = "disponible"
+        out.append({"motor": mod, "proveedor": prov, "estado": est})
+    return out
+
+
+def anotar_respaldo(nivel: int, motor: str) -> None:
+    """Público: lo usan las herramientas cuando entra el respaldo local (nivel 3)."""
+    _anotar_respaldo(nivel, motor)
+
+
+def _anotar_respaldo(nivel: int, motor: str) -> None:
+    """Deja en la sesión de Streamlit (si hay) que respondió un motor de respaldo, para el aviso discreto."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        if get_script_run_ctx() is None:
+            return
+        import streamlit as st
+
+        st.session_state["_ia_respaldo"] = {"nivel": nivel, "motor": motor, "cuando": time.time()}
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- esquemas
@@ -184,13 +230,18 @@ def _fallo_gemini(error: Exception) -> _Fallo:
     if isinstance(error, errors.APIError):
         codigo = getattr(error, "code", None)
         texto = f"{getattr(error, 'status', '')} {getattr(error, 'message', '')}".lower()
-        diaria = codigo == 429 and any(p in texto for p in ("perday", "per day", "daily"))
-        transitorio = codigo in (429, 500, 503, 504) and not diaria
-        apagar = codigo == 404 or diaria
-        return _Fallo(f"HTTP {codigo} {texto[:160]}", codigo, transitorio, apagar)
+        # cupo agotado (diario o del plan): no sirve reintentar ese modelo por un rato
+        sin_cupo = codigo == 429 and any(p in texto for p in ("perday", "per day", "daily", "exceeded your current quota",
+                                                              "billing"))
+        f = _Fallo(f"HTTP {codigo} {texto[:160]}", codigo, codigo in (429, 500) and not sin_cupo,
+                   codigo == 404 or sin_cupo)
+        f.lento = codigo in (503, 504)  # saturado: se pasa al siguiente motor sin reintentar
+        return f
     nombre = error.__class__.__name__
-    transitorio = any(p in nombre.lower() for p in ("timeout", "connect", "readerror", "remoteprotocol"))
-    return _Fallo(nombre, None, transitorio)
+    colgado = any(p in nombre.lower() for p in ("timeout", "deadline"))
+    f = _Fallo(nombre, None, any(p in nombre.lower() for p in ("connect", "readerror", "remoteprotocol")))
+    f.lento = colgado
+    return f
 
 
 def _llamar_gemini(modelo: str, sistema: str, contenido: str, esquema: dict, perfil: str, max_tokens: int,
@@ -346,6 +397,8 @@ def pedir_json(sistema: str, contenido: str, esquema: dict, *, perfil: str, max_
             timeout = float(os.getenv("AUDITOR_TIMEOUT", "").strip() or 40)
         elif proveedor == "openrouter":
             timeout = min(timeout, 120)
+        if posicion < ultimo:  # quedan motores detrás: no esperar de más a uno que se colgó
+            timeout = min(timeout, TOPE_INTENTO)
         tope = TOPE_ESCALON.get(perfil)
         inicio_escalon = time.monotonic()
         for intento in range(reintentos + 1):
@@ -363,6 +416,9 @@ def pedir_json(sistema: str, contenido: str, esquema: dict, *, perfil: str, max_
                             len(vivos), intento + 1, fallo.codigo, time.monotonic() - t0, fallo)
                 if fallo.apagar:
                     _APAGADOS[f"{proveedor}:{modelo}"] = time.time()
+                if fallo.lento:
+                    _LENTOS[f"{proveedor}:{modelo}"] = time.time()
+                    break  # saturado o colgado: directo al siguiente motor
                 pausa = ESPERAS_RAPIDAS[min(intento, len(ESPERAS_RAPIDAS) - 1)]
                 quedan_tiempo = tope is None or (time.monotonic() - inicio_escalon) + pausa < tope
                 if fallo.transitorio and intento < reintentos and quedan_tiempo:
@@ -375,6 +431,8 @@ def pedir_json(sistema: str, contenido: str, esquema: dict, *, perfil: str, max_
                 break
             log.info("motor=%s escalon=%d/%d intento=%d tiempo=%.1fs ok", modelo, posicion + 1, len(vivos),
                      intento + 1, time.monotonic() - t0)
+            if (proveedor, modelo) != escalones[0][:2]:
+                _anotar_respaldo(2, modelo)
             return datos, modelo
     log.error("ningún motor respondió (perfil=%s, escalones=%d)", perfil, ultimo + 1)
     raise MotorNoDisponible()

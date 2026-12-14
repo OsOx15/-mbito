@@ -1101,6 +1101,8 @@ def cabecera() -> None:
     with st.container(key="amb_menu", horizontal=True, gap=None, vertical_alignment="center"):
         for pagina in secciones:
             _link_menu(pagina)
+    global AVISO_RESPALDO
+    AVISO_RESPALDO = st.empty()  # se llena al final de la corrida si respondió un motor de respaldo
     inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
@@ -1151,11 +1153,28 @@ def _latido() -> None:
         logging.warning("presencia: no se pudo registrar la actividad", exc_info=True)
 
 
+AVISO_RESPALDO = None
+
+
+def aviso_respaldo() -> None:
+    """Badge discreto bajo el menú si en los últimos 10 minutos respondió un motor de respaldo (nivel 2: otro
+    modelo de Google; nivel 3: reglas locales). No interrumpe nada."""
+    r = st.session_state.get("_ia_respaldo")
+    if AVISO_RESPALDO is None or not r or time.time() - r.get("cuando", 0) > 600:
+        return
+    if r.get("nivel") == 3:
+        txt = "Modo respaldo activo · la IA no respondió y se usaron reglas locales: revisá el resultado"
+    else:
+        txt = f"Modo respaldo activo · respondió un motor alternativo ({html.escape(str(r.get('motor', '')))})"
+    AVISO_RESPALDO.markdown(f'<div class="amb-respaldo"><i></i>{txt}</div>', unsafe_allow_html=True)
+
+
 mr.aplicar_pendientes()  # antes de cualquier widget: lo que Julito dejó prellenado
 _latido()
 cabecera()
 try:
     actual.run()  # st.navigation: solo corre el código de la pestaña abierta
+    aviso_respaldo()
 except Exception as error:  # ScriptControlException (rerun/stop) es BaseException: no pasa por acá
     if type(error).__module__.startswith("streamlit.runtime.scriptrunner"):
         raise

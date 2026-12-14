@@ -146,8 +146,16 @@ def analizar_nota(nota: str, vertical: str = SIN_VERTICAL, memoria: str = "",
     if vertical in REGISTROS:
         pista = f"Vertical: {vertical} ({REGISTROS[vertical]}).\n\n"
     contenido = f"{pista}<nota>\n{nota}\n</nota>\n\nPreparame el material para redes de esta nota."
-    resultado, _ = ai_client.pedir_json(sistema, contenido, ESQUEMA, perfil="redaccion", max_tokens=16384,
-                                        thinking=1024, on_espera=on_espera)
+    try:
+        resultado, _ = ai_client.pedir_json(sistema, contenido, ESQUEMA, perfil="redaccion", max_tokens=16384,
+                                            thinking=1024, on_espera=on_espera)
+    except ai_client.MotorNoDisponible:  # ningún motor respondió: versión de contingencia con frases de la nota
+        from services import respaldo_local
+
+        resultado = respaldo_local.analista_editorial(nota)
+        ai_client.anotar_respaldo(3, "reglas locales")
+        ordenar(resultado)
+        return resultado, [respaldo_local.AVISO] + validar(resultado, nota)
     ordenar(resultado)
     return resultado, validar(resultado, nota)
 

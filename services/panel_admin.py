@@ -217,6 +217,21 @@ def _google_calendar() -> None:
 
 
 @st.fragment
+def _motores() -> None:
+    """Estado de la cascada de IA en este servidor (se reinicia con cada despliegue)."""
+    from services import ai_client
+
+    st.markdown("#### :material/memory: Motores de IA")
+    st.caption("Orden en que se prueban. Un motor saturado o sin cupo se saltea solo unos minutos y vuelve a probarse; "
+               "si fallan todos, cada herramienta arma una versión de contingencia con reglas locales.")
+    filas = "".join(
+        f'<tr><td>{i}</td><td>{html.escape(m["motor"])}</td><td>{"Google" if m["proveedor"] == "gemini" else "OpenRouter"}</td>'
+        f'<td><span class="amb-con{" on" if m["estado"] == "disponible" else ""}"><i></i>{html.escape(m["estado"])}</span></td></tr>'
+        for i, m in enumerate(ai_client.estado_motores(), 1))
+    st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>#</th><th>Motor</th><th>Proveedor</th>'
+            f'<th>Estado</th></tr></thead><tbody>{filas}</tbody></table></div>')
+
+
 def _panel(yo: dict) -> None:
     if msg := st.session_state.pop("adm_msg", None):
         st.success(msg)
@@ -235,6 +250,8 @@ def _panel(yo: dict) -> None:
     _google_calendar()
     st.divider()
     _marfeel(yo)
+    st.divider()
+    _motores()
     if yo["email"] == am.CUENTA_EQUIPO:
         st.info("Entraste con la contraseña del equipo porque todavía no hay administradores. Configurá "
                 "ADMIN_EMAILS y ADMIN_DEFAULT_PASSWORD en Render (o aprobá a alguien y dale rol Admin): desde ese "

@@ -145,7 +145,13 @@ def armar(plantilla: str, texto: str, pedido: str, historial: list | None = None
                 ultimo = error
         raise ultimo or RuntimeError("respuesta vacía")
 
-    resultado = _pedir()
+    try:
+        resultado = _pedir()
+    except Exception as error:  # noqa: BLE001 - ningún motor respondió: se reparte el texto con reglas locales
+        from services import respaldo_local
+
+        log.warning("armado de placas: respaldo local (%s)", type(error).__name__)
+        return respaldo_local.armado(plantilla, texto, cantidad)
     if cantidad and _cuantas(resultado, jueves) != cantidad:
         n = _cuantas(resultado, jueves)
         log.info("armado de placas: pidió %s placas y vinieron %s; se corrige", cantidad, n)
