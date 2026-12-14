@@ -225,11 +225,42 @@ def _motores() -> None:
     st.caption("Orden en que se prueban. Un motor saturado o sin cupo se saltea solo unos minutos y vuelve a probarse; "
                "si fallan todos, cada herramienta arma una versión de contingencia con reglas locales.")
     filas = "".join(
-        f'<tr><td>{i}</td><td>{html.escape(m["motor"])}</td><td>{"Google" if m["proveedor"] == "gemini" else "OpenRouter"}</td>'
+        f'<tr><td>{i}</td><td>{html.escape(m["motor"])}</td><td>{ {"gemini": "Google", "groq": "Groq"}.get(m["proveedor"], "OpenRouter") }</td>'
         f'<td><span class="amb-con{" on" if m["estado"] == "disponible" else ""}"><i></i>{html.escape(m["estado"])}</span></td></tr>'
         for i, m in enumerate(ai_client.estado_motores(), 1))
     st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>#</th><th>Motor</th><th>Proveedor</th>'
             f'<th>Estado</th></tr></thead><tbody>{filas}</tbody></table></div>')
+    _auditoria()
+
+
+def _pill(ok: bool, si: str = "OK", no: str = "Falla") -> str:
+    return f'<span class="amb-con{" on" if ok else " mal"}"><i></i>{si if ok else no}</span>'
+
+
+def _auditoria() -> None:
+    """Prueba funcional real de cada servicio (pedidos chicos, sin escribir datos)."""
+    from services import auditoria
+
+    st.markdown("#### :material/fact_check: Estado del sistema y respaldos")
+    st.caption("Cada motor de IA recibe un pedido real y chico; Deepgram y Whisper validan su clave; la base corre una "
+               "consulta de lectura. No se escribe nada. Tarda entre 10 y 30 segundos.")
+    if st.button("Ejecutar auditoría ahora", icon=":material/play_arrow:", key="adm_auditar"):
+        with st.spinner("Probando cada servicio…"):
+            st.session_state["adm_auditoria"] = auditoria.ejecutar()
+    r = st.session_state.get("adm_auditoria")
+    if not r:
+        return
+    malas = [p for p in r["pruebas"] if not p["ok"]]
+    resumen = (f"{len(r['pruebas']) - len(malas)} de {len(r['pruebas'])} pruebas OK en {r['seg']} s")
+    (st.success if not malas else st.warning)(resumen + ("" if not malas else " · revisá las marcadas en rojo"))
+    claves = "".join(f'<tr><td><code>{c["clave"]}</code></td><td>{html.escape(c["para"])}</td>'
+                     f'<td>{_pill(c["cargada"], "Cargada", "Falta")}</td></tr>' for c in r["claves"])
+    st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>Clave</th><th>Para qué</th>'
+            f'<th>Estado</th></tr></thead><tbody>{claves}</tbody></table></div>')
+    filas = "".join(f'<tr><td>{html.escape(p["grupo"])}</td><td>{html.escape(p["prueba"])}</td><td>{_pill(p["ok"])}</td>'
+                    f'<td>{p["seg"]} s</td><td>{html.escape(p["detalle"])}</td></tr>' for p in r["pruebas"])
+    st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>Área</th><th>Prueba</th><th>Resultado</th>'
+            f'<th>Tiempo</th><th>Detalle</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
 def _panel(yo: dict) -> None:

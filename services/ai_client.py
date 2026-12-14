@@ -41,6 +41,8 @@ PERFILES = ("redaccion", "auditor", "audio", "chat", "comercial", "consulta")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 NEMOTRON = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_RESPALDO = "openrouter/free"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODELOS = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # dic. 2026 (Llama 3.3 ya no está en Groq)
 ESPERAS_RAPIDAS = (1.0, 2.5)  # pausas antes de cada reintento del Gemini principal
 PAUSA_APAGADO = 900  # un modelo que dio 404 o agotó su cuota se saltea 15 minutos
 PAUSA_LENTO = 300  # un modelo saturado (503/504) o que se colgó se saltea 5 minutos
@@ -89,14 +91,17 @@ def _escalones(perfil: str) -> list[tuple[str, str, int]]:
     """(proveedor, modelo, reintentos) en orden de prueba."""
     principal, segundo, lite, lite2, audio3 = _modelos_gemini()
     google = [("gemini", principal, 1), ("gemini", segundo, 0), ("gemini", lite, 1), ("gemini", lite2, 0)]
+    # Groq (API paga por uso / gratis con tope; no entrena con lo que recibe): respaldo de todos los perfiles
+    groq = [("groq", m, 0) for m in (os.getenv("GROQ_MODELO", "").strip() or GROQ_MODELOS[0], GROQ_MODELOS[1])]
+    openrouter = [("openrouter", NEMOTRON, 0), ("openrouter", OPENROUTER_RESPALDO, 0)]
     if perfil == "auditor":
-        lista = [("openrouter", NEMOTRON, 0)] + google
+        lista = [("openrouter", NEMOTRON, 0)] + google + groq
     elif perfil == "audio":
-        lista = google + [("gemini", audio3, 0)]
-    elif perfil in ("consulta", "comercial", "chat"):  # privacidad: briefs de clientes y chats solo viajan a Google
-        lista = google
+        lista = google + [("gemini", audio3, 0)] + groq + openrouter
+    elif perfil in ("consulta", "comercial", "chat"):  # privacidad: briefs de clientes y chats no van a OpenRouter
+        lista = google + groq
     else:  # redaccion
-        lista = google + [("openrouter", NEMOTRON, 0), ("openrouter", OPENROUTER_RESPALDO, 0)]
+        lista = google + groq + openrouter
     salida: list[tuple[str, str, int]] = []
     for esc in lista:  # si dos escalones quedaron con el mismo modelo (por entorno), se prueba una sola vez
         if not any(esc[:2] == e[:2] for e in salida):
@@ -359,6 +364,53 @@ def _llamar_openrouter(modelo: str, sistema: str, contenido: str, esquema: dict,
     return datos
 
 
+def _llamar_groq(modelo: str, sistema: str, contenido: str, esquema: dict, perfil: str, max_tokens: int,
+                 temperatura: float | None, timeout: float):
+    """Groq (API compatible con OpenAI). Modo JSON con el esquema en las instrucciones y validación al volver."""
+    import requests
+
+    if _simulado(modelo):
+        raise _Fallo("503 simulado", 503, True)
+    clave = _limpiar_clave(os.getenv("GROQ_API_KEY", ""))
+    if not clave:
+        raise _Fallo("falta GROQ_API_KEY", apagar=True)
+    if not isinstance(contenido, str):  # imágenes (Oráculo): Groq no las recibe acá
+        raise _Fallo("contenido con imágenes: Groq no aplica")
+    instruccion = (sistema + "\n\nRespondé SOLO con un objeto JSON válido que cumpla este esquema (mismas claves, "
+                   "sin texto antes ni después):\n" + json.dumps(esquema, ensure_ascii=False))
+    cuerpo = {"model": modelo, "messages": [{"role": "system", "content": instruccion},
+                                            {"role": "user", "content": contenido}],
+              "max_tokens": min(max_tokens, 16384), "response_format": {"type": "json_object"}}
+    if "gpt-oss" in modelo:
+        cuerpo["reasoning_effort"] = "low"
+    if temperatura is not None:
+        cuerpo["temperature"] = temperatura
+    try:
+        r = requests.post(GROQ_URL, json=cuerpo, timeout=timeout,
+                          headers={"Authorization": f"Bearer {clave}", "Content-Type": "application/json"})
+    except requests.RequestException as error:
+        f = _Fallo(error.__class__.__name__, None, False)
+        f.lento = "timeout" in error.__class__.__name__.lower()
+        raise f from None
+    if r.status_code != 200:
+        texto = r.text[:200].lower()
+        f = _Fallo(f"HTTP {r.status_code} {texto}", r.status_code, r.status_code in (500, 502),
+                   r.status_code in (401, 403, 404) or (r.status_code == 429 and "per day" in texto))
+        f.lento = r.status_code in (429, 503, 504, 413)  # 413/429: pedido muy grande para el tope por minuto
+        raise f
+    try:
+        contenido_r = (r.json()["choices"][0].get("message") or {}).get("content") or ""
+        datos = _extraer_json(contenido_r)
+    except (ValueError, KeyError, IndexError):
+        raise _Fallo("respuesta sin JSON") from None
+    if not _valido(datos, esquema):
+        raise _Fallo("el JSON no cumple el esquema")
+    uso = r.json().get("usage") or {}
+    print(f"  [consumo Groq] modelo={modelo} input_tokens={uso.get('prompt_tokens', 0)} "
+          f"output_tokens={uso.get('completion_tokens', 0)}", flush=True)
+    return datos
+
+
 # ---------------------------------------------------------------- cascada
 
 def pedir_json(sistema: str, contenido: str, esquema: dict, *, perfil: str, max_tokens: int = 16384,
@@ -408,6 +460,8 @@ def pedir_json(sistema: str, contenido: str, esquema: dict, *, perfil: str, max_
                 if proveedor == "gemini":
                     datos = _llamar_gemini(modelo, sistema, contenido, esquema, perfil, max_tokens, temperatura,
                                            thinking, restante)
+                elif proveedor == "groq":
+                    datos = _llamar_groq(modelo, sistema, contenido, esquema, perfil, max_tokens, temperatura, restante)
                 else:
                     datos = _llamar_openrouter(modelo, sistema, contenido, esquema, perfil, max_tokens, temperatura,
                                                restante)

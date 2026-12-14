@@ -292,8 +292,9 @@ def explicar_error(error: Exception) -> str:
     t = str(error).lower()
     if isinstance(error, ai_client.MotorNoDisponible):
         return str(error)
-    if "deepgram_api_key" in t:
-        return "Falta la clave de Deepgram (DEEPGRAM_API_KEY) en el servidor: sin ella no se puede transcribir."
+    if "ningún servicio" in t:  # Deepgram y Whisper fallaron: el mensaje ya trae el diagnóstico del archivo
+        return (str(error).replace("No se pudo transcribir con ningún servicio", "No se pudo transcribir el audio")
+                + ". Revisá que se escuche bien y probá de nuevo en unos minutos.")
     if "deepgram" in t or "listen" in t:
         return "Deepgram no pudo transcribir el audio. Revisá que el archivo se escuche bien y probá de nuevo."
     if "timeout" in t or "timed out" in t:
@@ -381,11 +382,10 @@ def analizar_audio(archivo) -> bool:
             barra.progress(40, text="Este audio ya estaba transcripto: reutilizo la transcripción de Deepgram.")
             dg = json.loads(json_dg.read_text(encoding="utf-8"))
         else:
-            clave = os.getenv("DEEPGRAM_API_KEY")
-            if not clave:
-                raise RuntimeError("Falta configurar DEEPGRAM_API_KEY (variable de entorno o archivo .env)")
             barra.progress(10, text="Paso 1 de 2 · Transcribiendo con Deepgram (nova-3, con hablantes)…")
-            dg = me.transcribir(audio, clave, tipo)
+            dg = me.transcribir_con_respaldo(audio, tipo, lambda txt: barra.progress(15, text=txt))
+            if dg.get("sin_hablantes"):
+                ai_client.anotar_respaldo(2, "Groq Whisper (sin separar hablantes)")
             json_dg.write_text(json.dumps(dg, ensure_ascii=False, indent=1), encoding="utf-8")
 
         bloques = me.intervenciones(dg)

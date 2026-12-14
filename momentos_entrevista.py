@@ -370,6 +370,111 @@ def transcribir(audio: Path, api_key: str, tipo: str | None = None) -> dict:
     return r.json()
 
 
+GROQ_WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+GROQ_WHISPER_MODELO = "whisper-large-v3-turbo"
+GROQ_TOPE_BYTES = 24 * 1024 * 1024  # la API acepta hasta 25 MB por pedido
+GROQ_TRAMO_SEG = 20 * 60            # tramos de 20 min: ~4,8 MB cada uno en mono 32 kb/s
+
+
+def duracion_audio(audio: Path) -> float | None:
+    """Duración en segundos leyendo la salida de ffmpeg (sin ffprobe, que no viene con imageio-ffmpeg)."""
+    import subprocess
+
+    ff = _ffmpeg()
+    if not ff:
+        return None
+    r = subprocess.run([ff, "-hide_banner", "-i", str(audio)], capture_output=True, text=True, errors="ignore")
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", r.stderr or "")
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None
+
+
+def diagnostico_audio(audio: Path, tipo: str = "") -> str:
+    """Datos del archivo para explicar una falla: peso, formato, duración y si hay ffmpeg."""
+    partes = []
+    try:
+        partes.append(f"{audio.stat().st_size / 1e6:.1f} MB")
+    except OSError:
+        pass
+    if tipo:
+        partes.append(tipo)
+    d = duracion_audio(audio) if audio.exists() else None
+    partes.append(f"{tc(d)} de duración" if d else "duración ilegible")
+    partes.append("ffmpeg disponible" if _ffmpeg() else "sin ffmpeg en el servidor")
+    return " · ".join(partes)
+
+
+def transcribir_groq(audio: Path, api_key: str) -> dict:
+    """Respaldo de Deepgram: Whisper en Groq. El audio se pasa a mono 16 kHz 32 kb/s (una hora ≈ 14 MB) y, si igual
+    supera el tope de la API, se manda en tramos de 20 min. Cada tramo temporal se borra apenas se usa.
+    Devuelve la misma forma que Deepgram (results.utterances) para que el resto del flujo no cambie. Whisper no
+    separa hablantes: todas las intervenciones quedan como hablante 0."""
+    import subprocess
+    import tempfile
+
+    import requests
+
+    ff = _ffmpeg()
+    if not ff:
+        raise RuntimeError("Whisper necesita ffmpeg para preparar el audio y el servidor no lo tiene")
+    duracion = duracion_audio(audio) or 0
+    tramos = [(0.0, None)]
+    if duracion and duracion * 4000 > GROQ_TOPE_BYTES:  # 32 kb/s = 4000 bytes por segundo
+        tramos = [(t, GROQ_TRAMO_SEG) for t in range(0, int(duracion) + 1, GROQ_TRAMO_SEG)]
+    utterances = []
+    for inicio, largo in tramos:
+        fd, nombre = tempfile.mkstemp(suffix=".mp3", prefix="amb_whisper_")
+        os.close(fd)
+        tmp = Path(nombre)
+        try:
+            cmd = [ff, "-y", "-v", "error", "-ss", str(inicio), "-i", str(audio)]
+            if largo:
+                cmd += ["-t", str(largo)]
+            subprocess.run(cmd + ["-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", str(tmp)], check=True,
+                           capture_output=True, timeout=600)
+            if tmp.stat().st_size < 1000:
+                continue  # tramo final vacío
+            with tmp.open("rb") as f:
+                r = requests.post(GROQ_WHISPER_URL, headers={"Authorization": f"Bearer {api_key}"}, timeout=(30, 600),
+                                  files={"file": ("audio.mp3", f, "audio/mpeg")},
+                                  data={"model": GROQ_WHISPER_MODELO, "language": "es",
+                                        "response_format": "verbose_json"})
+            if r.status_code != 200:
+                raise RuntimeError(f"Groq Whisper respondió {r.status_code}: {r.text[:300]}")
+            for seg in r.json().get("segments") or []:
+                texto = (seg.get("text") or "").strip()
+                if texto:
+                    utterances.append({"speaker": 0, "start": round(inicio + float(seg["start"]), 2),
+                                       "end": round(inicio + float(seg["end"]), 2), "transcript": texto})
+        finally:
+            tmp.unlink(missing_ok=True)
+    return {"results": {"utterances": utterances}, "motor": f"groq/{GROQ_WHISPER_MODELO}", "sin_hablantes": True}
+
+
+def transcribir_con_respaldo(audio: Path, tipo: str | None = None, on_paso=None) -> dict:
+    """Deepgram (con hablantes) y, si falla o no está la clave, Groq Whisper. `on_paso(texto)` avisa el cambio.
+    Si fallan los dos levanta RuntimeError con el diagnóstico del archivo."""
+    import logging
+
+    errores = []
+    for nombre, clave_env in (("Deepgram", "DEEPGRAM_API_KEY"), ("Groq Whisper", "GROQ_API_KEY")):
+        clave = (os.getenv(clave_env) or "").strip().strip('"').strip("'")
+        if not clave:
+            errores.append(f"{nombre}: falta {clave_env}")
+            continue
+        if errores and on_paso:
+            on_paso(f"Deepgram no respondió: transcribo con el respaldo ({nombre})…")
+        try:
+            dg = transcribir(audio, clave, tipo) if nombre == "Deepgram" else transcribir_groq(audio, clave)
+            intervenciones(dg)  # valida que haya voz antes de darlo por bueno
+            dg.setdefault("motor", "deepgram/nova-3")
+            return dg
+        except Exception as error:  # noqa: BLE001 - se prueba el siguiente; el detalle va al registro
+            logging.warning("transcripción con %s falló: %s", nombre, str(error)[:300])
+            errores.append(f"{nombre}: {str(error)[:160]}")
+    raise RuntimeError("No se pudo transcribir con ningún servicio (" + "; ".join(errores) + "). Archivo: "
+                       + diagnostico_audio(audio, tipo or ""))
+
+
 # ---------------------------------------------------------------- fragmentos para escuchar en cada tarjeta
 # El audio completo no queda en el servidor: solo se guarda un recorte chico (AAC mono 64 kb/s) de cada corte.
 # El nombre lleva los tiempos, así un corte que cambia de tiempos (por el chat) no reproduce el tramo viejo.
@@ -603,6 +708,15 @@ def bloque_enfoque(enfoque: str) -> str:
             "ganan las reglas.\n\n")
 
 
+def nota_sin_hablantes(bloques: list[dict]) -> str:
+    """Si la transcripción vino del respaldo (Whisper), todo figura como H1: se avisa al modelo."""
+    if len(bloques) > 3 and len({b["hablante"] for b in bloques}) == 1:
+        return ("<aviso>Esta transcripción no separa hablantes: todas las líneas figuran como H1. Distinguí por el "
+                "contenido quién pregunta (periodista) y quién responde (entrevistado), y aplicá igual todas las "
+                "reglas.</aviso>\n\n")
+    return ""
+
+
 def analizar(bloques: list[dict], memoria: str = "", on_espera=None, enfoque: str = "") -> dict:
     """Manda la transcripción compacta; Gemini devuelve solo líneas + título + por qué y el resto
     (tiempos, hablante, texto, frases) se completa acá. `memoria`: reglas vivas y ejemplos aprobados
@@ -615,6 +729,7 @@ def analizar(bloques: list[dict], memoria: str = "", on_espera=None, enfoque: st
         "Transcripción completa de la entrevista:\n\n"
         f"<transcripcion>\n{transcripcion_compacta(bloques)}\n</transcripcion>\n\n"
         + bloque_enfoque(enfoque)
+        + nota_sin_hablantes(bloques)
         + "Detectá los mejores momentos según las categorías.",
         ESQUEMA, on_espera,
     )
