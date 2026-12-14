@@ -254,18 +254,20 @@ def _alta_ia(u: dict | None) -> None:
 
 
 def _hitos(u: dict | None) -> None:
-    st.caption("Carga o completa los grandes eventos fijos del año: " + ", ".join(h[0] for h in ae.HITOS_BASE)
-               + ". No duplica: los que ya están se saltean. Las fechas son estimadas según ediciones anteriores y "
-                 "quedan marcadas «Radar / Seguimiento» para confirmar.")
-    if st.button("Cargar hitos anuales base (UIA, Feria del Libro, IDEA, Argentina Week, etc.)",
+    st.caption(f"Carga o completa el calendario base: los {len(ae.HITOS_BASE)} grandes eventos fijos del año (UIA, "
+               f"Feria del Libro, IDEA, Expoagro, Argentina Week, AmCham…) y {len(ae.SEMILLA)} citas de diciembre y "
+               "2027 en los cuatro calendarios (Fed, INDEC, BCRA, Tesoro, vencimientos, Congreso, elecciones, Davos, "
+               "FMI, ONU, G20, Mercosur). No duplica ni pisa lo que ya está. Las fechas que no fija la ley son "
+               "estimadas y quedan marcadas «Radar / Seguimiento» para confirmar.\n")
+    if st.button("Cargar calendario base (hitos anuales y citas de 2027)",
                  icon=":material/event_repeat:", key="ag_hitos"):
         try:
-            nuevos, existentes = ae.cargar_hitos_base(_autor(u))
+            nuevos, existentes = ae.sembrar_eventos_agenda_completos(_autor(u))
         except Exception:
             logging.exception("Agenda: hitos base")
             st.error("No se pudieron cargar los hitos ahora.")
             return
-        st.session_state["ag_msg"] = ("success", f"Hitos anuales: {nuevos} cargados, {existentes} ya estaban.")
+        st.session_state["ag_msg"] = ("success", f"Calendario base: {nuevos} cargados, {existentes} ya estaban.")
         st.session_state["ag_panel"] = None
         st.rerun()
 

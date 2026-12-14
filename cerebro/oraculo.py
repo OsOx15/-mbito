@@ -41,8 +41,8 @@ def _desde_link() -> dict | None:
     try:
         nota = extractor_url.extraer(url)
     except extractor_url.ErrorExtraccion as e:
-        st.session_state["orc_error"] = (f"{e} Copiá el título y el texto de la nota en «Placa, carrusel o texto» "
-                                         "y analizalo igual.")
+        st.session_state["orc_error"] = (f"{e} Copiá el copy o el texto y subí la captura en «Placa, carrusel o "
+                                         "texto» para analizarlo igual.")
         return None
     except Exception:
         logging.exception("Oráculo: lectura del link")
@@ -115,7 +115,7 @@ def _analizar(usuario: dict | None) -> None:
         n = len(imagenes)
         imagenes.clear()
         gc.collect()
-    tipo = "nota web" if nota else ("carrusel" if n > 1 else ("placa" if n == 1 else "nota"))
+    tipo = (f"publicación de {nota['red']}" if nota.get("red") else "nota web") if nota else ("carrusel" if n > 1 else ("placa" if n == 1 else "nota"))
     nombre = titulo or (r.get("propuestas") or [{}])[0].get("titular", "") or f"{tipo.capitalize()} sin título"
     try:
         r["id"] = oraculo.guardar(_autor(usuario), canal, tipo, r.get("tema", ""), nombre[:200], r["veredicto"],
@@ -126,7 +126,7 @@ def _analizar(usuario: dict | None) -> None:
     if nota:
         aviso = ("La nota está restringida o se leyó incompleta: el análisis usa lo que se pudo leer."
                  if nota.get("restringida") else aviso)
-        r["fuente"] = {k: nota.get(k, "") for k in ("titulo", "medio", "url", "fecha")}
+        r["fuente"] = {k: nota.get(k, "") for k in ("titulo", "medio", "url", "fecha", "red")}
         r["fuente"]["imagen"] = n > 0
     r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
     s["orc_resultado"] = r
@@ -139,7 +139,7 @@ def _resultado(r: dict) -> None:
     g, color = r["global"], COLOR.get(r["veredicto"], "#004B93")
     cuantas = f" · {r['n']} imágenes" if r["n"] > 1 else ""
     if f := r.get("fuente"):
-        st.html(f'<div class="amb-orc-fuente"><span>Nota leída del link{" · " + html.escape(f["medio"]) if f["medio"] else ""}'
+        st.html(f'<div class="amb-orc-fuente"><span>{"Publicación leída" if f.get("red") else "Nota leída"} del link{" · " + html.escape(f["medio"]) if f["medio"] else ""}'
                 f'{" · con imagen principal" if f.get("imagen") else ""}</span><a href="{html.escape(f["url"])}" '
                 f'target="_blank" rel="noopener">{html.escape(f["titulo"] or f["url"])}</a></div>')
     barras = "".join(
@@ -246,9 +246,10 @@ def mostrar(usuario: dict | None) -> None:
     st.segmented_control("Canal de destino", list(oraculo.CANALES), default=oraculo.CANALES[0], key="orc_canal")
     modo = st.segmented_control("Qué vas a analizar", MODOS, default=MODOS[0], key="orc_modo") or MODOS[0]
     if modo == MODOS[1]:
-        st.text_input("Link de la nota", key="orc_url", placeholder="https://www.ambito.com/… (o de otro medio)")
-        st.caption("Se lee el título, la volanta, la bajada, el cuerpo y la imagen principal. Si el sitio bloquea "
-                   "la lectura, te aviso para que pegues el texto a mano.")
+        st.text_input("Link de la nota", key="orc_url", placeholder="Nota de ámbito.com u otro medio, o publicación de Instagram, TikTok, X o YouTube")
+        st.caption("De una nota se lee el título, la volanta, la bajada, el cuerpo y la imagen principal. De una "
+                   "publicación en redes, el copy y la portada (placa, primera imagen del carrusel o tapa del reel). "
+                   "Si no se puede leer, te aviso para que pegues el texto o subas la captura.")
         st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Si lo dejás vacío, se usa la "
                       "sección de la nota")
     else:

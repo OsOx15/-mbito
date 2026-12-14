@@ -103,6 +103,69 @@ HITOS_BASE = [
      "La conferencia anual de la Unión Industrial Argentina."),
 ]
 AVISO_ESTIMADA = "Fecha estimada según ediciones anteriores: confirmar con el organizador."
+AVISO_CONFIRMAR = "Fecha estimada: confirmar cuando se publique el cronograma oficial."
+
+R, I, N, E = "Eventos Relevantes del Año", "Política Internacional", "Política Nacional", "Economía y Finanzas"
+# Semilla de diciembre 2026 y todo 2027. «fija»: fecha que fija la ley o el instrumento (se carga con relevancia Alta);
+# el resto son estimaciones por ediciones o calendarios anteriores, marcadas para confirmar.
+SEMILLA = [
+    # (título, categoría, inicio, fin, lugar, descripción, fija)
+    ("Exposición Rural de Palermo", R, "2027-07-22", "2027-08-01", "La Rural, Buenos Aires",
+     "La muestra anual de la Sociedad Rural: discurso del presidente de la SRA y señales al campo.", False),
+    ("Foro Llao Llao", R, "2027-04-16", "", "Bariloche, Río Negro",
+     "Encuentro reservado de grandes empresarios con funcionarios.", False),
+    ("Licitación del Tesoro Nacional (diciembre)", E, "2026-12-22", "", "Secretaría de Finanzas",
+     "Última licitación en pesos del año: rollover de vencimientos y tasas.", False),
+    ("Reunión de Directorio del BCRA", E, "2026-12-17", "", "BCRA, Buenos Aires",
+     "Definiciones de política monetaria y encajes antes de fin de año.", False),
+    ("IPC de diciembre (INDEC)", E, "2027-01-14", "", "INDEC",
+     "Inflación de diciembre y cierre de la inflación anual 2026.", False),
+    ("IPC de enero (INDEC)", E, "2027-02-11", "", "INDEC", "Primer dato de inflación de 2027.", False),
+    ("Decisión de tasas de la Reserva Federal (enero)", E, "2027-01-27", "", "Washington, Estados Unidos",
+     "Primera reunión del año del FOMC: tasas, dólar global y emergentes.", False),
+    ("Decisión de tasas de la Reserva Federal (marzo)", E, "2027-03-17", "", "Washington, Estados Unidos",
+     "Reunión del FOMC con nuevas proyecciones económicas.", False),
+    ("Decisión de tasas de la Reserva Federal (junio)", E, "2027-06-16", "", "Washington, Estados Unidos",
+     "Reunión del FOMC con nuevas proyecciones económicas.", False),
+    ("Pago de Bonares y Globales (enero)", E, "2027-01-09", "", "",
+     "Pago de cupones y amortización de los bonos soberanos en dólares. Si cae fin de semana, se paga el hábil siguiente.",
+     True),
+    ("Pago de Bonares y Globales (julio)", E, "2027-07-09", "", "",
+     "Pago de cupones y amortización de los bonos soberanos en dólares. Si cae feriado, se paga el hábil siguiente.",
+     True),
+    ("Temporada de balances del cuarto trimestre", E, "2027-02-15", "2027-03-10", "BYMA / Wall Street",
+     "Resultados anuales de bancos y empresas que cotizan.", False),
+    ("Temporada de balances del primer trimestre", E, "2027-05-05", "2027-05-25", "BYMA / Wall Street",
+     "Resultados del primer trimestre de 2027.", False),
+    ("Sesiones extraordinarias del Congreso", N, "2026-12-16", "", "Congreso de la Nación",
+     "Temario del Ejecutivo para el período extraordinario.", False),
+    ("Acto de cierre de año de La Libertad Avanza", N, "2026-12-19", "", "",
+     "Acto partidario de fin de año. Fecha y lugar a confirmar.", False),
+    ("Apertura de Sesiones Ordinarias del Congreso", N, "2027-03-01", "", "Congreso de la Nación",
+     "Discurso presidencial ante la Asamblea Legislativa (artículo 63 de la Constitución).", True),
+    ("Cumbre de gobernadores", N, "2027-02-18", "", "", "Reunión de gobernadores con el Gobierno nacional.", False),
+    ("Cierre de listas para las elecciones nacionales", N, "2027-09-04", "", "Justicia Nacional Electoral",
+     "Presentación de candidaturas para las generales de octubre.", False),
+    ("Elecciones generales presidenciales", N, "2027-10-24", "", "Todo el país",
+     "Presidente, vice y renovación parcial del Congreso (cuarto domingo de octubre, Código Electoral).", True),
+    ("Segunda vuelta presidencial", N, "2027-11-21", "", "Todo el país",
+     "Balotaje, si ninguna fórmula gana en primera vuelta.", True),
+    ("Asunción presidencial", N, "2027-12-10", "", "Congreso de la Nación", "Traspaso del mando presidencial.", True),
+    ("Cumbre del G20 en Miami", I, "2026-12-14", "2026-12-15", "Doral, Miami, Estados Unidos",
+     "Cumbre de líderes del G20 bajo presidencia de Estados Unidos.", False),
+    ("Cumbre de presidentes del Mercosur", I, "2026-12-18", "", "Uruguay (presidencia pro tempore)",
+     "Cierre de la presidencia pro tempore y agenda comercial del bloque.", False),
+    ("Foro Económico Mundial de Davos", I, "2027-01-18", "2027-01-22", "Davos, Suiza",
+     "Reunión anual de líderes políticos y empresarios globales.", False),
+    ("Reuniones de Primavera del FMI y el Banco Mundial", I, "2027-04-12", "2027-04-18", "Washington, Estados Unidos",
+     "Perspectivas económicas globales y agenda con Argentina.", False),
+    ("Elección presidencial en Francia (primera vuelta)", I, "2027-04-11", "", "Francia",
+     "Primera vuelta presidencial francesa.", False),
+    ("Debate general de la Asamblea General de la ONU", I, "2027-09-21", "2027-09-28", "Nueva York, Estados Unidos",
+     "Semana de alto nivel con discursos de jefes de Estado.", False),
+    ("Reuniones Anuales del FMI y el Banco Mundial", I, "2027-10-11", "2027-10-17", "Washington, Estados Unidos",
+     "Asamblea anual de los organismos multilaterales.", False),
+]
 
 ESQUEMA_IA = {
     "type": "object",
@@ -705,22 +768,48 @@ def _motor_principal() -> str:
     return ai_client._escalones("redaccion")[0][1]
 
 
+def sembrar_eventos_agenda_completos(autor: str = "Calendario base") -> tuple[int, int]:
+    """Idempotente: carga los hitos anuales y la semilla de diciembre 2026 + 2027 sin duplicar (mismo título en el
+    mismo año). No pisa nada que ya exista. Saltea lo que ya pasó. Devuelve (nuevos, existentes)."""
+    nuevos, existentes = cargar_hitos_base(autor)
+    hoy_ = hoy()
+    ya = {(_norm(x["titulo"]), x["fecha_inicio"][:4]) for x in listar(f"{hoy_.year}-01-01", f"{hoy_.year + 2}-12-31")}
+    for titulo, cat, ini, fin, lugar, desc, fija in SEMILLA:
+        if (fin or ini) < hoy_.isoformat():
+            continue
+        if (_norm(titulo), ini[:4]) in ya:
+            existentes += 1
+            continue
+        datos = {"titulo": titulo, "categoria": cat, "fecha_inicio": ini, "fecha_fin": fin, "lugar": lugar,
+                 "descripcion": desc if fija else f"{desc} {AVISO_CONFIRMAR}",
+                 "relevancia": "Alta" if fija else "Radar / Seguimiento", "es_anual_fijo": False,
+                 "fuente": "Calendario Base"}
+        try:
+            _, es_nuevo = guardar(datos, autor)
+        except ErrorAgenda:
+            continue
+        nuevos += es_nuevo
+        existentes += not es_nuevo
+    return nuevos, existentes
+
+
 def arranque_inicial() -> dict | None:
     """Cero pantalla vacía: si la agenda no tiene eventos próximos o el radar nunca corrió, carga los hitos anuales y
     hace un primer barrido real desde hoy. Idempotente por día (ciclo «AAAA-MM-DD_inicial»)."""
     try:
-        vacia = not listar(hoy().isoformat())
+        nuevos, _ = sembrar_eventos_agenda_completos()
+        if nuevos:
+            log.info("agenda: semilla, %s eventos base cargados", nuevos)
+    except Exception:  # noqa: BLE001
+        log.exception("agenda: no se pudo cargar la semilla")
+    try:
+        vacia = len(listar(hoy().isoformat())) < 3
         nunca = not historial(1)
     except Exception:  # noqa: BLE001
         log.exception("agenda: no se pudo revisar el estado inicial")
         return None
     if not (vacia or nunca):
         return None
-    try:
-        nuevos, _ = cargar_hitos_base("Calendario base")
-        log.info("agenda: arranque inicial, %s hitos anuales cargados", nuevos)
-    except Exception:  # noqa: BLE001
-        log.exception("agenda: no se pudieron cargar los hitos base")
     return actualizar_agenda_automatica(clave=f"{hoy():%Y-%m-%d}_inicial")
 
 

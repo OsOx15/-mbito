@@ -905,9 +905,19 @@ if not acceso():
 iniciar_estado()
 
 
+MODOS_AUDIO = (":material/description: Desgrabación y Notas", ":material/movie_edit: Escaleta de Edición para Video (PDF Ámbito)")
+
+
 def pagina_guionado() -> None:
-    """Analista Audio: mejores momentos de entrevistas."""
+    """Analista Audio: mejores momentos de entrevistas, o escaleta de edición para video."""
     encabezado()
+    modo = st.segmented_control("Modo", MODOS_AUDIO, default=MODOS_AUDIO[0], key="audio_modo",
+                                label_visibility="collapsed") or MODOS_AUDIO[0]
+    if modo == MODOS_AUDIO[1]:
+        import audio_escaleta
+
+        audio_escaleta.mostrar()
+        return
     panel_analisis()
     ui_comun.expander_reglas("audio")  # al pie de la vista
 
