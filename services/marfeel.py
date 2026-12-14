@@ -27,6 +27,7 @@ import requests
 
 CLAVE_CONEXION = "marfeel"
 CLAVE_CRITERIOS = "cerebro_criterios"
+CLAVE_CONTEXTO = "cerebro_contexto"  # última foto del Radar (resumen chico) para calibrar al Oráculo
 ENDPOINT_DEFECTO = "https://api.newsroom.bi/api/v1/reporting/query"
 
 CRITERIOS_DEFECTO = {
@@ -353,3 +354,48 @@ def clasificar(notas: list[dict], c: dict | None = None) -> dict:
         out[k].sort(key=lambda x: (x["et"] or 0) * (x["pv"] or 1), reverse=True)
     out["frenar"].sort(key=lambda x: x["pv"], reverse=True)
     return out
+
+
+# ---------------------------------------------------------------- contexto para el Oráculo
+
+def guardar_contexto(notas: list[dict], fuente: str, autor: str = "") -> None:
+    """Guarda un resumen chico del último Radar (promedio real de lectura, notas que mejor rinden y las que rebotan)
+    para que el Oráculo calibre sus puntajes con datos del diario. No guarda el reporte entero."""
+    import time as _t
+
+    c = criterios()
+    r = clasificar(notas, c)
+    editoriales = [n for n in notas if not _es_portada(n) and not _es_ruido(n, c) and n.get("et") is not None]
+    peso = sum(n["pv"] or 0 for n in editoriales)
+    et_medio = (sum((n["et"] or 0) * (n["pv"] or 0) for n in editoriales) / peso) if peso else None
+    mejores = sorted([n for n in editoriales if n["et"] >= c["et_promedio"]], key=lambda n: n["et"] * (n["pv"] or 1),
+                     reverse=True)[:6]
+    corto = lambda n: {"titulo": n["titulo"][:110], "et": round(n["et"]) if n.get("et") is not None else None,
+                       "pv": int(n["pv"] or 0), "social": round(n["social"]) if n.get("social") is not None else None,
+                       "seccion": n.get("seccion", "")[:40]}
+    foto = {"fecha": _t.strftime("%Y-%m-%d %H:%M"), "fuente": fuente, "notas": len(editoriales),
+            "et_medio": round(et_medio, 1) if et_medio else None, "mejores": [corto(n) for n in mejores],
+            "rebote": [corto(n) for n in r["frenar"][:4]]}
+    _guardar(CLAVE_CONTEXTO, foto, autor or "radar")
+
+
+def contexto_oraculo() -> str:
+    """Texto con los umbrales activos de Compass y, si hay, la última foto del Radar."""
+    c = criterios()
+    lineas = [f"Umbrales activos de Marfeel Compass en Ámbito: promedio de engagement time del diario {c['et_promedio']} s; "
+              f"una nota rinde bien desde {c['et_empujar']} s; por debajo de {c['et_frenar']} s es rebote; "
+              f"lectura sostenida para video desde {c['et_video']} s y {c['pv_video']:,} páginas vistas; "
+              f"distribución social baja por debajo de {c['social_bajo']} % de lecturas desde redes.".replace(",", ".")]
+    foto = _leer(CLAVE_CONTEXTO)
+    if foto.get("notas"):
+        medio = f"; engagement time medio ponderado medido: {foto['et_medio']} s" if foto.get("et_medio") else ""
+        lineas.append(f"Último Radar ({foto.get('fecha', '')}, {foto['notas']} notas editoriales{medio}).")
+        fmt = lambda n: (f"- «{n['titulo']}» · {n['et']} s · {n['pv']:,} pv".replace(",", ".")
+                         + (f" · {n['social']} % redes" if n.get("social") is not None else ""))
+        if foto.get("mejores"):
+            lineas.append("Notas editoriales que mejor rinden ahora:")
+            lineas += [fmt(n) for n in foto["mejores"]]
+        if foto.get("rebote"):
+            lineas.append("Notas con rebote o caída:")
+            lineas += [fmt(n) for n in foto["rebote"]]
+    return "\n".join(lineas)

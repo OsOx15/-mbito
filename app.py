@@ -1135,7 +1135,24 @@ def contexto_mr() -> dict:
             "analisis_guardados": list(analisis_anteriores())}
 
 
+def _latido() -> None:
+    """Panel Admin → «Conexión»: anota que la persona está activa, como mucho una vez por minuto por sesión, para no
+    cargar la base en cada clic. Si la base no responde, la app sigue igual."""
+    from services import auth_manager as am
+
+    u = st.session_state.get("usuario") or {}
+    ahora = time.time()
+    if not u.get("email") or ahora - st.session_state.get("_latido", 0) < 60:
+        return
+    st.session_state["_latido"] = ahora
+    try:
+        am.registrar_actividad_usuario(u["email"])
+    except Exception:
+        logging.warning("presencia: no se pudo registrar la actividad", exc_info=True)
+
+
 mr.aplicar_pendientes()  # antes de cualquier widget: lo que Julito dejó prellenado
+_latido()
 cabecera()
 try:
     actual.run()  # st.navigation: solo corre el código de la pestaña abierta

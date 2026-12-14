@@ -144,6 +144,10 @@ def _analizar(fuente: str, cargar) -> None:
         notas = cargar()
         barra.progress(60, text=f"60% · {len(notas)} notas leídas · filtrando el ruido…")
         st.session_state["cer_notas"], st.session_state["cer_fuente"] = notas, fuente
+        try:  # foto chica del Radar para que el Oráculo calibre con datos reales del diario
+            marfeel.guardar_contexto(notas, fuente)
+        except Exception:
+            logging.warning("Cerebro: no se pudo guardar el contexto para el Oráculo", exc_info=True)
         barra.progress(85, text="85% · Clasificando con los criterios de Ámbito…")
         barra.progress(100, text=f"100% · ¡Listo! {len(notas)} notas analizadas en {time.time() - t0:.1f} s.")
     except marfeel.ErrorMarfeel as e:

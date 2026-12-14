@@ -5,6 +5,8 @@ Solo la abre quien tiene rol admin (app.py no la incluye en el menú de los dem�
 from __future__ import annotations
 
 import html
+import time
+import logging
 
 import streamlit as st
 
@@ -74,11 +76,19 @@ def _clave(email: str) -> None:
 
 def _usuarios(lista: list[dict], yo: str) -> None:
     resto = [u for u in lista if u["estado"] != "pending"]
-    st.markdown(f"#### Usuarios ({len(resto)})")
+    try:
+        pres = am.presencias()
+    except Exception:  # sin la base, la tabla igual se muestra
+        logging.warning("Panel Admin: no se pudo leer la presencia", exc_info=True)
+        pres = {}
+    ahora = time.time()
+    conex = {u["email"]: am.conexion(*pres.get(u["email"], (None, False)), ahora=ahora) for u in resto}
+    en_linea = sum(1 for v in conex.values() if v[0])
+    st.markdown(f"#### Usuarios ({len(resto)})" + (f" · {en_linea} en línea" if en_linea else ""))
     if not resto:
         st.caption("Todavía no hay usuarios aprobados.")
         return
-    filas = [{"Nombre": u["nombre"], "Email": u["email"], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
+    filas = [{"Nombre": u["nombre"], "Email": u["email"], "Conexión": conex[u["email"]], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
               "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
               "Secciones": "Todas" if u["rol"] == "admin" else
               ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
@@ -88,7 +98,15 @@ def _usuarios(lista: list[dict], yo: str) -> None:
              for u in resto]
     # tabla HTML (no st.dataframe): sigue el modo claro/oscuro de la app, que el grid de Streamlit no toma
     cols = list(filas[0])
-    cuerpo = "".join("<tr>" + "".join(f"<td>{html.escape(str(f[c]))}</td>" for c in cols) + "</tr>" for f in filas)
+    def _celda(c, v):
+        if c != "Conexión":
+            return f"<td>{html.escape(str(v))}</td>"
+        on, txt = v
+        if on:
+            return '<td><span class="amb-con on"><i></i>En línea</span></td>'
+        return f'<td><span class="amb-con"><i></i>Desconectado<small>{html.escape(txt)}</small></span></td>'
+
+    cuerpo = "".join("<tr>" + "".join(_celda(c, f[c]) for c in cols) + "</tr>" for f in filas)
     st.html(f'<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr>'
             + "".join(f"<th>{html.escape(c)}</th>" for c in cols) + f"</tr></thead><tbody>{cuerpo}</tbody></table></div>")
     emails = [u["email"] for u in resto]

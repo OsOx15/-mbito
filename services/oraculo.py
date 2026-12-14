@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import threading
 import time
 from pathlib import Path
@@ -20,10 +21,24 @@ ARCHIVO_LOCAL = Path(__file__).resolve().parent.parent / "resultados" / "oraculo
 MAX_IMAGENES = 8
 LADO_MAX = 1024
 CANALES = ("Instagram Carrusel / Feed", "Reels / TikTok", "X / Twitter", "Web / Home")
-VEREDICTOS = ("Publicar así", "Ajustar antes de publicar", "Replantear enfoque")
+VEREDICTOS = ("Listo para publicar", "Ajustar antes de salir", "Replantear enfoque")  # semáforo del puntaje global
 RESULTADOS = ("Superó el promedio", "Rindió normal", "Rindió bajo")
-CRITERIOS = {"gancho": "Gancho", "claridad_visual": "Claridad visual", "potencial_compartir": "Potencial de compartidos / guardados",
-             "afinidad_audiencia": "Afinidad con la audiencia de Ámbito"}
+CRITERIOS = {"gancho": "Gancho inicial", "retencion": "Retención estimada", "social": "Potencial social / guardados",
+             "afinidad": "Afinidad audiencia Ámbito"}
+# cuánto pesa cada criterio en el puntaje global, según el canal (suman 1)
+PESOS = {"Instagram Carrusel / Feed": {"gancho": .30, "retencion": .20, "social": .30, "afinidad": .20},
+         "Reels / TikTok": {"gancho": .35, "retencion": .25, "social": .25, "afinidad": .15},
+         "X / Twitter": {"gancho": .30, "retencion": .15, "social": .30, "afinidad": .25},
+         "Web / Home": {"gancho": .25, "retencion": .40, "social": .10, "afinidad": .25}}
+
+
+def semaforo(puntaje: int) -> str:
+    return VEREDICTOS[0] if puntaje >= 80 else VEREDICTOS[1] if puntaje >= 60 else VEREDICTOS[2]
+
+
+def puntaje_global(puntajes: dict, canal: str) -> int:
+    pesos = PESOS.get(canal, PESOS["Instagram Carrusel / Feed"])
+    return int(round(sum(puntajes.get(k, 50) * w for k, w in pesos.items())))
 _candado = threading.Lock()
 
 TABLA = """
@@ -43,6 +58,8 @@ CREATE TABLE IF NOT EXISTS oraculo_aprendizaje (
     actualizado TIMESTAMPTZ NOT NULL DEFAULT now()
 )
 """
+# puntaje global y sub-puntajes 0-100 en columnas propias, para comparar la predicción con el rendimiento real
+COLUMNAS_NUEVAS = ("puntaje_global", "puntaje_gancho", "puntaje_retencion", "puntaje_social", "puntaje_afinidad")
 
 
 # ---------------------------------------------------------------- imágenes
@@ -80,6 +97,8 @@ def _con_tabla(trabajo):
         with con.cursor() as cur:
             if not _tabla_ok:
                 cur.execute(TABLA)
+                for col in COLUMNAS_NUEVAS:  # retrocompatible: no toca las filas que ya hay
+                    cur.execute(f"ALTER TABLE oraculo_aprendizaje ADD COLUMN IF NOT EXISTS {col} INTEGER")
                 _tabla_ok = True
             return trabajo(cur)
 
@@ -98,22 +117,24 @@ def _guardar_local(filas: list[dict]) -> None:
 
 
 def guardar(autor: str, canal: str, tipo: str, tema: str, titulo: str, veredicto: str, puntajes: dict,
-            rasgos: str) -> int:
+            rasgos: str, global_: int | None = None) -> int:
     """Suma un análisis nuevo (nunca pisa otro) y devuelve su id."""
+    sub = [puntajes.get(k) for k in ("gancho", "retencion", "social", "afinidad")]
     if _base() is None:
         with _candado:
             filas = _local()
             nuevo = max([0] + [f["id"] for f in filas]) + 1
             filas.append({"id": nuevo, "creado": time.strftime("%Y-%m-%d %H:%M"), "autor": autor, "canal": canal,
                           "tipo": tipo, "tema": tema, "titulo": titulo, "veredicto": veredicto, "puntajes": puntajes,
-                          "rasgos": rasgos, "resultado": "", "metricas": {}})
+                          "rasgos": rasgos, "resultado": "", "metricas": {}, "puntaje_global": global_,
+                          **dict(zip(COLUMNAS_NUEVAS[1:], sub))})
             _guardar_local(filas)
             return nuevo
 
     def _ins(cur):
-        cur.execute("INSERT INTO oraculo_aprendizaje (autor, canal, tipo, tema, titulo, veredicto, puntajes, rasgos) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s) RETURNING id",
-                    (autor, canal, tipo, tema, titulo, veredicto, json.dumps(puntajes), rasgos))
+        cur.execute("INSERT INTO oraculo_aprendizaje (autor, canal, tipo, tema, titulo, veredicto, puntajes, rasgos, "
+                    + ", ".join(COLUMNAS_NUEVAS) + ") VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s) "
+                    "RETURNING id", (autor, canal, tipo, tema, titulo, veredicto, json.dumps(puntajes), rasgos, global_, *sub))
         return cur.fetchone()[0]
 
     return _con_tabla(_ins)
@@ -126,10 +147,10 @@ def listar(n: int = 15) -> list[dict]:
 
     def _sel(cur):
         cur.execute("SELECT id, to_char(creado AT TIME ZONE 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD HH24:MI'), "
-                    "autor, canal, tipo, tema, titulo, veredicto, puntajes, rasgos, resultado, metricas "
+                    "autor, canal, tipo, tema, titulo, veredicto, puntajes, rasgos, resultado, metricas, puntaje_global "
                     "FROM oraculo_aprendizaje ORDER BY id DESC LIMIT %s", (n,))
         campos = ("id", "creado", "autor", "canal", "tipo", "tema", "titulo", "veredicto", "puntajes", "rasgos",
-                  "resultado", "metricas")
+                  "resultado", "metricas", "puntaje_global")
         return [dict(zip(campos, f)) for f in cur.fetchall()]
 
     return _con_tabla(_sel)
@@ -175,11 +196,15 @@ def patrones(n: int = 5) -> tuple[list[dict], list[dict]]:
 ESQUEMA = {
     "type": "object",
     "properties": {
-        "veredicto": {"type": "string", "enum": list(VEREDICTOS)},
         "resumen": {"type": "string"},
         "tema": {"type": "string"},
         "puntajes": {"type": "object", "properties": {k: {"type": "integer"} for k in CRITERIOS},
                      "required": list(CRITERIOS)},
+        "fortalezas": {"type": "array", "items": {"type": "object", "properties": {
+            "punto": {"type": "string"}, "por_que": {"type": "string"}}, "required": ["punto", "por_que"]}},
+        "debilidades": {"type": "array", "items": {"type": "object", "properties": {
+            "punto": {"type": "string"}, "riesgo": {"type": "string"}, "ajuste": {"type": "string"}},
+            "required": ["punto", "riesgo", "ajuste"]}},
         "diagnostico": {"type": "array", "items": {"type": "object", "properties": {
             "parte": {"type": "string"}, "funciona": {"type": "string"}, "frena": {"type": "string"}},
             "required": ["parte", "funciona", "frena"]}},
@@ -188,28 +213,31 @@ ESQUEMA = {
             "titular": {"type": "string"}, "copy": {"type": "string"}}, "required": ["titular", "copy"]}},
         "rasgos": {"type": "string"},
     },
-    "required": ["veredicto", "resumen", "tema", "puntajes", "diagnostico", "recomendaciones", "propuestas", "rasgos"],
+    "required": ["resumen", "tema", "puntajes", "fortalezas", "debilidades", "diagnostico", "recomendaciones",
+                 "propuestas", "rasgos"],
 }
 
 SISTEMA = """Sos el Oráculo de Piezas de Ámbito, el diario de economía, finanzas y política de Argentina. Evaluás si una
-pieza (placa, carrusel o nota) va a rendir en el canal elegido, con criterio de datos y de edición, y das un diagnóstico
-directo, en español rioplatense, sin vueltas ni elogios vacíos.
+pieza (placa, carrusel o nota) va a rendir en el canal elegido, con criterio de datos y de edición, calibrado con las
+métricas reales de Marfeel Compass que se te pasan abajo, y das un diagnóstico directo, en español rioplatense, sin
+vueltas ni elogios vacíos.
 
-Criterios de Ámbito:
-- Gancho: lo primero que se ve (slide 1, titular) tiene que plantear una tensión, una cifra o una consecuencia para el
-  bolsillo o el poder. En carruseles, el slide 1 decide todo.
-- Claridad visual: jerarquía clara (un mensaje por placa), texto legible en celular, sin saturar (más de ~25 palabras
-  por placa frena la lectura), contraste suficiente, coherencia visual entre slides, una sola marca de Ámbito.
-- Potencial de compartidos / guardados: datos útiles, explicaciones paso a paso, listas, comparaciones y cifras que
-  la gente quiere guardar o mandar.
-- Afinidad con la audiencia de Ámbito: inversores, ahorristas, empresarios y lectores de economía y política; tono
-  serio y claro, sin sensacionalismo ni clickbait.
-- Retención de referencia del diario: 25 s de lectura promedio en web; una nota que retiene 40 s o más rinde bien.
+Puntajes de 0 a 100 (sé exigente: 50 es una pieza promedio de Ámbito, 80 o más es excepcional):
+- gancho · Gancho inicial: capacidad de frenar el scroll con lo primero que se ve (slide 1 o titular): tensión, cifra
+  concreta o consecuencia para el bolsillo o el poder. En carruseles, el slide 1 decide todo.
+- retencion · Retención estimada: probabilidad de que la lectura supere el umbral de buen rendimiento de Compass (abajo)
+  sin rebote rápido: promesa cumplida, progresión de la información, jerarquía clara, legibilidad en celular, sin
+  saturar de texto (más de ~25 palabras por placa frena la lectura).
+- social · Potencial social / guardados: tracción esperada en el canal elegido: datos útiles, explicaciones paso a
+  paso, listas, comparaciones y cifras que la gente quiere guardar o mandar.
+- afinidad · Afinidad audiencia Ámbito: coincidencia de tema y tono con lo que mejor rinde en el medio (inversores,
+  ahorristas, empresarios, lectores de economía y política; tono serio y claro, sin clickbait). Compará con las notas
+  que mejor rinden y con el aprendizaje de abajo.
 
-Puntajes de 1 a 10 (10 = excelente). Veredicto:
-- «Publicar así» si gancho y claridad están en 7 o más y no hay problemas de legibilidad;
-- «Ajustar antes de publicar» si la idea sirve pero hay arreglos concretos;
-- «Replantear enfoque» si el ángulo o el gancho no funcionan para ese canal.
+«fortalezas»: de 2 a 4 puntos fuertes concretos; en «por_que», por qué alinean con los patrones que rinden en Marfeel
+(citá el umbral o la nota de referencia cuando aplique). «debilidades»: de 2 a 4 puntos flojos que podrían generar
+caída de lectura o bajo alcance según los datos del diario; en «riesgo», qué pasaría; en «ajuste», el cambio exacto
+para corregirlo. No inventes métricas: si no hay datos del Radar, apoyate en los umbrales.
 
 En «diagnostico» va una entrada por slide (Slide 1, Slide 2…) o por párrafo / bloque de la nota (Titular, Bajada,
 Párrafo 1…), con qué funciona y qué frena la lectura. «recomendaciones»: de 3 a 5 arreglos concretos y accionables.
@@ -217,6 +245,21 @@ Párrafo 1…), con qué funciona y qué frena la lectura. «recomendaciones»: 
 sin inventar datos que no estén en la pieza. «rasgos»: una línea con los rasgos editoriales y visuales que definen la
 pieza (formato, tipo de gancho, densidad de texto, uso de cifras, tono), para comparar con el rendimiento real.
 No describas la imagen por describirla: evaluá."""
+
+
+def _contexto_marfeel() -> str:
+    try:
+        from services import marfeel
+
+        return "\n\n" + marfeel.contexto_oraculo()
+    except Exception:
+        logging.warning("Oráculo: sin contexto de Marfeel", exc_info=True)
+        return ""
+
+
+def _pred(f: dict) -> str:
+    """« (el Oráculo había predicho 72/100)», para que vea dónde se equivocó."""
+    return f" (el Oráculo había predicho {f['puntaje_global']}/100)" if f.get("puntaje_global") is not None else ""
 
 
 def _aprendizaje() -> str:
@@ -229,10 +272,10 @@ def _aprendizaje() -> str:
     lineas = ["\n\nAprendizaje con el rendimiento real de piezas de Ámbito (usalo para calibrar, sin copiarlo):"]
     if altos:
         lineas.append("Piezas que SUPERARON el promedio:")
-        lineas += [f"- [{f['canal']}] {f['titulo'][:90]} · rasgos: {f['rasgos'][:220]}" for f in altos]
+        lineas += [f"- [{f['canal']}] {f['titulo'][:90]}{_pred(f)} · rasgos: {f['rasgos'][:220]}" for f in altos]
     if bajos:
         lineas.append("Piezas que RINDIERON BAJO:")
-        lineas += [f"- [{f['canal']}] {f['titulo'][:90]} · rasgos: {f['rasgos'][:220]}" for f in bajos]
+        lineas += [f"- [{f['canal']}] {f['titulo'][:90]}{_pred(f)} · rasgos: {f['rasgos'][:220]}" for f in bajos]
     return "\n".join(lineas)
 
 
@@ -245,7 +288,9 @@ def analizar(imagenes: list[bytes], canal: str, titulo: str = "", bajada: str = 
     from services import ai_client
 
     partes: list = []
-    pedido = [f"Canal de destino: {canal}."]
+    pesos = PESOS.get(canal, PESOS["Instagram Carrusel / Feed"])
+    pedido = [f"Canal de destino: {canal}. En este canal el puntaje global pondera "
+              + ", ".join(f"{CRITERIOS[k]} {int(w * 100)} %" for k, w in pesos.items()) + "."]
     if tema:
         pedido.append(f"Tema o sección: {tema}.")
     if imagenes:
@@ -259,11 +304,17 @@ def analizar(imagenes: list[bytes], canal: str, titulo: str = "", bajada: str = 
     for i, img in enumerate(imagenes, 1):
         partes.append(f"Slide {i}:")
         partes.append(types.Part.from_bytes(data=img, mime_type="image/jpeg"))
-    datos, _ = ai_client.pedir_json(SISTEMA + _aprendizaje(), partes, ESQUEMA, perfil="consulta", max_tokens=8000)
+    datos, _ = ai_client.pedir_json(SISTEMA + _contexto_marfeel() + _aprendizaje(), partes, ESQUEMA, perfil="consulta",
+                                    max_tokens=9000)
     for k in CRITERIOS:
         try:
-            datos["puntajes"][k] = max(1, min(10, int(datos["puntajes"].get(k, 5))))
+            v = int(datos["puntajes"].get(k, 50))
+            datos["puntajes"][k] = max(0, min(100, v * 10 if v <= 10 else v))  # por si vuelve en escala de 10
         except (TypeError, ValueError):
-            datos["puntajes"][k] = 5
+            datos["puntajes"][k] = 50
+    datos["global"] = puntaje_global(datos["puntajes"], canal)
+    datos["veredicto"] = semaforo(datos["global"])
+    datos["fortalezas"] = (datos.get("fortalezas") or [])[:4]
+    datos["debilidades"] = (datos.get("debilidades") or [])[:4]
     datos["propuestas"] = (datos.get("propuestas") or [])[:2]
     return datos

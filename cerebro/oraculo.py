@@ -12,9 +12,10 @@ import streamlit as st
 
 from services import oraculo
 
-COLOR = {"Publicar así": "#0E7A4E", "Ajustar antes de publicar": "#A15C00", "Replantear enfoque": "#B42318"}
-ICONO = {"Publicar así": ":material/check_circle:", "Ajustar antes de publicar": ":material/build:",
-         "Replantear enfoque": ":material/restart_alt:"}
+# semáforo (los dos primeros nombres viejos quedan para el historial anterior al puntaje 0-100)
+COLOR = {"Listo para publicar": "#0E7A4E", "Ajustar antes de salir": "#A15C00", "Replantear enfoque": "#B42318",
+         "Publicar así": "#0E7A4E", "Ajustar antes de publicar": "#A15C00"}
+CLASE = {"#0E7A4E": "ok", "#A15C00": "aj", "#B42318": "no"}
 
 
 def _orden_natural(nombre: str):
@@ -64,7 +65,7 @@ def _analizar(usuario: dict | None) -> None:
     nombre = titulo or (r.get("propuestas") or [{}])[0].get("titular", "") or f"{tipo.capitalize()} sin título"
     try:
         r["id"] = oraculo.guardar(_autor(usuario), canal, tipo, r.get("tema", ""), nombre[:200], r["veredicto"],
-                                  r["puntajes"], r.get("rasgos", ""))
+                                  r["puntajes"], r.get("rasgos", ""), r.get("global"))
     except Exception:
         logging.exception("Oráculo: no se pudo guardar en el historial")
         r["id"] = None
@@ -73,20 +74,35 @@ def _analizar(usuario: dict | None) -> None:
 
 
 def _resultado(r: dict) -> None:
-    color = COLOR.get(r["veredicto"], "#004B93")
+    if "global" not in r:  # resultado viejo en la sesión (escala de 10): se vuelve a analizar
+        st.caption("Este resultado es de la versión anterior del Oráculo. Tocá «Analizar efectividad» de nuevo.")
+        return
+    g, color = r["global"], COLOR.get(r["veredicto"], "#004B93")
     cuantas = f" · {r['n']} imágenes" if r["n"] > 1 else ""
-    st.markdown(f'<div class="amb-orc-ver" style="--c:{color}"><span>Veredicto</span><b>{html.escape(r["veredicto"])}</b>'
-                f'<em>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</em></div>',
-                unsafe_allow_html=True)
-    st.markdown(f"{ICONO.get(r['veredicto'], '')} {r.get('resumen', '')}")
+    barras = "".join(
+        f'<div class="amb-orc-b"><span>{html.escape(nombre)}</span><b>{r["puntajes"][k]}</b>'
+        f'<i><u class="{CLASE.get(COLOR[oraculo.semaforo(r["puntajes"][k])], "")}" style="width:{r["puntajes"][k]}%"></u></i></div>'
+        for k, nombre in oraculo.CRITERIOS.items())
+    st.html(f'<div class="amb-orc-tab {CLASE.get(color, "")}"><div class="amb-orc-g"><span>Puntaje global de efectividad</span>'
+            f'<b>{g}<small>/100</small></b><em><i></i>{html.escape(r["veredicto"])}</em>'
+            f'<p>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</p></div><div class="amb-orc-bs">{barras}</div></div>')
+    st.markdown(r.get("resumen", ""))
     if r.get("aviso"):
         st.caption(r["aviso"])
-    cols = st.columns(4)
-    for col, (k, nombre) in zip(cols, oraculo.CRITERIOS.items()):
-        v = r["puntajes"][k]
-        with col:
-            st.markdown(f'<div class="amb-orc-pt"><span>{html.escape(nombre)}</span><b>{v}<small>/10</small></b>'
-                        f'<i><u style="width:{v * 10}%"></u></i></div>', unsafe_allow_html=True)
+    st.caption("Semáforo: 80–100 listo para publicar · 60–79 ajustar antes de salir · menos de 60 replantear enfoque. "
+               "Calibrado con los umbrales de Marfeel Compass y lo que el equipo marcó en el historial.")
+    izq, der = st.columns(2, gap="medium")
+    with izq:
+        fort = "".join(f'<li><b>{html.escape(f["punto"])}</b><p>{html.escape(f["por_que"])}</p></li>'
+                       for f in r.get("fortalezas", []))
+        st.markdown("##### :material/check_circle: Fortalezas (respaldadas por datos)")
+        st.html(f'<ul class="amb-orc-fd ok">{fort or "<li><p>Sin fortalezas destacadas.</p></li>"}</ul>')
+    with der:
+        deb = "".join(f'<li><b>{html.escape(d["punto"])}</b><p>{html.escape(d["riesgo"])}</p>'
+                      f'<p class="aj"><span>Ajuste:</span> {html.escape(d["ajuste"])}</p></li>'
+                      for d in r.get("debilidades", []))
+        st.markdown("##### :material/warning: Debilidades y riesgos detectados")
+        st.html(f'<ul class="amb-orc-fd no">{deb or "<li><p>Sin debilidades relevantes.</p></li>"}</ul>')
     st.markdown("##### :material/troubleshoot: Diagnóstico " + ("slide por slide" if r["n"] > 1 else "por parte"))
     for d in r.get("diagnostico", []):
         st.markdown(f'<div class="amb-orc-dg"><b>{html.escape(d["parte"])}</b>'
@@ -131,7 +147,9 @@ def _historial() -> None:
             a, b, c = st.columns([2.6, 2.4, 0.9], vertical_alignment="center")
             a.markdown(f'<div class="amb-orc-h"><b>{html.escape(f["titulo"] or "Sin título")}</b>'
                        f'<span>{html.escape(f["creado"])} · {html.escape(f["canal"])} · {html.escape(f["tipo"])} · '
-                       f'<i style="color:{COLOR.get(f["veredicto"], "#004B93")}">{html.escape(f["veredicto"])}</i></span></div>',
+                       f'<i style="color:{COLOR.get(f["veredicto"], "#004B93")}">{html.escape(f["veredicto"])}'
+                       + (f' · {f["puntaje_global"]}/100' if f.get("puntaje_global") is not None else "")
+                       + '</i></span></div>',
                        unsafe_allow_html=True)
             k = f"orc_res_{f['id']}"
             if k not in st.session_state:

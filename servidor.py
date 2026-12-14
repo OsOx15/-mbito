@@ -128,6 +128,16 @@ async def guardar_sesion(request):
 async def cerrar_sesion(request):
     import sesion
 
+    email = sesion.usuario(request.cookies.get(sesion.COOKIE))
+    if email:  # Panel Admin → «Conexión»: pasa a Desconectado al instante
+        try:
+            from starlette.concurrency import run_in_threadpool
+
+            from services import auth_manager as am
+
+            await run_in_threadpool(am.registrar_actividad_usuario, email, False)
+        except Exception:
+            logging.warning("salir: no se pudo marcar la desconexión", exc_info=True)
     r = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
     r.delete_cookie(sesion.COOKIE, path="/", samesite="lax", httponly=True, secure=_segura(request))
     return r

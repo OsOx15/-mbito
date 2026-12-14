@@ -114,6 +114,9 @@ def _con_tabla(trabajo):
             if not _tabla_ok:
                 cur.execute(TABLA)
                 cur.execute("ALTER TABLE usuarios_app ADD COLUMN IF NOT EXISTS semilla TEXT NOT NULL DEFAULT ''")
+                # presencia (Panel Admin → «Conexión»): columnas nuevas, retrocompatibles; no tocan lo que ya hay
+                cur.execute("ALTER TABLE usuarios_app ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMP WITH TIME ZONE")
+                cur.execute("ALTER TABLE usuarios_app ADD COLUMN IF NOT EXISTS is_online BOOLEAN DEFAULT FALSE")
                 _tabla_ok = True
             return trabajo(cur)
 
@@ -467,3 +470,69 @@ def areas_de(u: dict | None) -> list[str]:
     if u.get("rol") == "admin" or "todas" in a:
         return list(AREAS)
     return [x for x in AREAS if x in a]
+
+
+# ---------------------------------------------------------------- presencia («En línea / Desconectado»)
+PRESENCIA_LOCAL = ARCHIVO_LOCAL.with_name("presencia_local.json")
+EN_LINEA_SEG = 5 * 60  # «En línea» si la última actividad fue hace menos de esto
+
+
+def registrar_actividad_usuario(email: str, online: bool = True) -> None:
+    """Marca la actividad de la persona: last_seen_at = ahora e is_online = TRUE. Con online=False (al cerrar
+    sesión) solo pone is_online = FALSE y deja la última vez activo. Actualiza únicamente esas dos columnas de su
+    propia fila. La cuenta compartida del equipo no se registra."""
+    email = normalizar(email)
+    if not email or "@" not in email:
+        return
+    if _base() is None:
+        with _candado:
+            d = json.loads(PRESENCIA_LOCAL.read_text(encoding="utf-8")) if PRESENCIA_LOCAL.exists() else {}
+            r = d.get(email, {})
+            if online:
+                r["last_seen_at"] = time.time()
+            r["is_online"] = online
+            d[email] = r
+            PRESENCIA_LOCAL.parent.mkdir(exist_ok=True)
+            tmp = PRESENCIA_LOCAL.with_suffix(".tmp")
+            tmp.write_text(json.dumps(d), encoding="utf-8")
+            tmp.replace(PRESENCIA_LOCAL)
+        return
+    _con_tabla(lambda cur: cur.execute(
+        "UPDATE usuarios_app SET last_seen_at = CASE WHEN %s THEN now() ELSE last_seen_at END, is_online = %s "
+        "WHERE email = %s", (online, online, email)))
+
+
+def presencias() -> dict[str, tuple[float | None, bool]]:
+    """{email: (última actividad en segundos epoch o None, is_online)} de todos los usuarios."""
+    if _base() is None:
+        with _candado:
+            d = json.loads(PRESENCIA_LOCAL.read_text(encoding="utf-8")) if PRESENCIA_LOCAL.exists() else {}
+        return {e: (r.get("last_seen_at"), bool(r.get("is_online"))) for e, r in d.items()}
+
+    def _leer(cur):
+        cur.execute("SELECT email, EXTRACT(EPOCH FROM last_seen_at), COALESCE(is_online, FALSE) FROM usuarios_app")
+        return {e: (float(t) if t is not None else None, bool(o)) for e, t, o in cur.fetchall()}
+
+    return _con_tabla(_leer)
+
+
+def conexion(ultima: float | None, online: bool, ahora: float | None = None) -> tuple[bool, str]:
+    """(está en línea, texto): «En línea» si is_online y la actividad fue hace < 5 min; si no, «hace 14 min»,
+    «hoy 09:30», «ayer 18:05», «12/11 10:20» o «sin registro» (hora de Argentina)."""
+    from datetime import datetime, timedelta, timezone
+
+    ahora = ahora or time.time()
+    if ultima is None:
+        return False, "sin registro"
+    if online and ahora - ultima < EN_LINEA_SEG:
+        return True, "En línea"
+    minutos = int((ahora - ultima) // 60)
+    if minutos < 60:
+        return False, "hace un momento" if minutos < 1 else f"hace {minutos} min"
+    ar = timezone(timedelta(hours=-3))  # Argentina no tiene horario de verano
+    t, hoy = datetime.fromtimestamp(ultima, ar), datetime.fromtimestamp(ahora, ar).date()
+    if t.date() == hoy:
+        return False, f"hoy {t:%H:%M}"
+    if t.date() == hoy - timedelta(days=1):
+        return False, f"ayer {t:%H:%M}"
+    return False, f"{t:%d/%m} {t:%H:%M}"

@@ -748,3 +748,46 @@ html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-b
 html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-baseweb="input"],
 html[data-modo="dark"] [data-testid="stMain"]:has(.st-key-amb_asistente) [data-baseweb="textarea"] {
   background-color:#0E1636 !important; border-color:#2E3D72 !important; }
+
+/* ---------- Panel Admin · columna «Conexión» ---------- */
+.amb-con { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; font:600 .8rem var(--sans); color:var(--tx2); }
+.amb-con i { width:8px; height:8px; border-radius:50%; background:#94A3B8; flex:none; }
+.amb-con small { font-weight:500; color:var(--tenue); margin-left:2px; }
+.amb-con small::before { content:"· "; }
+.amb-con.on { color:#15803D; } .amb-con.on i { background:#22C55E; box-shadow:0 0 0 3px rgba(34,197,94,.18); }
+html[data-modo="dark"] .amb-con { color:#CBD5E1; } html[data-modo="dark"] .amb-con small { color:#94A3B8; }
+html[data-modo="dark"] .amb-con.on { color:#4ADE80; }
+
+/* ---------- Oráculo: tablero 0-100 con semáforo, fortalezas y debilidades ---------- */
+.amb-orc-tab { display:grid; grid-template-columns:minmax(200px,240px) 1fr; gap:22px; align-items:center; margin:18px 0 10px;
+  padding:16px 18px; border:1px solid var(--borde); border-radius:14px; background:var(--sup); --c:#004B93; }
+.amb-orc-tab.ok { --c:#0E7A4E; } .amb-orc-tab.aj { --c:#A15C00; } .amb-orc-tab.no { --c:#B42318; }
+.amb-orc-g { display:grid; gap:4px; padding-right:20px; border-right:1px solid var(--borde); }
+.amb-orc-g span { font:700 .7rem var(--sans); letter-spacing:.08em; text-transform:uppercase; color:var(--tenue); }
+.amb-orc-g b { font:800 3rem/1 var(--sans); color:var(--c); font-variant-numeric:tabular-nums; }
+.amb-orc-g b small { font-size:1rem; font-weight:600; color:var(--tenue); margin-left:2px; }
+.amb-orc-g em { display:inline-flex; align-items:center; gap:7px; font:700 .95rem var(--serif); font-style:normal; color:var(--c); }
+.amb-orc-g em i { width:10px; height:10px; border-radius:50%; background:var(--c); box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent); }
+.amb-orc-g p { margin:2px 0 0 !important; font-size:.8rem; color:var(--tx2); }
+.amb-orc-bs { display:grid; gap:11px; }
+.amb-orc-b { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:baseline; }
+.amb-orc-b span { font:600 .84rem var(--sans); color:var(--tx); }
+.amb-orc-b b { font:800 1rem var(--sans); color:var(--titulo); font-variant-numeric:tabular-nums; }
+.amb-orc-b i { grid-column:1 / -1; display:block; height:6px; border-radius:999px; background:rgba(0,75,147,.1); overflow:hidden; }
+.amb-orc-b u { display:block; height:100%; border-radius:999px; text-decoration:none; background:#004B93; }
+.amb-orc-b u.ok { background:#0E7A4E; } .amb-orc-b u.aj { background:#C27803; } .amb-orc-b u.no { background:#B42318; }
+.amb-orc-fd { list-style:none; margin:0 !important; padding:0 !important; display:grid; gap:8px; }
+.amb-orc-fd li { margin:0 !important; padding:10px 12px; border:1px solid var(--borde); border-left:3px solid var(--c); border-radius:10px; background:var(--sup); }
+.amb-orc-fd.ok { --c:#0E7A4E; } .amb-orc-fd.no { --c:#B42318; }
+.amb-orc-fd b { display:block; font:700 .9rem/1.3 var(--sans); color:var(--titulo); }
+.amb-orc-fd p { margin:3px 0 0 !important; font-size:.86rem; line-height:1.45; color:var(--tx); }
+.amb-orc-fd p.aj span { font-weight:700; color:#A15C00; }
+@media (max-width:760px) { .amb-orc-tab { grid-template-columns:1fr; } .amb-orc-g { border-right:0; padding-right:0; border-bottom:1px solid var(--borde); padding-bottom:12px; } }
+html[data-modo="dark"] .amb-orc-tab, html[data-modo="dark"] .amb-orc-fd li { background:#0B1326; border-color:rgba(96,165,250,.18); }
+html[data-modo="dark"] .amb-orc-tab.ok, html[data-modo="dark"] .amb-orc-fd.ok { --c:#4ADE80; }
+html[data-modo="dark"] .amb-orc-tab.aj { --c:#FBBF24; } html[data-modo="dark"] .amb-orc-tab.no, html[data-modo="dark"] .amb-orc-fd.no { --c:#F87171; }
+html[data-modo="dark"] .amb-orc-b i { background:rgba(148,163,184,.18); }
+html[data-modo="dark"] .amb-orc-b u.ok { background:#22C55E; } html[data-modo="dark"] .amb-orc-b u.aj { background:#F59E0B; } html[data-modo="dark"] .amb-orc-b u.no { background:#EF4444; }
+html[data-modo="dark"] .amb-orc-fd p.aj span { color:#FBBF24; }
+html[data-modo="dark"] .amb-orc-fd b, html[data-modo="dark"] .amb-orc-b b { color:#E8F1F8; }
+html[data-modo="dark"] .amb-orc-fd p, html[data-modo="dark"] .amb-orc-b span { color:#CBD5E1; }
