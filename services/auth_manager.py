@@ -438,7 +438,8 @@ def actualizar(email: str, **cambios) -> None:
         p = cambios["permisos"]
         cambios["permisos"] = {"secciones": [s for s in p.get("secciones", []) if s in SECCIONES],
                                "areas": [a for a in p.get("areas", []) if a in AREAS or a == "todas"],
-                               "disenadora": bool(p.get("disenadora"))}
+                               "disenadora": bool(p.get("disenadora")),
+                               "agenda_manager": bool(p.get("agenda_manager"))}
         if cambios["permisos"]["disenadora"] and "contenidos" not in cambios["permisos"]["secciones"]:
             cambios["permisos"]["secciones"].append("contenidos")  # el Estudio de Plantillas vive en Contenidos
     u.update({k: v for k, v in cambios.items() if k in ("estado", "rol", "permisos", "nombre")})
@@ -453,6 +454,13 @@ def es_disenadora(u: dict | None) -> bool:
     if not u:
         return False
     return u.get("rol") == "admin" or bool((u.get("permisos") or {}).get("disenadora"))
+
+
+def es_agenda_manager(u: dict | None) -> bool:
+    """Puede editar, mover, reordenar y eliminar cualquier evento de Agenda: admins y quien tenga el permiso."""
+    if not u:
+        return False
+    return u.get("rol") == "admin" or bool((u.get("permisos") or {}).get("agenda_manager"))
 
 
 def puede(u: dict | None, seccion: str) -> bool:

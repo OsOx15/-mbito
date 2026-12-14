@@ -892,3 +892,30 @@ html[data-modo="dark"] :is([class*="st-key-ag_t_"], [class*="st-key-ag_g_"]) but
 html[data-modo="dark"] .amb-esc th { background:#13224A; color:#E2E8F0; }
 html[data-modo="dark"] .amb-esc td { border-color:rgba(96,165,250,.18); }
 html[data-modo="dark"] .amb-esc td.n { color:#93C5FD; }
+
+/* ---------- Agenda · secciones destacadas, calendario clicable y foco ---------- */
+.st-key-ag_secciones [data-testid="stHorizontalBlock"] { gap:10px; }
+.st-key-ag_secciones button { position:relative; min-height:76px; padding:12px 14px 10px 16px !important; justify-content:flex-start !important;
+  text-align:left; border:1px solid var(--linea, #E2E8F0) !important; border-left:5px solid var(--c) !important; border-radius:12px !important;
+  background:var(--panel, #fff) !important; color:var(--tx) !important; box-shadow:none; transition:box-shadow .15s, background .15s, transform .15s; }
+.st-key-ag_secciones button:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(15,23,42,.08); border-color:var(--c) !important; }
+.st-key-ag_secciones button [data-testid="stIconMaterial"] { color:var(--c); font-size:1.35rem; align-self:flex-start; margin-top:1px; }
+.st-key-ag_secciones button p { margin:0; text-align:left; font:700 .86rem/1.25 var(--sans) !important; color:inherit; }
+.st-key-ag_secciones button p strong { display:block; margin-top:4px; font:800 1.45rem/1 var(--sans); color:var(--c); }
+.st-key-ag_secciones button[kind="primary"], .st-key-ag_secciones button[data-testid="stBaseButton-primary"] {
+  background:color-mix(in srgb, var(--c) 10%, #fff) !important; border-color:var(--c) !important; border-left-width:5px !important;
+  box-shadow:0 0 0 1px var(--c), 0 6px 18px color-mix(in srgb, var(--c) 22%, transparent); }
+html[data-modo="dark"] .st-key-ag_secciones button { background:#0B1326 !important; border-color:rgba(96,165,250,.18) !important; border-left-color:var(--c) !important; color:#E2E8F0 !important; }
+html[data-modo="dark"] .st-key-ag_secciones button p strong { color:color-mix(in srgb, var(--c) 60%, #fff); }
+html[data-modo="dark"] .st-key-ag_secciones button [data-testid="stIconMaterial"] { color:color-mix(in srgb, var(--c) 60%, #fff); }
+html[data-modo="dark"] .st-key-ag_secciones :is(button[kind="primary"], button[data-testid="stBaseButton-primary"]) {
+  background:color-mix(in srgb, var(--c) 24%, #0B1326) !important; border-color:var(--c) !important;
+  box-shadow:0 0 0 1px var(--c), 0 6px 20px color-mix(in srgb, var(--c) 30%, transparent); }
+a.amb-ag-pill, a.amb-ag-pill:visited { text-decoration:none !important; cursor:pointer; transition:filter .12s, transform .12s; }
+a.amb-ag-pill:hover { filter:brightness(1.12); transform:translateX(1px); color:#fff !important; }
+a.amb-ag-mas { text-decoration:none !important; cursor:pointer; } a.amb-ag-mas:hover { color:var(--tx) !important; text-decoration:underline !important; }
+.st-key-ag_foco_in { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden; opacity:0; pointer-events:none; }
+[class*="st-key-ag_t_"] { scroll-margin:120px; transition:box-shadow .3s, border-color .3s; }
+[class*="st-key-ag_t_"].amb-ag-foco { border-color:#38BDF8 !important; box-shadow:0 0 0 2px #38BDF8, 0 0 22px rgba(56,189,248,.45) !important;
+  animation:ambAgFoco 2.6s ease-out; }
+@keyframes ambAgFoco { 0% { background:rgba(56,189,248,.16); } 100% { background:transparent; } }

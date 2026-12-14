@@ -58,6 +58,7 @@ def _guardar_usuario(email: str, yo: str) -> None:
     areas = [a for a, n in AREA_OPC.items() if n in (k("areas") or [])]
     _cambiar(email, "Guardaste los cambios.", rol=rol,
              permisos={"secciones": secciones, "areas": areas or ["todas"], "disenadora": bool(k("dis")),
+                       "agenda_manager": bool(k("agm")),
                        "apagadas": apagadas})
 
 
@@ -96,7 +97,9 @@ def _usuarios(lista: list[dict], yo: str) -> None:
               ", ".join(n for s, n in am.SECCIONES.items() if am.puede({"permisos": u.get("permisos") or {}}, s)) or "—",
               "Planillas": "Todas" if u["rol"] == "admin" else
               ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
-              "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else ""}
+              "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else "",
+              "Agenda Manager": "Admin" if u["rol"] == "admin" else
+              "Sí" if (u.get("permisos") or {}).get("agenda_manager") else ""}
              for u in resto]
     # tabla HTML (no st.dataframe): sigue el modo claro/oscuro de la app, que el grid de Streamlit no toma
     cols = list(filas[0])
@@ -130,6 +133,10 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             st.checkbox(":material/palette: Diseñadora / Plantillas Master", value=bool(p.get("disenadora")), key=f"adm_dis_{e}",
                         help="Edita las plantillas oficiales de Contenidos y sus candados. No puede cambiar roles "
                              "ni entrar a este panel. Solo un admin lo asigna o lo quita.")
+            st.checkbox(":material/edit_calendar: Agenda Manager", value=bool(p.get("agenda_manager")),
+                        key=f"adm_agm_{e}",
+                        help="Edita, cambia de fecha, reordena y elimina cualquier evento de Agenda (también los del "
+                             "radar y los de otros compañeros). Los admins ya lo tienen.")
         with c2:
             st.markdown("**Secciones**")
             cols = st.columns(3)

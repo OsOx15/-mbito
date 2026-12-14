@@ -54,7 +54,8 @@ CATEGORIAS = {  # nombre -> (color, ícono, qué entra)
 RELEVANCIAS = ("Alta", "Media", "Radar / Seguimiento")
 FUENTES = ("Radar Automático", "Manual", "Carga IA", "Calendario Base")
 CAMPOS = ("id", "titulo", "categoria", "fecha_inicio", "hora_inicio", "fecha_fin", "lugar", "descripcion",
-          "relevancia", "es_anual_fijo", "fuente", "creado_por", "created_at")
+          "relevancia", "es_anual_fijo", "fuente", "creado_por", "created_at", "orden_prioridad")
+ORDEN_DEFECTO = 100
 
 TABLAS = [
     """CREATE TABLE IF NOT EXISTS agenda_eventos (
@@ -74,6 +75,7 @@ TABLAS = [
     )""",
     "CREATE UNIQUE INDEX IF NOT EXISTS agenda_eventos_unico ON agenda_eventos ((lower(btrim(titulo))), fecha_inicio)",
     "CREATE INDEX IF NOT EXISTS agenda_eventos_fecha ON agenda_eventos (fecha_inicio)",
+    "ALTER TABLE agenda_eventos ADD COLUMN IF NOT EXISTS orden_prioridad INT DEFAULT 100",
     """CREATE TABLE IF NOT EXISTS agenda_sync_log (
         id              SERIAL PRIMARY KEY,
         ciclo_key       TEXT UNIQUE NOT NULL,
@@ -344,8 +346,8 @@ def listar(desde: str | None = None, hasta: str | None = None) -> list[dict]:
                         "coalesce(to_char(hora_inicio,'HH24:MI'),''), coalesce(to_char(fecha_fin,'YYYY-MM-DD'),''), "
                         "coalesce(lugar,''), coalesce(descripcion,''), coalesce(relevancia,'Alta'), "
                         "coalesce(es_anual_fijo,false), coalesce(fuente,''), coalesce(creado_por,''), "
-                        "to_char(created_at,'YYYY-MM-DD HH24:MI') FROM agenda_eventos ORDER BY fecha_inicio, "
-                        "hora_inicio NULLS FIRST, id")
+                        "to_char(created_at,'YYYY-MM-DD HH24:MI'), coalesce(orden_prioridad, 100) "
+                        "FROM agenda_eventos ORDER BY fecha_inicio, orden_prioridad, hora_inicio NULLS LAST, id")
             return [dict(zip(CAMPOS, f)) for f in cur.fetchall()]
         items = _con_tablas(_leer)
     out = []
@@ -355,9 +357,16 @@ def listar(desde: str | None = None, hasta: str | None = None) -> list[dict]:
             continue
         if hasta and x["fecha_inicio"] > hasta:
             continue
+        x.setdefault("orden_prioridad", ORDEN_DEFECTO)
         out.append(x)
-    out.sort(key=lambda x: (x["fecha_inicio"], x.get("hora_inicio") or "", x.get("id") or 0))
+    out.sort(key=_clave_orden)
     return out
+
+
+def _clave_orden(x: dict) -> tuple:
+    """Fecha, prioridad que fija el equipo y hora (los de todo el día van después de los que tienen hora)."""
+    return (x["fecha_inicio"], int(x.get("orden_prioridad") or ORDEN_DEFECTO),
+            x.get("hora_inicio") or "99:99", x.get("id") or 0)
 
 
 def similares(titulo: str, fecha: str, excluir: int | None = None) -> list[dict]:
@@ -381,6 +390,8 @@ def guardar(datos: dict, autor: str, id_evento: int | None = None) -> tuple[int,
     no duplica: actualiza sede, hora y descripción vacías y devuelve (id_existente, False)."""
     ev = limpiar(datos)
     autor = (autor or "")[:120]
+    orden = datos.get("orden_prioridad")
+    orden = max(1, min(999, int(orden))) if str(orden or "").strip().lstrip("-").isdigit() else None
     if _base() is None:
         with _candado:
             items = _leer_json(ARCHIVO_LOCAL, [])
@@ -388,6 +399,8 @@ def guardar(datos: dict, autor: str, id_evento: int | None = None) -> tuple[int,
                 for x in items:
                     if x["id"] == id_evento:
                         x.update(ev)
+                        if orden is not None:
+                            x["orden_prioridad"] = orden
                         _escribir_json(ARCHIVO_LOCAL, items)
                         return id_evento, False
                 raise ErrorAgenda("Ese evento ya no existe.")
@@ -399,7 +412,8 @@ def guardar(datos: dict, autor: str, id_evento: int | None = None) -> tuple[int,
                     _escribir_json(ARCHIVO_LOCAL, items)
                     return x["id"], False
             nuevo = max((x["id"] for x in items), default=0) + 1
-            items.append({**ev, "id": nuevo, "creado_por": autor, "created_at": f"{ahora():%Y-%m-%d %H:%M}"})
+            items.append({**ev, "id": nuevo, "creado_por": autor, "created_at": f"{ahora():%Y-%m-%d %H:%M}",
+                          "orden_prioridad": orden or ORDEN_DEFECTO})
             _escribir_json(ARCHIVO_LOCAL, items)
             return nuevo, True
 
@@ -413,6 +427,8 @@ def guardar(datos: dict, autor: str, id_evento: int | None = None) -> tuple[int,
                         "WHERE id=%s RETURNING id", valores + (id_evento,))
             if not cur.fetchone():
                 raise ErrorAgenda("Ese evento ya no existe.")
+            if orden is not None:
+                cur.execute("UPDATE agenda_eventos SET orden_prioridad=%s WHERE id=%s", (orden, id_evento))
             return id_evento, False
         cur.execute("INSERT INTO agenda_eventos (titulo, categoria, fecha_inicio, hora_inicio, fecha_fin, lugar, "
                     "descripcion, relevancia, es_anual_fijo, fuente, creado_por) "
@@ -446,6 +462,54 @@ def eliminar(id_evento: int) -> None:
             _escribir_json(ARCHIVO_LOCAL, [x for x in items if x["id"] != id_evento])
         return
     _con_tablas(lambda cur: cur.execute("DELETE FROM agenda_eventos WHERE id = %s", (id_evento,)))
+
+
+def _uno(id_evento: int) -> dict:
+    for x in listar():
+        if x["id"] == id_evento:
+            return x
+    raise ErrorAgenda("Ese evento ya no existe.")
+
+
+def mover_fecha(id_evento: int, nueva: dt.date | str) -> dict:
+    """Cambia la fecha de un evento (postergaciones). Si dura varios días, corre también la fecha de fin."""
+    ev = _uno(id_evento)
+    nueva = dt.date.fromisoformat(_fecha(nueva))
+    salto = nueva - dt.date.fromisoformat(ev["fecha_inicio"])
+    datos = {**ev, "fecha_inicio": nueva.isoformat()}
+    if ev.get("fecha_fin"):
+        datos["fecha_fin"] = (dt.date.fromisoformat(ev["fecha_fin"]) + salto).isoformat()
+    guardar(datos, ev.get("creado_por", ""), id_evento)
+    return datos
+
+
+def mover_orden(id_evento: int, paso: int) -> bool:
+    """Sube (paso=-1) o baja (paso=+1) un evento entre los del mismo día. Renumera el día de 10 en 10 para que el
+    orden quede firme aunque varios tuvieran la misma prioridad. Devuelve False si ya estaba en el borde."""
+    ev = _uno(id_evento)
+    dia = [x for x in listar(ev["fecha_inicio"], ev["fecha_inicio"]) if x["fecha_inicio"] == ev["fecha_inicio"]]
+    ids = [x["id"] for x in dia]
+    i = ids.index(id_evento)
+    j = i + (1 if paso > 0 else -1)
+    if not 0 <= j < len(ids):
+        return False
+    ids[i], ids[j] = ids[j], ids[i]
+    nuevos = {id_: (n + 1) * 10 for n, id_ in enumerate(ids)}
+    if _base() is None:
+        with _candado:
+            items = _leer_json(ARCHIVO_LOCAL, [])
+            for x in items:
+                if x["id"] in nuevos:
+                    x["orden_prioridad"] = nuevos[x["id"]]
+            _escribir_json(ARCHIVO_LOCAL, items)
+        return True
+
+    def _escribir(cur):
+        for id_, orden in nuevos.items():
+            cur.execute("UPDATE agenda_eventos SET orden_prioridad=%s WHERE id=%s", (orden, id_))
+
+    _con_tablas(_escribir)
+    return True
 
 
 def mover_si_cambio(ev: dict) -> str:

@@ -5,11 +5,14 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import html
+import json
 import logging
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from services import agenda_editorial as ae
+from services import auth_manager as am
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
@@ -20,6 +23,32 @@ PERIODOS = ("Esta semana", "Próximos 30 días", "Todo el año")
 VISTAS = (":material/view_agenda: Línea de tiempo", ":material/calendar_view_month: Calendario mensual")
 CORTOS = {"Eventos Relevantes del Año": "Relevantes del año", "Política Internacional": "Política internacional",
           "Política Nacional": "Política nacional", "Economía y Finanzas": "Economía y finanzas"}
+SECCIONES = [(TODOS, "#004B93", ":material/apps:", "Todos")] + [
+    (c, v[0], v[1], CORTOS[c]) for c, v in ae.CATEGORIAS.items()]
+TOPE_LISTA = 60
+
+# Clic en un evento del calendario: si su tarjeta está en el desglose, scroll suave y resaltado; si no (filtro o
+# tope), le pasa el id al servidor por un campo oculto para que la muestre y después la enfoca. El código se instala
+# en la página principal (no en el iframe del componente, que Streamlit reemplaza y deja sin efecto sus escuchas).
+AG_JS = """(function(){
+const D=document;
+window.ambAgFoco=function(id){const el=D.querySelector('.st-key-ag_t_'+id);if(!el)return false;
+ el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.remove('amb-ag-foco');void el.offsetWidth;
+ el.classList.add('amb-ag-foco');clearTimeout(el._agT);el._agT=setTimeout(function(){el.classList.remove('amb-ag-foco')},2800);
+ return true};
+window.ambAgIr=function(id){let n=0;clearInterval(window._agIr);
+ window._agIr=setInterval(function(){if(window.ambAgFoco(id)||++n>40)clearInterval(window._agIr)},150)};
+D.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('a[data-ev]');if(!a)return;
+ e.preventDefault();e.stopPropagation();const id=a.getAttribute('data-ev');if(window.ambAgFoco(id))return;
+ const inp=D.querySelector('.st-key-ag_foco_in input');if(!inp)return;
+ const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+ inp.focus();set.call(inp,id+'|'+Date.now());inp.dispatchEvent(new Event('input',{bubbles:true}));
+ inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));
+ inp.blur()},true);
+})();"""
+FOCO_JS = """<script>(function(){const P=window.parent,D=P.document;
+if(!D.getElementById('amb-ag-js')){const s=D.createElement('script');s.id='amb-ag-js';s.textContent=__CODIGO__;D.head.appendChild(s)}
+const foco=__FOCO__;if(foco&&P.ambAgIr)P.ambAgIr(foco);})();</script>"""
 
 
 # ---------------------------------------------------------------- datos y ayudas
@@ -64,9 +93,10 @@ def _fecha_texto(ev: dict) -> str:
 
 
 def _puede_editar(ev: dict, u: dict | None) -> bool:
+    """Agenda Manager (y admins): cualquier evento. El resto: solo los que cargó cada uno."""
     if not u:
         return False
-    if u.get("rol") == "admin":
+    if am.es_agenda_manager(u):
         return True
     quien = {str(u.get("nombre") or "").strip().lower(), str(u.get("email") or "").strip().lower()} - {""}
     return str(ev.get("creado_por") or "").strip().lower() in quien
@@ -134,7 +164,7 @@ def _cabecera(u: dict | None) -> None:
 
 # ---------------------------------------------------------------- alta (individual, IA, hitos)
 
-def _form_evento(prefijo: str, ev: dict | None = None) -> dict:
+def _form_evento(prefijo: str, ev: dict | None = None, prioridad: bool = False) -> dict:
     ev = ev or {}
     c1, c2 = st.columns([2, 1.2])
     titulo = c1.text_input("Título", value=ev.get("titulo", ""), key=f"{prefijo}_tit", max_chars=160,
@@ -158,10 +188,16 @@ def _form_evento(prefijo: str, ev: dict | None = None) -> dict:
                                default=ev.get("relevancia") if ev.get("relevancia") in ae.RELEVANCIAS else "Alta")
     desc = st.text_area("Descripción breve", value=ev.get("descripcion", ""), key=f"{prefijo}_desc", height=80,
                         max_chars=1200, placeholder="Por qué importa, en una o dos oraciones.")
-    anual = st.checkbox("Es evento anual fijo", value=bool(ev.get("es_anual_fijo")), key=f"{prefijo}_anual")
-    return {"titulo": titulo, "categoria": categoria, "fecha_inicio": ini, "fecha_fin": fin or "",
-            "hora_inicio": hora or "", "lugar": lugar, "descripcion": desc, "relevancia": rel or "Alta",
-            "es_anual_fijo": anual}
+    c1, c2 = st.columns([1.4, 1])
+    anual = c1.checkbox("Es evento anual fijo", value=bool(ev.get("es_anual_fijo")), key=f"{prefijo}_anual")
+    datos = {"titulo": titulo, "categoria": categoria, "fecha_inicio": ini, "fecha_fin": fin or "",
+             "hora_inicio": hora or "", "lugar": lugar, "descripcion": desc, "relevancia": rel or "Alta",
+             "es_anual_fijo": anual}
+    if prioridad:
+        datos["orden_prioridad"] = c2.number_input(
+            "Prioridad en el día", 1, 999, int(ev.get("orden_prioridad") or ae.ORDEN_DEFECTO), step=10,
+            key=f"{prefijo}_prio", help="Ordena los eventos de un mismo día: el número más bajo va primero.")
+    return datos
 
 
 def _alta_individual(u: dict | None) -> None:
@@ -338,15 +374,25 @@ def _panel_gcal() -> None:
 
 # ---------------------------------------------------------------- filtros
 
-def _filtros(eventos: list[dict]) -> tuple[str, str, str, str]:
+def _filtros(eventos: list[dict]) -> tuple[str, str, str]:
     hoy = ae.hoy().isoformat()
     proximos = [e for e in eventos if (e.get("fecha_fin") or e["fecha_inicio"]) >= hoy]
     cuenta = {c: sum(e["categoria"] == c for e in proximos) for c in ae.CATEGORIAS}
-    opciones = [TODOS] + list(ae.CATEGORIAS)
-    etiquetas = {TODOS: f"Todos · {len(proximos)}",
-                 **{c: f"{ae.CATEGORIAS[c][1]} {CORTOS[c]} · {cuenta[c]}" for c in ae.CATEGORIAS}}
-    cal = st.pills("Calendario", opciones, key="ag_f_cal", default=TODOS, format_func=lambda o: etiquetas[o],
-                   label_visibility="collapsed") or TODOS
+    s = st.session_state
+    cal = s.get("ag_cal", TODOS)
+
+    def _elegir(c):
+        s["ag_cal"] = c
+
+    colores = "".join(f".st-key-ag_sec_{i}{{--c:{color}}}" for i, (_, color, _, _) in enumerate(SECCIONES))
+    st.markdown(f"<style>{colores}</style>", unsafe_allow_html=True)
+    with st.container(key="ag_secciones"):
+        cols = st.columns(len(SECCIONES))
+        for i, (c, _, icono, nombre) in enumerate(SECCIONES):
+            n = len(proximos) if c == TODOS else cuenta[c]
+            cols[i].button(f"{nombre}  \n**{n}**", icon=icono, key=f"ag_sec_{i}", on_click=_elegir, args=(c,),
+                           type="primary" if c == cal else "secondary", use_container_width=True,
+                           help=f"{n} próximo" + ("" if n == 1 else "s") + (f" · {ae.CATEGORIAS[c][2]}" if c != TODOS else ""))
     c1, c2 = st.columns([1.6, 1.4])
     buscar = c1.text_input("Buscar", key="ag_f_txt", placeholder="Buscar por palabra (BCRA, Senado, Fed…)",
                            label_visibility="collapsed")
@@ -390,8 +436,10 @@ def _tarjeta(ev: dict, u: dict | None, prefijo: str) -> None:
     cuenta = _cuenta(ev)
     rel = ev.get("relevancia") or "Media"
     clase_rel = {"Alta": "alta", "Media": "media"}.get(rel, "radar")
+    manager = am.es_agenda_manager(u)
     with st.container(border=True, key=f"{prefijo}_{ev['id']}"):
-        c_fecha, c_txt, c_acc = st.columns([0.9, 5.2, 1.9], vertical_alignment="center")
+        c_fecha, c_txt, c_acc = st.columns([0.9, 5.0, 2.3] if manager else [0.9, 5.2, 1.9],
+                                           vertical_alignment="center")
         c_fecha.markdown(
             f'<div class="amb-ag-dia" style="--c:{color}"><b>{ini.day}</b><span>{MESES[ini.month - 1][:3]}</span>'
             f'<em class="{"hoy" if cuenta in ("Hoy", "En curso", "Mañana") else ""}">{html.escape(cuenta)}</em></div>',
@@ -399,37 +447,95 @@ def _tarjeta(ev: dict, u: dict | None, prefijo: str) -> None:
         lugar = f' · <span class="amb-ag-lugar">{html.escape(ev["lugar"])}</span>' if ev.get("lugar") else ""
         desc = f'<p class="amb-ag-desc">{html.escape(ev["descripcion"])}</p>' if ev.get("descripcion") else ""
         c_txt.markdown(
-            f'<div class="amb-ag-card">{_badge(ev["categoria"])}<span class="amb-ag-rel {clase_rel}">'
+            f'<div class="amb-ag-card" id="evento-{ev["id"]}">{_badge(ev["categoria"])}<span class="amb-ag-rel {clase_rel}">'
             f'{html.escape(rel)}</span>{"<span class=amb-ag-fijo>Anual</span>" if ev.get("es_anual_fijo") else ""}'
             f'<h4>{html.escape(ev["titulo"])}</h4><div class="amb-ag-meta">{html.escape(_fecha_texto(ev))}{lugar}</div>'
             f'{desc}</div>', unsafe_allow_html=True)
         with c_acc:
             st.link_button("Agregar a Google Calendar", ae.link_google(ev), icon=":material/calendar_add_on:",
                            use_container_width=True)
-            if _puede_editar(ev, u):
+            if not _puede_editar(ev, u):
+                return
+            if manager:
                 e1, e2 = st.columns(2)
                 if e1.button("Editar", icon=":material/edit:", key=f"{prefijo}_ed_{ev['id']}", use_container_width=True):
                     _dialogo_editar(ev, u)
-                with e2.popover("", icon=":material/delete_outline:", help="Eliminar", use_container_width=True):
-                    st.caption(f"¿Eliminar «{ev['titulo']}» de la agenda? No se puede deshacer.")
-                    if st.button("Sí, eliminar", type="primary", key=f"{prefijo}_del_{ev['id']}"):
-                        try:
-                            ae.eliminar(ev["id"])
-                            st.session_state["ag_msg"] = ("success", f"Eliminaste «{ev['titulo']}».")
-                        except Exception:
-                            logging.exception("Agenda: eliminar")
-                            st.session_state["ag_msg"] = ("warning", "No se pudo eliminar ahora.")
-                        st.rerun()
+                with e2.popover("Mover fecha", icon=":material/event_repeat:", use_container_width=True):
+                    _mover_fecha(ev, prefijo)
+                o1, o2, o3 = st.columns(3)
+                o1.button("Subir", icon=":material/arrow_upward:", key=f"{prefijo}_up_{ev['id']}",
+                          on_click=_reordenar, args=(ev, -1), use_container_width=True,
+                          help="Sube el evento entre los de ese día")
+                o2.button("Bajar", icon=":material/arrow_downward:", key=f"{prefijo}_dn_{ev['id']}",
+                          on_click=_reordenar, args=(ev, 1), use_container_width=True,
+                          help="Baja el evento entre los de ese día")
+                papelera = o3
+            else:
+                e1, papelera = st.columns(2)
+                if e1.button("Editar", icon=":material/edit:", key=f"{prefijo}_ed_{ev['id']}", use_container_width=True):
+                    _dialogo_editar(ev, u)
+            with papelera.popover("", icon=":material/delete_outline:", help="Eliminar", use_container_width=True):
+                st.caption(f"¿Eliminar «{ev['titulo']}» de la agenda? No se puede deshacer.")
+                if st.button("Sí, eliminar", type="primary", key=f"{prefijo}_del_{ev['id']}"):
+                    try:
+                        ae.eliminar(ev["id"])
+                        st.session_state["ag_msg"] = ("success", f"Eliminaste «{ev['titulo']}».")
+                    except Exception:
+                        logging.exception("Agenda: eliminar")
+                        st.session_state["ag_msg"] = ("warning", "No se pudo eliminar ahora.")
+                    st.rerun()
+
+
+def _reordenar(ev: dict, paso: int) -> None:
+    try:
+        if not ae.mover_orden(ev["id"], paso):
+            st.session_state["ag_msg"] = ("info", f"«{ev['titulo']}» ya es el {'primero' if paso < 0 else 'último'} "
+                                                  "de ese día.")
+        st.session_state["ag_foco"] = ev["id"]
+    except Exception:
+        logging.exception("Agenda: reordenar")
+        st.session_state["ag_msg"] = ("warning", "No se pudo cambiar el orden ahora.")
+
+
+def _mover_fecha(ev: dict, prefijo: str) -> None:
+    ini = _f(ev["fecha_inicio"])
+    st.caption(f"Ahora: {_fecha_texto(ev)}")
+    c1, c2, c3 = st.columns(3)
+    salto = None
+    if c1.button("−1 día", key=f"{prefijo}_m1_{ev['id']}", use_container_width=True):
+        salto = ini - dt.timedelta(days=1)
+    if c2.button("+1 día", key=f"{prefijo}_p1_{ev['id']}", use_container_width=True):
+        salto = ini + dt.timedelta(days=1)
+    if c3.button("+7 días", key=f"{prefijo}_p7_{ev['id']}", use_container_width=True):
+        salto = ini + dt.timedelta(days=7)
+    nueva = st.date_input("Nueva fecha", value=ini, key=f"{prefijo}_nf_{ev['id']}", format="DD/MM/YYYY")
+    if st.button("Mover a esa fecha", icon=":material/event_repeat:", type="primary", key=f"{prefijo}_mv_{ev['id']}",
+                 use_container_width=True, disabled=nueva == ini):
+        salto = nueva
+    if salto:
+        try:
+            ae.mover_fecha(ev["id"], salto)
+            st.session_state["ag_msg"] = ("success", f"Moviste «{ev['titulo']}» al {salto.day} de "
+                                                     f"{MESES[salto.month - 1]} de {salto.year}.")
+            st.session_state["ag_foco"] = ev["id"]
+            st.session_state["ag_mes"] = (salto.year, salto.month)
+        except ae.ErrorAgenda as e:
+            st.session_state["ag_msg"] = ("warning", str(e))
+        except Exception:
+            logging.exception("Agenda: mover fecha")
+            st.session_state["ag_msg"] = ("warning", "No se pudo mover la fecha ahora.")
+        st.rerun()
 
 
 @st.dialog("Editar evento", width="large")
 def _dialogo_editar(ev: dict, u: dict | None) -> None:
     prefijo = f"ag_ed{ev['id']}"
-    datos = _form_evento(prefijo, ev)
+    datos = _form_evento(prefijo, ev, prioridad=am.es_agenda_manager(u))
     if st.button("Guardar cambios", icon=":material/save:", type="primary", key=f"{prefijo}_ok"):
         try:
             ae.guardar({**datos, "fuente": ev.get("fuente") or "Manual"}, ev.get("creado_por", ""), ev["id"])
             st.session_state["ag_msg"] = ("success", "Guardaste los cambios.")
+            st.session_state["ag_foco"] = ev["id"]
             st.rerun()
         except ae.ErrorAgenda as e:
             st.error(str(e))
@@ -438,21 +544,26 @@ def _dialogo_editar(ev: dict, u: dict | None) -> None:
             st.error("No se pudo guardar ahora.")
 
 
-def _linea_de_tiempo(eventos: list[dict], u: dict | None) -> None:
+def _linea_de_tiempo(eventos: list[dict], u: dict | None, foco: dict | None = None) -> None:
+    visibles = eventos[:TOPE_LISTA]
+    if foco and all(e["id"] != foco["id"] for e in visibles):  # lo pidieron desde el calendario: que aparezca
+        visibles = sorted(visibles + [foco], key=ae._clave_orden)
+    eventos_total = len(eventos)
+    eventos = visibles
     if not eventos:
         st.markdown('<div class="amb-ag-vacio">No hay eventos con estos filtros. Probá con «Todo el año», otro '
                     'calendario o tocá «Actualizar radar ahora».</div>', unsafe_allow_html=True)
         return
     mes_actual = None
-    for ev in eventos[:60]:
+    for ev in eventos:
         ini = _f(ev["fecha_inicio"])
         if (ini.year, ini.month) != mes_actual:
             mes_actual = (ini.year, ini.month)
             st.markdown(f'<div class="amb-ag-mes">{MESES[ini.month - 1].capitalize()} {ini.year}</div>',
                         unsafe_allow_html=True)
         _tarjeta(ev, u, "ag_t")
-    if len(eventos) > 60:
-        st.caption(f"Se muestran los primeros 60 de {len(eventos)}: usá los filtros para acotar.")
+    if eventos_total > TOPE_LISTA:
+        st.caption(f"Se muestran los primeros {TOPE_LISTA} de {eventos_total}: usá los filtros para acotar.")
 
 
 # ---------------------------------------------------------------- grilla mensual
@@ -489,10 +600,11 @@ def _grilla(eventos: list[dict], u: dict | None) -> None:
             evs = por_dia.get(d.isoformat(), []) if d.month == mes else []
             clase = " ".join(c for c in ("fuera" if d.month != mes else "", "hoy" if d == hoy else "",
                                          "sel" if s.get("ag_dia") == d.isoformat() else "") if c)
-            pills = "".join(f'<span class="amb-ag-pill" style="--c:{ae.CATEGORIAS[e["categoria"]][0]}" '
-                            f'title="{html.escape(e["titulo"])}">{html.escape(e["titulo"][:26])}</span>'
-                            for e in evs[:3])
-            mas = f'<span class="amb-ag-mas">+{len(evs) - 3} más</span>' if len(evs) > 3 else ""
+            pills = "".join(f'<a class="amb-ag-pill" href="#evento-{e["id"]}" data-ev="{e["id"]}" '
+                            f'style="--c:{ae.CATEGORIAS[e["categoria"]][0]}" title="{html.escape(e["titulo"])} · '
+                            f'ver en el desglose">{html.escape(e["titulo"][:26])}</a>' for e in evs[:3])
+            mas = (f'<a class="amb-ag-mas" href="#evento-{evs[3]["id"]}" data-ev="{evs[3]["id"]}">+{len(evs) - 3} '
+                   f'más</a>' if len(evs) > 3 else "")
             tds.append(f'<td class="{clase}"><b>{d.day}</b>{pills}{mas}</td>')
         filas.append("<tr>" + "".join(tds) + "</tr>")
     leyenda = "".join(f'<span><i style="background:{c[0]}"></i>{html.escape(CORTOS[n])}</span>'
@@ -501,20 +613,10 @@ def _grilla(eventos: list[dict], u: dict | None) -> None:
                 f'<tbody>{"".join(filas)}</tbody></table></div><div class="amb-ag-leyenda">{leyenda}</div>',
                 unsafe_allow_html=True)
 
-    dias = sorted(por_dia)
-    if not dias:
+    if not por_dia:
         st.caption("No hay eventos este mes con los filtros elegidos.")
-        return
-    etiqueta = lambda iso: f"{DIAS[_f(iso).weekday()]} {_f(iso).day} · {len(por_dia[iso])}"
-    elegido = st.pills("Ver el día", dias, key="ag_dia", format_func=etiqueta, selection_mode="single")
-    if elegido:
-        ver = por_dia[elegido]
-        st.markdown(f'<div class="amb-ag-mes">{DIAS_LARGOS[_f(elegido).weekday()].capitalize()} {_f(elegido).day} '
-                    f'de {MESES[_f(elegido).month - 1]}</div>', unsafe_allow_html=True)
-        for ev in ver:
-            _tarjeta(ev, u, "ag_g")
     else:
-        st.caption("Elegí un día para ver la ficha completa de sus eventos.")
+        st.caption("Tocá un evento del calendario para ir a su ficha en el desglose de abajo.")
 
 
 # ---------------------------------------------------------------- página
@@ -526,9 +628,19 @@ def mostrar(u: dict | None) -> None:
         _panel_alta(u)
     elif s.get("ag_panel") == "gcal":
         _panel_gcal()
+    # pedido de foco desde el calendario (evento oculto por filtros o por el tope de la lista)
+    pedido = str(s.get("ag_foco_in") or "").split("|")[0]
+    if pedido.isdigit():
+        s["ag_foco"] = int(pedido)
+    s["ag_foco_in"] = ""
+    st.text_input("foco", key="ag_foco_in", label_visibility="collapsed")
     eventos = _eventos()
     cal, buscar, periodo = _filtros(eventos)
-    st.markdown('<div class="amb-ag-seccion">Próximos eventos</div>', unsafe_allow_html=True)
-    _linea_de_tiempo(_filtrar(eventos, cal, buscar, periodo), u)
-    st.markdown('<div class="amb-ag-seccion amb-ag-sep">Calendario del mes</div>', unsafe_allow_html=True)
+    st.markdown('<div class="amb-ag-seccion">Calendario del mes</div>', unsafe_allow_html=True)
     _grilla(_filtrar(eventos, cal, buscar, None), u)
+    foco_id = s.pop("ag_foco", None)
+    foco = next((e for e in eventos if e["id"] == foco_id), None)
+    st.markdown('<div class="amb-ag-seccion amb-ag-sep">Próximos eventos</div>', unsafe_allow_html=True)
+    _linea_de_tiempo(_filtrar(eventos, cal, buscar, periodo), u, foco)
+    components.html(FOCO_JS.replace("__CODIGO__", json.dumps(AG_JS)).replace("__FOCO__", json.dumps(foco_id)),
+                    height=0)
