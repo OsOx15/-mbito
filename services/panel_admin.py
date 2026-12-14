@@ -54,9 +54,11 @@ def _guardar_usuario(email: str, yo: str) -> None:
         st.session_state["adm_err"] = "No podés sacarte el rol de admin a vos mismo."
         return
     secciones = [s for s in am.SECCIONES if k(f"s_{s}")]
+    apagadas = [s for s in am.POR_DEFECTO if s not in secciones]
     areas = [a for a, n in AREA_OPC.items() if n in (k("areas") or [])]
     _cambiar(email, "Guardaste los cambios.", rol=rol,
-             permisos={"secciones": secciones, "areas": areas or ["todas"], "disenadora": bool(k("dis"))})
+             permisos={"secciones": secciones, "areas": areas or ["todas"], "disenadora": bool(k("dis")),
+                       "apagadas": apagadas})
 
 
 def _suspender(email: str, yo: str, estado: str) -> None:
@@ -91,7 +93,7 @@ def _usuarios(lista: list[dict], yo: str) -> None:
     filas = [{"Nombre": u["nombre"], "Email": u["email"], "Conexión": conex[u["email"]], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
               "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
               "Secciones": "Todas" if u["rol"] == "admin" else
-              ", ".join(am.SECCIONES[s] for s in (u.get("permisos") or {}).get("secciones", []) if s in am.SECCIONES) or "—",
+              ", ".join(n for s, n in am.SECCIONES.items() if am.puede({"permisos": u.get("permisos") or {}}, s)) or "—",
               "Planillas": "Todas" if u["rol"] == "admin" else
               ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
               "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else ""}
@@ -132,7 +134,7 @@ def _usuarios(lista: list[dict], yo: str) -> None:
             st.markdown("**Secciones**")
             cols = st.columns(3)
             for i, (s, n) in enumerate(am.SECCIONES.items()):
-                cols[i % 3].checkbox(n, value=s in p.get("secciones", []), key=f"adm_s_{s}_{e}")
+                cols[i % 3].checkbox(n, value=am.puede({"permisos": p}, s), key=f"adm_s_{s}_{e}")
             st.multiselect("Áreas de Planillas", list(AREA_OPC.values()),
                            default=[AREA_OPC[a] for a in p.get("areas", []) if a in AREA_OPC] or ["Todas"],
                            key=f"adm_areas_{e}")

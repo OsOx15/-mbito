@@ -939,6 +939,29 @@ def pagina_cerebro() -> None:
     cerebro.mostrar(st.session_state.get("usuario"))
 
 
+def pagina_agenda() -> None:
+    from agenda_editorial import pagina as agenda  # se carga recién al abrir la pestaña
+
+    st.markdown(iconos.barra("Agenda", "Lo que viene para la redacción, en cuatro calendarios", "agenda"),
+                unsafe_allow_html=True)
+    agenda.mostrar(st.session_state.get("usuario"))
+
+
+@st.cache_resource(show_spinner=False)
+def _agenda_programada() -> bool:
+    """Una vez por proceso: arranca el radar de las 12:00 y 00:00 ART (si servidor.py no lo hizo ya) y recupera el
+    turno que haya quedado pendiente mientras el servidor dormía. Nunca demora la página."""
+    try:
+        from services import agenda_editorial
+
+        if not agenda_editorial.iniciar_programador():
+            agenda_editorial.recuperar_pendiente_en_segundo_plano()
+        return True
+    except Exception:
+        logging.exception("agenda: no arrancó el programador")
+        return False
+
+
 def pagina_comercial() -> None:
     from comercial import pagina as propuestas  # se carga recién al abrir la pestaña
 
@@ -966,6 +989,7 @@ SECCIONES_APP = [
     (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
     (pagina_cerebro, "Cerebro Editorial", "cerebro", "cerebro"),
+    (pagina_agenda, "Agenda", "agenda", "agenda"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
     (pagina_admin, "Panel Admin", "admin", "admin"),
 ]
@@ -976,6 +1000,7 @@ MENU = {
     "planilla": ("Planillas", ":material/table_chart:"),
     "contenidos": ("Contenidos", ":material/palette:"),
     "cerebro": ("Cerebro Editorial", ":material/neurology:"),
+    "agenda": ("Agenda", ":material/calendar_month:"),
     "comercial": ("Comercial", ":material/slideshow:"),
     "guionado": ("Audio", ":material/graphic_eq:"),
     "analista-editorial": ("Editorial", ":material/article:"),
@@ -994,6 +1019,7 @@ def _paginas_permitidas() -> list:
             for i, (f, t, r) in enumerate(lista)]
 
 
+_agenda_programada()
 PAGINAS = _paginas_permitidas()  # solo las secciones habilitadas: las demás no existen para esta sesión
 RUTA_INICIO = next((r for f, t, r, sec in SECCIONES_APP if PAGINAS[0].title == t), "sin-secciones")
 actual = st.navigation(PAGINAS, position="hidden")
@@ -1007,6 +1033,7 @@ INCISOS = {
     "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
     "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
     "cerebro": "Datos de Marfeel con el criterio de Ámbito: qué empujar en redes, qué llevar a video y qué frenar.",
+    "agenda": "Eventos clave en cuatro calendarios, con radar automático a las 12 y a las 0 y envío a Google Calendar.",
     "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
     "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
 }

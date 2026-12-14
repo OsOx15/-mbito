@@ -40,3 +40,6 @@ services:
         sync: false
       - key: IMAGE_PROVIDER
         value: cloudflare
+      # Agenda: token para el disparo externo del radar (/ambito/api/agenda/cron?token=...). Sin él, esa ruta queda apagada.
+      - key: AGENDA_CRON_TOKEN
+        sync: false

@@ -113,6 +113,9 @@ ILUSTRACIONES = {
              '<path class="t" d="M9 10.5h8M9 15h8"/><circle class="a" cx="14.5" cy="10.5" r="1.6"/><circle class="a" cx="11" cy="15" r="1.6"/>',
     "audio": '<rect class="c" x="9.5" y="3.5" width="7" height="11" rx="3.5"/><rect class="t" x="9.5" y="3.5" width="7" height="11" rx="3.5"/>'
              '<path class="t" d="M6 11.5a7 7 0 0 0 14 0M13 18.5v4"/><path class="a" d="M3.5 9v5M22.5 9v5"/>',
+    "agenda": '<rect class="c" x="3.5" y="5" width="19" height="5" rx="1.5"/><rect class="t" x="3.5" y="5" width="19" height="17.5" rx="2"/>'
+              '<path class="t" d="M3.5 10h19M8.5 3v4M17.5 3v4"/><circle class="a" cx="9" cy="15" r="1.3"/>'
+              '<circle class="a" cx="13" cy="15" r="1.3"/><path class="a" d="M16 18.5h3"/>',
     "editorial": '<path class="c" d="M7 3.5h8.5L19.5 7.5v4H7z"/><path class="t" d="M7 3.5h8.5L19.5 7.5v15H7z"/>'
                  '<path class="t" d="M15.5 3.5v4h4"/><path class="a" d="M10 14h6.5M10 17h6.5M10 20h4"/>',
 }

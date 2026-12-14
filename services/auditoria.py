@@ -140,6 +140,27 @@ def _respaldo_local():
     return "arma piezas sin IA"
 
 
+def _agenda():
+    """Lee la agenda, arma el .ics y el enlace de Google, y revisa que el último turno (12:00 / 00:00 ART) haya corrido."""
+    import datetime as dt
+
+    from services import agenda_editorial as ae
+
+    eventos = ae.listar(ae.hoy().isoformat())
+    if "BEGIN:VCALENDAR" not in ae.ics() or (eventos and "calendar.google.com" not in ae.link_google(eventos[0])):
+        raise RuntimeError("no se pudo armar el calendario")
+    hist = ae.historial(1)
+    ultimo = "sin turnos todavía"
+    if hist:
+        h = hist[0]
+        cuando = dt.datetime.fromisoformat(h["ejecutado_en"]).astimezone(ae.ART)
+        horas = (ae.ahora() - cuando).total_seconds() / 3600
+        ultimo = f"último radar {cuando:%d/%m %H:%M} ({h['estado']}, {h['eventos_nuevos']} nuevos)"
+        if horas > 13:
+            raise RuntimeError(f"el radar no corre hace {horas:.0f} h ({ultimo})")
+    return f"{len(eventos)} eventos próximos · {ultimo}"
+
+
 def _memoria():
     try:
         for linea in Path("/proc/self/status").read_text().splitlines():
@@ -167,6 +188,7 @@ def ejecutar() -> dict:
                 tareas.append((f"{nombre} · {mod}", "Motores de IA", _motor(prov, mod)))
     tareas += [("Deepgram (transcripción)", "Audio", _deepgram), ("Groq Whisper (respaldo)", "Audio", _whisper),
                ("ffmpeg", "Audio", _ffmpeg), ("Base de datos", "Sistema", _base),
+               ("Agenda: lectura, .ics y radar 12:00/00:00", "Agenda", _agenda),
                ("Respaldo local sin IA", "Sistema", _respaldo_local), ("Memoria del servidor", "Sistema", _memoria)]
     with ThreadPoolExecutor(max_workers=8) as pool:
         pruebas = list(pool.map(lambda x: _medir(*x), tareas))

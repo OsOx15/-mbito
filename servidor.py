@@ -458,6 +458,37 @@ async def agenda_api(request):
 PLANTILLAS_BORRADOR = {"jueves", "redes"}
 
 
+async def agenda_ics(request):
+    """Suscripción de Google Calendar / Apple / Outlook: /ambito/agenda/{calendario}.ics?k=<token>. El token sale del
+    secreto del servidor (services.agenda_editorial.token_ics); sin token válido no se sirve nada."""
+    from services import agenda_editorial as ae
+
+    slug = request.path_params.get("calendario", "")
+    nombre = ae.SLUGS.get(slug)
+    if not nombre or not hmac.compare_digest(request.query_params.get("k", ""), ae.token_ics(slug)):
+        return PlainTextResponse("no encontrado", status_code=404)
+    try:
+        cuerpo = await run_in_threadpool(ae.ics, nombre)
+    except Exception as error:
+        logging.error("agenda ics: %s", error)
+        return PlainTextResponse("no disponible", status_code=503)
+    return Response(cuerpo, media_type="text/calendar; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=1800",
+                             "Content-Disposition": f'inline; filename="ambito-agenda-{slug}.ics"'})
+
+
+async def agenda_cron(request):
+    """Disparo externo del radar de Agenda (cron gratuito): GET o POST /ambito/api/agenda/cron?token=<AGENDA_CRON_TOKEN>.
+    Corre el turno vigente (12:00 o 00:00 ART) si todavía no corrió; nunca lo repite."""
+    from services import agenda_editorial as ae
+
+    if not ae.token_cron_valido(request.query_params.get("token", "")):
+        return JSONResponse({"ok": False}, status_code=403)
+    forzar = request.query_params.get("forzar") == "1"
+    r = await run_in_threadpool(ae.actualizar_agenda_automatica, forzar)
+    return JSONResponse({"ok": True, **r}, headers={"Cache-Control": "no-store"})
+
+
 async def borradores_api(request):
     """Borradores de Contenidos en el servidor. GET ?plantilla=  (lista) · GET ?plantilla=&id= (uno) ·
     POST {plantilla, titulo, placas, datos} · DELETE ?plantilla=&id="""
@@ -658,6 +689,18 @@ def _calentar() -> None:
 
 threading.Thread(target=_calentar, daemon=True, name="calentar").start()
 
+
+def _agenda_programada() -> None:
+    try:
+        from services import agenda_editorial
+
+        agenda_editorial.iniciar_programador()  # 00:00 y 12:00 ART, más el turno que haya quedado pendiente
+    except Exception as error:
+        print(f"agenda: no arrancó el programador: {type(error).__name__}: {error}")
+
+
+_agenda_programada()
+
 app = st.App(
     "app.py",
     routes=[
@@ -665,6 +708,8 @@ app = st.App(
         Route("/sw.js", service_worker, methods=["GET"]),
         Route("/ambito/h/{nombre}", herramienta, methods=["GET"]),
         Route("/ambito/a/{tipo}/{nombre}", asset, methods=["GET"]),
+        Route("/ambito/agenda/{calendario}.ics", agenda_ics, methods=["GET", "HEAD"]),
+        Route("/ambito/api/agenda/cron", agenda_cron, methods=["GET", "POST"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),

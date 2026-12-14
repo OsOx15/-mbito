@@ -37,7 +37,10 @@ SECCIONES = {  # clave -> nombre visible
     "presentaciones": "Presentaciones",
     "planillas": "Planillas",
     "cerebro": "Cerebro Editorial",
+    "agenda": "Agenda",
 }
+# secciones habilitadas para toda persona aprobada salvo que un admin la apague (permisos["apagadas"])
+POR_DEFECTO = ("agenda",)
 AREAS = {"audiovisual": "Audiovisual", "redes": "Redes", "redaccion": "Redacción"}
 AREAS_REGISTRO = ["Audiovisual", "Redes", "Redacción", "Comercial", "Otra"]
 ESTADOS = ("pending", "approved", "rejected", "suspended")
@@ -459,7 +462,10 @@ def puede(u: dict | None, seccion: str) -> bool:
         return True
     if seccion == "admin":
         return False
-    return seccion in (u.get("permisos") or {}).get("secciones", [])
+    p = u.get("permisos") or {}
+    if seccion in POR_DEFECTO:
+        return seccion not in p.get("apagadas", [])
+    return seccion in p.get("secciones", [])
 
 
 def areas_de(u: dict | None) -> list[str]:

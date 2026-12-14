@@ -1,0 +1,526 @@
+"""Agenda de la redacción: cuatro calendarios con línea de tiempo y grilla mensual, carga manual o con IA, hitos
+anuales y envío a Google Calendar. Datos y radar automático: services/agenda_editorial.py."""
+from __future__ import annotations
+
+import calendar
+import datetime as dt
+import html
+import logging
+
+import streamlit as st
+
+from services import agenda_editorial as ae
+
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre")
+DIAS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+DIAS_LARGOS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+TODOS = "Todos"
+PERIODOS = ("Esta semana", "Próximos 30 días", "Todo el año")
+VISTAS = (":material/view_agenda: Línea de tiempo", ":material/calendar_view_month: Calendario mensual")
+CORTOS = {"Eventos Relevantes del Año": "Relevantes del año", "Política Internacional": "Política internacional",
+          "Política Nacional": "Política nacional", "Economía y Finanzas": "Economía y finanzas"}
+
+
+# ---------------------------------------------------------------- datos y ayudas
+
+def _eventos() -> list[dict]:
+    try:
+        return ae.listar((ae.hoy() - dt.timedelta(days=62)).isoformat())
+    except Exception:
+        logging.exception("Agenda: no se pudieron leer los eventos")
+        st.warning("No se pudo leer la agenda ahora. Probá de nuevo en un momento.")
+        return []
+
+
+def _f(iso: str) -> dt.date:
+    return dt.date.fromisoformat(iso)
+
+
+def _cuenta(ev: dict) -> str:
+    hoy = ae.hoy()
+    ini, fin = _f(ev["fecha_inicio"]), _f(ev.get("fecha_fin") or ev["fecha_inicio"])
+    if ini <= hoy <= fin:
+        return "Hoy" if ini == fin else "En curso"
+    d = (ini - hoy).days
+    if d == 1:
+        return "Mañana"
+    if 1 < d < 60:
+        return f"En {d} días"
+    if d >= 60:
+        return f"En {round(d / 30)} meses"
+    return "Ya pasó"
+
+
+def _fecha_texto(ev: dict) -> str:
+    ini = _f(ev["fecha_inicio"])
+    t = f"{DIAS_LARGOS[ini.weekday()]} {ini.day} de {MESES[ini.month - 1]}"
+    if ev.get("fecha_fin"):
+        fin = _f(ev["fecha_fin"])
+        t += f" al {fin.day} de {MESES[fin.month - 1]}" if fin.month != ini.month else f" al {fin.day}"
+    if ev.get("hora_inicio"):
+        t += f" · {ev['hora_inicio']} hs"
+    return t
+
+
+def _puede_editar(ev: dict, u: dict | None) -> bool:
+    if not u:
+        return False
+    if u.get("rol") == "admin":
+        return True
+    quien = {str(u.get("nombre") or "").strip().lower(), str(u.get("email") or "").strip().lower()} - {""}
+    return str(ev.get("creado_por") or "").strip().lower() in quien
+
+
+def _autor(u: dict | None) -> str:
+    return str((u or {}).get("nombre") or (u or {}).get("email") or "Equipo")
+
+
+def _hora_txt(iso: str) -> str:
+    try:
+        m = dt.datetime.fromisoformat(iso).astimezone(ae.ART)
+    except (TypeError, ValueError):
+        return "—"
+    hoy = ae.hoy()
+    dia = "hoy" if m.date() == hoy else "ayer" if m.date() == hoy - dt.timedelta(days=1) else f"{m:%d/%m}"
+    return f"{dia} {m:%H:%M} hs"
+
+
+# ---------------------------------------------------------------- cabecera de estado
+
+def _cabecera(u: dict | None) -> None:
+    s = st.session_state
+    try:
+        hist = [h for h in ae.historial(12) if h.get("estado") in ("OK", "Respaldo")]
+    except Exception:
+        hist = []
+    ultima = _hora_txt(hist[0]["ejecutado_en"]) if hist else "todavía no corrió"
+    detalle = ""
+    if hist:
+        h = hist[0]
+        detalle = f" · {h.get('eventos_nuevos', 0)} nuevos" + (" · respaldo" if h.get("estado") == "Respaldo" else "")
+    prox = ae.proximo_ciclo()
+    prox_txt = f"{'hoy' if prox.date() == ae.hoy() else 'mañana'} {prox:%H:%M} hs"
+    st.markdown(
+        f'<div class="amb-ag-estado"><span><i class="ok"></i>Última actualización: <b>{html.escape(ultima)}</b>'
+        f'{html.escape(detalle)}</span><span><i></i>Próxima: <b>{prox_txt}</b> (ART)</span></div>',
+        unsafe_allow_html=True)
+    c1, c2, c3, _ = st.columns([1.15, 1.3, 1.45, 2.1])
+    if c1.button("Agregar evento", icon=":material/add:", type="primary", key="ag_b_alta", use_container_width=True):
+        s["ag_panel"] = None if s.get("ag_panel") == "alta" else "alta"
+    if c2.button("Actualizar radar ahora", icon=":material/radar:", key="ag_b_radar", use_container_width=True):
+        with st.spinner("Leyendo las últimas notas de ámbito.com y buscando fechas…"):
+            r = ae.actualizar_agenda_automatica(forzar=True)
+        if r.get("estado") == "Error":
+            s["ag_msg"] = ("warning", "El radar no pudo completar la búsqueda ahora. Probá en unos minutos.")
+        else:
+            extra = " (con respaldo)" if r.get("estado") == "Respaldo" else ""
+            s["ag_msg"] = ("success", f"Radar actualizado{extra}: {r.get('nuevos', 0)} eventos nuevos y "
+                                      f"{r.get('actualizados', 0)} con cambios de fecha o sede.")
+    if c3.button("Conectar Google Calendar", icon=":material/event_available:", key="ag_b_gcal",
+                 use_container_width=True):
+        s["ag_panel"] = None if s.get("ag_panel") == "gcal" else "gcal"
+    if msg := s.pop("ag_msg", None):
+        getattr(st, msg[0])(msg[1])
+
+
+# ---------------------------------------------------------------- alta (individual, IA, hitos)
+
+def _form_evento(prefijo: str, ev: dict | None = None) -> dict:
+    ev = ev or {}
+    c1, c2 = st.columns([2, 1.2])
+    titulo = c1.text_input("Título", value=ev.get("titulo", ""), key=f"{prefijo}_tit", max_chars=160,
+                           placeholder="Ej.: Reunión de directorio del BCRA")
+    cats = list(ae.CATEGORIAS)
+    categoria = c2.selectbox("Calendario", cats, key=f"{prefijo}_cat",
+                             index=cats.index(ev["categoria"]) if ev.get("categoria") in cats else 0)
+    c1, c2, c3, c4 = st.columns([1, 1, 1, 1])
+    ini = c1.date_input("Fecha de inicio", value=_f(ev["fecha_inicio"]) if ev.get("fecha_inicio") else ae.hoy(),
+                        key=f"{prefijo}_ini", format="DD/MM/YYYY")
+    fin = c2.date_input("Fecha de fin (opcional)", value=_f(ev["fecha_fin"]) if ev.get("fecha_fin") else None,
+                        key=f"{prefijo}_fin", format="DD/MM/YYYY")
+    todo_dia = c3.checkbox("Todo el día", value=not ev.get("hora_inicio"), key=f"{prefijo}_td")
+    hora = None
+    if not todo_dia:
+        hora = c4.time_input("Hora", value=dt.time.fromisoformat(ev["hora_inicio"]) if ev.get("hora_inicio")
+                             else dt.time(10, 0), key=f"{prefijo}_hora", step=900)
+    c1, c2 = st.columns([1.4, 1])
+    lugar = c1.text_input("Lugar o sede", value=ev.get("lugar", ""), key=f"{prefijo}_lug", max_chars=200)
+    rel = c2.segmented_control("Relevancia", ae.RELEVANCIAS, key=f"{prefijo}_rel",
+                               default=ev.get("relevancia") if ev.get("relevancia") in ae.RELEVANCIAS else "Alta")
+    desc = st.text_area("Descripción breve", value=ev.get("descripcion", ""), key=f"{prefijo}_desc", height=80,
+                        max_chars=1200, placeholder="Por qué importa, en una o dos oraciones.")
+    anual = st.checkbox("Es evento anual fijo", value=bool(ev.get("es_anual_fijo")), key=f"{prefijo}_anual")
+    return {"titulo": titulo, "categoria": categoria, "fecha_inicio": ini, "fecha_fin": fin or "",
+            "hora_inicio": hora or "", "lugar": lugar, "descripcion": desc, "relevancia": rel or "Alta",
+            "es_anual_fijo": anual}
+
+
+def _alta_individual(u: dict | None) -> None:
+    s = st.session_state
+    datos = _form_evento("ag_n")
+    parecidos = []
+    if datos["titulo"].strip():
+        try:
+            parecidos = ae.similares(datos["titulo"], ae._fecha(datos["fecha_inicio"]))
+        except Exception:
+            parecidos = []
+    confirmar = True
+    if parecidos:
+        st.warning("Ya hay un evento parecido ese día: " + " · ".join(f"«{p['titulo']}»" for p in parecidos[:3]))
+        confirmar = st.checkbox("Es otro evento: guardarlo igual", key="ag_n_igual")
+    if st.button("Guardar evento", icon=":material/save:", type="primary", key="ag_n_guardar", disabled=not confirmar):
+        try:
+            _, nuevo = ae.guardar({**datos, "fuente": "Manual"}, _autor(u))
+        except ae.ErrorAgenda as e:
+            st.error(str(e))
+            return
+        except Exception:
+            logging.exception("Agenda: no se pudo guardar")
+            st.error("No se pudo guardar ahora. Probá de nuevo en un momento.")
+            return
+        for k in [k for k in s if str(k).startswith("ag_n_")]:
+            del s[k]
+        s["ag_msg"] = ("success", "Evento agregado a la agenda." if nuevo else
+                       "Ese evento ya estaba (mismo título y día): completé los datos que faltaban.")
+        s["ag_panel"] = None
+        st.rerun()
+
+
+def _alta_ia(u: dict | None) -> None:
+    s = st.session_state
+    st.caption("Pegá una gacetilla, una invitación, un hilo o una lista de fechas. La IA arma la tabla y la revisás "
+               "antes de guardar. Solo toma eventos futuros con día concreto.")
+    texto = st.text_area("Texto con fechas", key="ag_ia_txt", height=150, label_visibility="collapsed",
+                         placeholder="Ej.: El BCRA licita el 15 de enero; el INDEC publica el IPC el 13/1 a las 16 hs…")
+    if st.button("Procesar con IA", icon=":material/auto_awesome:", key="ag_ia_go", disabled=not texto.strip()):
+        with st.spinner("Buscando eventos y fechas…"):
+            eventos, motor, local = ae.extraer_eventos(texto)
+        s["ag_ia_tabla"] = [{**e, "fecha_inicio": _f(e["fecha_inicio"]),
+                             "fecha_fin": _f(e["fecha_fin"]) if e.get("fecha_fin") else None} for e in eventos]
+        s["ag_ia_local"] = local
+        s["ag_ia_ver"] = s.get("ag_ia_ver", 0) + 1
+    filas = s.get("ag_ia_tabla")
+    if filas is None:
+        return
+    if not filas:
+        st.info("No encontré eventos futuros con fecha concreta en ese texto.")
+        return
+    if s.get("ag_ia_local"):
+        st.caption(":material/offline_bolt: Modo respaldo: la IA no respondió y las fechas se leyeron con reglas "
+                   "locales. Revisá títulos y calendarios.")
+    cols = ["titulo", "categoria", "fecha_inicio", "hora_inicio", "fecha_fin", "lugar", "relevancia", "descripcion"]
+    editada = st.data_editor(
+        [{c: f.get(c) for c in cols} for f in filas], key=f"ag_ia_ed_{s.get('ag_ia_ver', 0)}", num_rows="dynamic",
+        use_container_width=True, hide_index=True,
+        column_config={
+            "titulo": st.column_config.TextColumn("Título", required=True, width="large"),
+            "categoria": st.column_config.SelectboxColumn("Calendario", options=list(ae.CATEGORIAS), required=True),
+            "fecha_inicio": st.column_config.DateColumn("Inicio", format="DD/MM/YYYY", required=True),
+            "hora_inicio": st.column_config.TextColumn("Hora", help="HH:MM o vacío"),
+            "fecha_fin": st.column_config.DateColumn("Fin", format="DD/MM/YYYY"),
+            "lugar": st.column_config.TextColumn("Lugar"),
+            "relevancia": st.column_config.SelectboxColumn("Relevancia", options=list(ae.RELEVANCIAS)),
+            "descripcion": st.column_config.TextColumn("Descripción", width="large"),
+        })
+    if st.button(f"Guardar {len(editada)} eventos", icon=":material/save:", type="primary", key="ag_ia_guardar",
+                 disabled=not len(editada)):
+        nuevos = repetidos = 0
+        errores = []
+        for fila in editada:
+            try:
+                _, es_nuevo = ae.guardar({**fila, "fuente": "Carga IA"}, _autor(u))
+                nuevos += es_nuevo
+                repetidos += not es_nuevo
+            except ae.ErrorAgenda as e:
+                errores.append(f"«{fila.get('titulo') or 'sin título'}»: {e}")
+            except Exception:
+                logging.exception("Agenda: carga IA")
+                errores.append(f"«{fila.get('titulo') or 'sin título'}»: no se pudo guardar")
+        for k in ("ag_ia_tabla", "ag_ia_txt", "ag_ia_local"):
+            s.pop(k, None)
+        txt = f"Guardé {nuevos} eventos nuevos" + (f"; {repetidos} ya estaban" if repetidos else "") + "."
+        s["ag_msg"] = ("warning" if errores else "success", txt + (" No entraron: " + "; ".join(errores) if errores else ""))
+        s["ag_panel"] = None
+        st.rerun()
+
+
+def _hitos(u: dict | None) -> None:
+    st.caption("Carga o completa los grandes eventos fijos del año: " + ", ".join(h[0] for h in ae.HITOS_BASE)
+               + ". No duplica: los que ya están se saltean. Las fechas son estimadas según ediciones anteriores y "
+                 "quedan marcadas «Radar / Seguimiento» para confirmar.")
+    if st.button("Cargar hitos anuales base (UIA, Feria del Libro, IDEA, Argentina Week, etc.)",
+                 icon=":material/event_repeat:", key="ag_hitos"):
+        try:
+            nuevos, existentes = ae.cargar_hitos_base(_autor(u))
+        except Exception:
+            logging.exception("Agenda: hitos base")
+            st.error("No se pudieron cargar los hitos ahora.")
+            return
+        st.session_state["ag_msg"] = ("success", f"Hitos anuales: {nuevos} cargados, {existentes} ya estaban.")
+        st.session_state["ag_panel"] = None
+        st.rerun()
+
+
+def _panel_alta(u: dict | None) -> None:
+    with st.container(border=True, key="ag_panel_alta"):
+        st.markdown("**Agregar a la agenda**")
+        t1, t2, t3 = st.tabs([":material/edit_calendar: Alta individual", ":material/auto_awesome: Carga rápida con IA",
+                              ":material/event_repeat: Hitos anuales base"])
+        with t1:
+            _alta_individual(u)
+        with t2:
+            _alta_ia(u)
+        with t3:
+            _hitos(u)
+
+
+# ---------------------------------------------------------------- Google Calendar
+
+def _base_url() -> str:
+    try:
+        h = st.context.headers
+        host = h.get("x-forwarded-host") or h.get("host") or ""
+        proto = h.get("x-forwarded-proto") or ("http" if host.startswith(("localhost", "127.")) else "https")
+        return f"{proto}://{host}" if host else ""
+    except Exception:
+        return ""
+
+
+def _panel_gcal() -> None:
+    with st.container(border=True, key="ag_panel_gcal"):
+        st.markdown("**Conectar Google Calendar**")
+        nombres = list(ae.SLUGS.values())
+        elegido = st.selectbox("Qué calendario querés sumar", nombres, key="ag_gcal_cal")
+        slug = next(k for k, v in ae.SLUGS.items() if v == elegido)
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**Opción 1 · Suscribirte (se actualiza solo)**")
+            base = _base_url()
+            if base:
+                url = f"{base}/ambito/agenda/{slug}.ics?k={ae.token_ics(slug)}"
+                st.code(url, language=None)
+                st.markdown(
+                    '<ol class="amb-ag-pasos"><li>Abrí <b>Google Calendar</b> en la compu.</li>'
+                    '<li>A la izquierda, en <b>Otros calendarios</b>, tocá <b>+</b> → <b>Desde URL</b>.</li>'
+                    '<li>Pegá la dirección de arriba y tocá <b>Agregar calendario</b>.</li></ol>',
+                    unsafe_allow_html=True)
+                st.caption("Google la vuelve a leer cada algunas horas. La dirección es privada del equipo: no la "
+                           "publiques.")
+            else:
+                st.caption("No se pudo armar la dirección de suscripción desde acá: usá la opción 2.")
+        with c2:
+            st.markdown("**Opción 2 · Importar una vez (.ics)**")
+            try:
+                contenido = ae.ics(elegido)
+            except Exception:
+                logging.exception("Agenda: ics")
+                contenido = ""
+            st.download_button("Descargar .ics", contenido or "", file_name=f"ambito-agenda-{slug}.ics",
+                               mime="text/calendar", icon=":material/download:", key="ag_gcal_dl",
+                               disabled=not contenido)
+            st.markdown(
+                '<ol class="amb-ag-pasos"><li>Descargá el archivo.</li>'
+                '<li>En Google Calendar: <b>Configuración</b> → <b>Importar y exportar</b>.</li>'
+                '<li>Elegí el archivo y el calendario donde sumarlo. También sirve en Apple Calendar y Outlook.</li>'
+                '</ol>', unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------- filtros
+
+def _filtros(eventos: list[dict]) -> tuple[str, str, str, str]:
+    hoy = ae.hoy().isoformat()
+    proximos = [e for e in eventos if (e.get("fecha_fin") or e["fecha_inicio"]) >= hoy]
+    cuenta = {c: sum(e["categoria"] == c for e in proximos) for c in ae.CATEGORIAS}
+    opciones = [TODOS] + list(ae.CATEGORIAS)
+    etiquetas = {TODOS: f"Todos · {len(proximos)}",
+                 **{c: f"{ae.CATEGORIAS[c][1]} {CORTOS[c]} · {cuenta[c]}" for c in ae.CATEGORIAS}}
+    cal = st.pills("Calendario", opciones, key="ag_f_cal", default=TODOS, format_func=lambda o: etiquetas[o],
+                   label_visibility="collapsed") or TODOS
+    c1, c2, c3 = st.columns([1.6, 1.3, 1.5])
+    buscar = c1.text_input("Buscar", key="ag_f_txt", placeholder="Buscar por palabra (BCRA, Senado, Fed…)",
+                           label_visibility="collapsed")
+    periodo = c2.segmented_control("Período", PERIODOS, key="ag_f_per", default="Próximos 30 días",
+                                   label_visibility="collapsed") or "Próximos 30 días"
+    vista = c3.segmented_control("Vista", VISTAS, key="ag_vista", default=VISTAS[0],
+                                 label_visibility="collapsed") or VISTAS[0]
+    return cal, buscar.strip(), periodo, vista
+
+
+def _filtrar(eventos: list[dict], cal: str, buscar: str, periodo: str | None) -> list[dict]:
+    hoy = ae.hoy()
+    hasta = {"Esta semana": hoy + dt.timedelta(days=6 - hoy.weekday()),
+             "Próximos 30 días": hoy + dt.timedelta(days=30)}.get(periodo or "")
+    if periodo == "Todo el año":
+        hasta = dt.date(hoy.year, 12, 31) if hoy.month < 12 else dt.date(hoy.year + 1, 12, 31)
+    q = ae._norm(buscar)
+    out = []
+    for e in eventos:
+        if cal != TODOS and e["categoria"] != cal:
+            continue
+        if q and q not in ae._norm(" ".join((e["titulo"], e.get("lugar") or "", e.get("descripcion") or ""))):
+            continue
+        if periodo:
+            if (e.get("fecha_fin") or e["fecha_inicio"]) < hoy.isoformat():
+                continue
+            if hasta and e["fecha_inicio"] > hasta.isoformat():
+                continue
+        out.append(e)
+    return out
+
+
+# ---------------------------------------------------------------- tarjetas
+
+def _badge(cat: str) -> str:
+    color = ae.CATEGORIAS[cat][0]
+    return f'<span class="amb-ag-badge" style="--c:{color}"><i></i>{html.escape(CORTOS[cat])}</span>'
+
+
+def _tarjeta(ev: dict, u: dict | None, prefijo: str) -> None:
+    color = ae.CATEGORIAS[ev["categoria"]][0]
+    ini = _f(ev["fecha_inicio"])
+    cuenta = _cuenta(ev)
+    rel = ev.get("relevancia") or "Media"
+    clase_rel = {"Alta": "alta", "Media": "media"}.get(rel, "radar")
+    with st.container(border=True, key=f"{prefijo}_{ev['id']}"):
+        c_fecha, c_txt, c_acc = st.columns([0.9, 5.2, 1.9], vertical_alignment="center")
+        c_fecha.markdown(
+            f'<div class="amb-ag-dia" style="--c:{color}"><b>{ini.day}</b><span>{MESES[ini.month - 1][:3]}</span>'
+            f'<em class="{"hoy" if cuenta in ("Hoy", "En curso", "Mañana") else ""}">{html.escape(cuenta)}</em></div>',
+            unsafe_allow_html=True)
+        lugar = f' · <span class="amb-ag-lugar">{html.escape(ev["lugar"])}</span>' if ev.get("lugar") else ""
+        desc = f'<p class="amb-ag-desc">{html.escape(ev["descripcion"])}</p>' if ev.get("descripcion") else ""
+        c_txt.markdown(
+            f'<div class="amb-ag-card">{_badge(ev["categoria"])}<span class="amb-ag-rel {clase_rel}">'
+            f'{html.escape(rel)}</span>{"<span class=amb-ag-fijo>Anual</span>" if ev.get("es_anual_fijo") else ""}'
+            f'<h4>{html.escape(ev["titulo"])}</h4><div class="amb-ag-meta">{html.escape(_fecha_texto(ev))}{lugar}</div>'
+            f'{desc}</div>', unsafe_allow_html=True)
+        with c_acc:
+            st.link_button("Agregar a Google Calendar", ae.link_google(ev), icon=":material/calendar_add_on:",
+                           use_container_width=True)
+            if _puede_editar(ev, u):
+                e1, e2 = st.columns(2)
+                if e1.button("Editar", icon=":material/edit:", key=f"{prefijo}_ed_{ev['id']}", use_container_width=True):
+                    _dialogo_editar(ev, u)
+                with e2.popover("", icon=":material/delete_outline:", help="Eliminar", use_container_width=True):
+                    st.caption(f"¿Eliminar «{ev['titulo']}» de la agenda? No se puede deshacer.")
+                    if st.button("Sí, eliminar", type="primary", key=f"{prefijo}_del_{ev['id']}"):
+                        try:
+                            ae.eliminar(ev["id"])
+                            st.session_state["ag_msg"] = ("success", f"Eliminaste «{ev['titulo']}».")
+                        except Exception:
+                            logging.exception("Agenda: eliminar")
+                            st.session_state["ag_msg"] = ("warning", "No se pudo eliminar ahora.")
+                        st.rerun()
+
+
+@st.dialog("Editar evento", width="large")
+def _dialogo_editar(ev: dict, u: dict | None) -> None:
+    prefijo = f"ag_ed{ev['id']}"
+    datos = _form_evento(prefijo, ev)
+    if st.button("Guardar cambios", icon=":material/save:", type="primary", key=f"{prefijo}_ok"):
+        try:
+            ae.guardar({**datos, "fuente": ev.get("fuente") or "Manual"}, ev.get("creado_por", ""), ev["id"])
+            st.session_state["ag_msg"] = ("success", "Guardaste los cambios.")
+            st.rerun()
+        except ae.ErrorAgenda as e:
+            st.error(str(e))
+        except Exception:
+            logging.exception("Agenda: editar")
+            st.error("No se pudo guardar ahora.")
+
+
+def _linea_de_tiempo(eventos: list[dict], u: dict | None) -> None:
+    if not eventos:
+        st.markdown('<div class="amb-ag-vacio">No hay eventos con estos filtros. Probá con «Todo el año», otro '
+                    'calendario o tocá «Actualizar radar ahora».</div>', unsafe_allow_html=True)
+        return
+    mes_actual = None
+    for ev in eventos[:150]:
+        ini = _f(ev["fecha_inicio"])
+        if (ini.year, ini.month) != mes_actual:
+            mes_actual = (ini.year, ini.month)
+            st.markdown(f'<div class="amb-ag-mes">{MESES[ini.month - 1].capitalize()} {ini.year}</div>',
+                        unsafe_allow_html=True)
+        _tarjeta(ev, u, "ag_t")
+    if len(eventos) > 150:
+        st.caption(f"Se muestran los primeros 150 de {len(eventos)}: usá los filtros para acotar.")
+
+
+# ---------------------------------------------------------------- grilla mensual
+
+def _grilla(eventos: list[dict], u: dict | None) -> None:
+    s = st.session_state
+    hoy = ae.hoy()
+    anio, mes = s.get("ag_mes", (hoy.year, hoy.month))
+    c1, c2, c3, c4 = st.columns([1, 2.4, 1, 1], vertical_alignment="center")
+    if c1.button("Mes anterior", icon=":material/chevron_left:", key="ag_m_ant", use_container_width=True):
+        anio, mes = (anio - 1, 12) if mes == 1 else (anio, mes - 1)
+        s["ag_mes"], s["ag_dia"] = (anio, mes), None
+    if c4.button("Mes siguiente", icon=":material/chevron_right:", key="ag_m_sig", use_container_width=True):
+        anio, mes = (anio + 1, 1) if mes == 12 else (anio, mes + 1)
+        s["ag_mes"], s["ag_dia"] = (anio, mes), None
+    if c3.button("Mes actual", key="ag_m_hoy", use_container_width=True):
+        anio, mes = hoy.year, hoy.month
+        s["ag_mes"], s["ag_dia"] = (anio, mes), None
+    c2.markdown(f'<div class="amb-ag-titmes">{MESES[mes - 1].capitalize()} {anio}</div>', unsafe_allow_html=True)
+
+    primero, ultimo = dt.date(anio, mes, 1), dt.date(anio, mes, calendar.monthrange(anio, mes)[1])
+    por_dia: dict[str, list[dict]] = {}
+    for ev in eventos:
+        ini, fin = _f(ev["fecha_inicio"]), _f(ev.get("fecha_fin") or ev["fecha_inicio"])
+        d = max(ini, primero)
+        while d <= min(fin, ultimo):
+            por_dia.setdefault(d.isoformat(), []).append(ev)
+            d += dt.timedelta(days=1)
+    celdas = "".join(f"<th>{d}</th>" for d in DIAS)
+    filas = []
+    for semana in calendar.Calendar(firstweekday=0).monthdatescalendar(anio, mes):
+        tds = []
+        for d in semana:
+            evs = por_dia.get(d.isoformat(), []) if d.month == mes else []
+            clase = " ".join(c for c in ("fuera" if d.month != mes else "", "hoy" if d == hoy else "",
+                                         "sel" if s.get("ag_dia") == d.isoformat() else "") if c)
+            pills = "".join(f'<span class="amb-ag-pill" style="--c:{ae.CATEGORIAS[e["categoria"]][0]}" '
+                            f'title="{html.escape(e["titulo"])}">{html.escape(e["titulo"][:26])}</span>'
+                            for e in evs[:3])
+            mas = f'<span class="amb-ag-mas">+{len(evs) - 3} más</span>' if len(evs) > 3 else ""
+            tds.append(f'<td class="{clase}"><b>{d.day}</b>{pills}{mas}</td>')
+        filas.append("<tr>" + "".join(tds) + "</tr>")
+    leyenda = "".join(f'<span><i style="background:{c[0]}"></i>{html.escape(CORTOS[n])}</span>'
+                      for n, c in ae.CATEGORIAS.items())
+    st.markdown(f'<div class="amb-ag-grilla-w"><table class="amb-ag-grilla"><thead><tr>{celdas}</tr></thead>'
+                f'<tbody>{"".join(filas)}</tbody></table></div><div class="amb-ag-leyenda">{leyenda}</div>',
+                unsafe_allow_html=True)
+
+    dias = sorted(por_dia)
+    if not dias:
+        st.caption("No hay eventos este mes con los filtros elegidos.")
+        return
+    etiqueta = lambda iso: f"{DIAS[_f(iso).weekday()]} {_f(iso).day} · {len(por_dia[iso])}"
+    elegido = st.pills("Ver el día", dias, key="ag_dia", format_func=etiqueta, selection_mode="single")
+    if elegido:
+        ver = por_dia[elegido]
+        st.markdown(f'<div class="amb-ag-mes">{DIAS_LARGOS[_f(elegido).weekday()].capitalize()} {_f(elegido).day} '
+                    f'de {MESES[_f(elegido).month - 1]}</div>', unsafe_allow_html=True)
+        for ev in ver:
+            _tarjeta(ev, u, "ag_g")
+    else:
+        st.caption("Elegí un día para ver la ficha completa de sus eventos.")
+
+
+# ---------------------------------------------------------------- página
+
+def mostrar(u: dict | None) -> None:
+    s = st.session_state
+    _cabecera(u)
+    if s.get("ag_panel") == "alta":
+        _panel_alta(u)
+    elif s.get("ag_panel") == "gcal":
+        _panel_gcal()
+    eventos = _eventos()
+    cal, buscar, periodo, vista = _filtros(eventos)
+    if vista == VISTAS[0]:
+        _linea_de_tiempo(_filtrar(eventos, cal, buscar, periodo), u)
+    else:
+        _grilla(_filtrar(eventos, cal, buscar, None), u)
