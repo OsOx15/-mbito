@@ -125,22 +125,27 @@ try{if(sessionStorage.getItem(KM)==='1')R.dataset.mr='1'}catch(e){}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
  if(t.closest('.st-key-mr_lanzador button')||t.closest('.amb-nav-julito')){e.stopPropagation();e.preventDefault();mr(true);}
  else if(t.closest('.st-key-mr_cerrar button')){e.stopPropagation();e.preventDefault();mr(false);}},true);
-// Aviso de demora o reconexión: si Streamlit sigue procesando más de 14 s, o se corta la conexión con el servidor,
-// aparece un cartel arriba con «Actualizar página». Se va solo apenas termina. No aparece si hay una barra de progreso
+// Aviso de demora o reconexión: si Streamlit sigue procesando más de 14 s aparece un cartel que pide NO recargar (eso
+// cortaba el proceso); solo si se corta la conexión más de 8 s ofrece «Actualizar página». Se va solo apenas termina. No aparece si hay una barra de progreso
 // a la vista (esa espera ya se explica sola). Se instala una sola vez por pestaña.
 if(!window.ambLento){window.ambLento=1;
  const LIM=14000;  // window.ambLentoPrueba (ms) acorta la espera para probarlo
  let desde=0,desc=0,cerrado=0,cartel=null;
  const armar=()=>{if(cartel)return cartel;cartel=document.createElement('div');cartel.id='amb-lento';cartel.setAttribute('role','status');cartel.setAttribute('aria-live','polite');
-  cartel.innerHTML='<svg class="amb-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="amb-lento-tx">El servidor está tardando más de lo habitual o despertando. Si notás que se trabó, tocá aquí para refrescar sin perder el rumbo.</span><button type="button" class="amb-lento-bt"><svg class="amb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 7v4.5H15"/><path d="M19 11.5A7.5 7.5 0 1 0 17.8 16"/></svg> Actualizar página</button><button type="button" class="amb-lento-x" aria-label="Cerrar aviso">✕</button>';
-  cartel.addEventListener('click',e=>{if(e.target.closest('.amb-lento-x')){cerrado=Date.now();cartel.hidden=true;return}location.reload()});
+  cartel.innerHTML='<svg class="amb-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="amb-lento-tx"></span><button type="button" class="amb-lento-bt"><svg class="amb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 7v4.5H15"/><path d="M19 11.5A7.5 7.5 0 1 0 17.8 16"/></svg> Actualizar página</button><button type="button" class="amb-lento-x" aria-label="Cerrar aviso">✕</button>';
+  cartel.addEventListener('click',e=>{if(e.target.closest('.amb-lento-x')){cerrado=Date.now();cartel.hidden=true;return}
+   if(cartel.dataset.modo==='caido'&&e.target.closest('.amb-lento-bt'))location.reload()});
   document.body.appendChild(cartel);return cartel};
  setInterval(()=>{const ahora=Date.now(),app=document.querySelector('[data-testid="stApp"]'),est=app?app.getAttribute('data-test-script-state')||'':'',
    con=app?app.getAttribute('data-test-connection-state')||'':'',corre=est==='running'||est==='rerunRequested',caido=!!con&&con!=='CONNECTED',
    barra=!!document.querySelector('[data-testid="stMain"] [data-testid="stProgress"]');
   desde=corre?(desde||ahora):0;desc=caido?(desc||ahora):0;
-  const lim=window.ambLentoPrueba||LIM,mostrar=((desde&&ahora-desde>lim&&!barra)||(desc&&ahora-desc>3000))&&ahora-cerrado>60000;
-  if(mostrar){armar().hidden=false}else if(cartel){cartel.hidden=true}},1000);
+  const lim=window.ambLentoPrueba||LIM,cortado=!!desc&&ahora-desc>8000,lento=!!desde&&ahora-desde>lim&&!barra&&!caido,
+   mostrar=(cortado||lento)&&ahora-cerrado>60000;
+  if(mostrar){const c=armar(),modo=cortado?'caido':'lento';if(c.dataset.modo!==modo){c.dataset.modo=modo;
+    c.querySelector('.amb-lento-tx').textContent=cortado?'Se perdió la conexión con el servidor. Si no vuelve sola en unos segundos, actualizá la página.'
+     :'Sigue trabajando: algunas tareas de IA tardan hasta un minuto. No recargues la página, que se corta el proceso.'}
+   c.hidden=false}else if(cartel){cartel.hidden=true}},1000);
 }
 // Carga global («salvador de ansiosos»): a los 250 ms de que la app empieza a procesar aparece, en un único velo fijo
 // a pantalla completa (desenfoque transparente, sin caja), el diario ámbito con una hoja que pasa sola y, debajo,

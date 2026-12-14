@@ -8,6 +8,11 @@ font = "sans serif"
 
 [server]
 maxUploadSize = 200
+# una pestaña con una tarea larga (IA, audio) no se da por caída antes de tiempo
+websocketPingInterval = 25
+
+[runner]
+fastReruns = true
 headless = false
 
 [browser]

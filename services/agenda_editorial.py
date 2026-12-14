@@ -385,14 +385,15 @@ def eliminar(id_evento: int) -> None:
     _con_tablas(lambda cur: cur.execute("DELETE FROM agenda_eventos WHERE id = %s", (id_evento,)))
 
 
-def mover_si_cambio(ev: dict) -> bool:
-    """Radar: si ya hay un evento muy parecido (mismo calendario, ±45 días) con otra fecha o sede, lo actualiza.
-    Devuelve True si actualizó uno."""
+def mover_si_cambio(ev: dict) -> str:
+    """Radar: si ya hay un evento muy parecido (mismo calendario, ±45 días) cargado por el propio radar con otra
+    fecha o sede, lo actualiza. Los eventos que cargó el equipo o el calendario base nunca se mueven solos.
+    Devuelve «cambio», «igual» (ya estaba, sin cambios) o «» (no hay uno parecido)."""
     ev = limpiar(ev)
     f = dt.date.fromisoformat(ev["fecha_inicio"])
     pal = _palabras(ev["titulo"])
     if len(pal) < 2:
-        return False
+        return ""
     rango = listar((f - dt.timedelta(days=45)).isoformat(), (f + dt.timedelta(days=45)).isoformat())
     for x in rango:
         otras = _palabras(x["titulo"])
@@ -401,15 +402,17 @@ def mover_si_cambio(ev: dict) -> bool:
         cambia_fecha = x["fecha_inicio"] != ev["fecha_inicio"]
         cambia_sede = bool(ev["lugar"]) and ev["lugar"] != x.get("lugar")
         if not (cambia_fecha or cambia_sede):
-            return True  # es el mismo y no cambió nada
+            return "igual"
+        if x.get("fuente") != "Radar Automático":
+            return "igual"  # lo cargó una persona o el calendario base: se respeta tal cual
         nuevo = {**x, "fecha_inicio": ev["fecha_inicio"], "lugar": ev["lugar"] or x.get("lugar", ""),
                  "descripcion": x.get("descripcion") or ev["descripcion"]}
         try:
             guardar(nuevo, x.get("creado_por", ""), x["id"])
-            return True
+            return "cambio"
         except ErrorAgenda:
-            return True
-    return False
+            return "igual"
+    return ""
 
 
 def cargar_hitos_base(autor: str, anio: int | None = None) -> tuple[int, int]:
@@ -650,12 +653,14 @@ def _fuentes_radar(maximo: int = 80) -> str:
     return "\n".join(t for _, t in candidatas[:maximo])
 
 
-def actualizar_agenda_automatica(forzar: bool = False, fuente_texto: str | None = None) -> dict:
+def actualizar_agenda_automatica(forzar: bool = False, fuente_texto: str | None = None, clave: str = "") -> dict:
     """Corre un turno del radar. Sin `forzar`, solo si el turno vigente (12:00 o 00:00 ART) no corrió todavía.
     Devuelve {"corrio", "ciclo_key", "nuevos", "actualizados", "proveedor", "estado"}."""
     ciclo_key, _ = ciclo_vigente()
     if forzar:
         ciclo_key = f"{ahora():%Y-%m-%d_%H:%M:%S}_manual"
+    elif clave:
+        ciclo_key = clave
     try:
         if not _reclamar(ciclo_key):
             return {"corrio": False, "ciclo_key": ciclo_key, "estado": "ya hecho"}
@@ -672,8 +677,8 @@ def actualizar_agenda_automatica(forzar: bool = False, fuente_texto: str | None 
             for ev in eventos:
                 ev["fuente"] = "Radar Automático"
                 try:
-                    if mover_si_cambio(ev):
-                        actualizados += 1
+                    if movido := mover_si_cambio(ev):
+                        actualizados += movido == "cambio"
                         continue
                     _, es_nuevo = guardar(ev, "Radar automático")
                     nuevos += es_nuevo
@@ -700,6 +705,25 @@ def _motor_principal() -> str:
     return ai_client._escalones("redaccion")[0][1]
 
 
+def arranque_inicial() -> dict | None:
+    """Cero pantalla vacía: si la agenda no tiene eventos próximos o el radar nunca corrió, carga los hitos anuales y
+    hace un primer barrido real desde hoy. Idempotente por día (ciclo «AAAA-MM-DD_inicial»)."""
+    try:
+        vacia = not listar(hoy().isoformat())
+        nunca = not historial(1)
+    except Exception:  # noqa: BLE001
+        log.exception("agenda: no se pudo revisar el estado inicial")
+        return None
+    if not (vacia or nunca):
+        return None
+    try:
+        nuevos, _ = cargar_hitos_base("Calendario base")
+        log.info("agenda: arranque inicial, %s hitos anuales cargados", nuevos)
+    except Exception:  # noqa: BLE001
+        log.exception("agenda: no se pudieron cargar los hitos base")
+    return actualizar_agenda_automatica(clave=f"{hoy():%Y-%m-%d}_inicial")
+
+
 _hilo_iniciado = False
 _hilo_candado = threading.Lock()
 
@@ -715,6 +739,10 @@ def iniciar_programador() -> bool:
 
     def _vuelta():
         time.sleep(20)  # deja terminar el arranque del servidor
+        try:
+            arranque_inicial()
+        except Exception:  # noqa: BLE001
+            log.exception("agenda: falló el arranque inicial")
         while True:
             try:
                 actualizar_agenda_automatica()

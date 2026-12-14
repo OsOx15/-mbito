@@ -27,12 +27,51 @@ def _autor(usuario: dict | None) -> str:
     return str(u.get("nombre") or u.get("email") or "")
 
 
+MODOS = (":material/upload: Placa, carrusel o texto", ":material/link: Analizar desde link (URL)")
+
+
+def _desde_link() -> dict | None:
+    """Lee la nota del link. Si no se puede, deja el aviso en orc_error y devuelve None."""
+    from services import extractor_url
+
+    url = st.session_state.get("orc_url", "").strip()
+    if not url:
+        st.session_state["orc_error"] = "Pegá el link de la nota."
+        return None
+    try:
+        nota = extractor_url.extraer(url)
+    except extractor_url.ErrorExtraccion as e:
+        st.session_state["orc_error"] = (f"{e} Copiá el título y el texto de la nota en «Placa, carrusel o texto» "
+                                         "y analizalo igual.")
+        return None
+    except Exception:
+        logging.exception("Oráculo: lectura del link")
+        st.session_state["orc_error"] = ("No se pudo leer ese link. Copiá el título y el texto en «Placa, carrusel "
+                                         "o texto» y analizalo igual.")
+        return None
+    nota["imagen"] = extractor_url.imagen(nota.get("imagen_url", ""))
+    return nota
+
+
 def _analizar(usuario: dict | None) -> None:
     s = st.session_state
-    archivos = sorted(s.get("orc_archivos") or [], key=lambda a: _orden_natural(a.name))
-    titulo, bajada, texto = (s.get("orc_titulo", "").strip(), s.get("orc_bajada", "").strip(),
-                             s.get("orc_texto", "").strip())
-    if not archivos and not (titulo or texto):
+    nota = None
+    if s.get("orc_modo") == MODOS[1]:
+        nota = _desde_link()
+        if not nota:
+            return
+        archivos = []
+        cuerpo = nota["cuerpo"]
+        if nota.get("volanta"):
+            cuerpo = f"Volanta: {nota['volanta']}\n\n{cuerpo}"
+        titulo, bajada, texto = nota["titulo"], nota["bajada"], cuerpo
+        if not s.get("orc_tema", "").strip() and nota.get("seccion"):
+            s["orc_tema_link"] = nota["seccion"]
+    else:
+        archivos = sorted(s.get("orc_archivos") or [], key=lambda a: _orden_natural(a.name))
+        titulo, bajada, texto = (s.get("orc_titulo", "").strip(), s.get("orc_bajada", "").strip(),
+                                 s.get("orc_texto", "").strip())
+    if not archivos and not nota and not (titulo or texto):
         s["orc_error"] = "Subí al menos una imagen o pegá el título y el texto de la nota."
         return
     aviso = ""
@@ -45,13 +84,19 @@ def _analizar(usuario: dict | None) -> None:
             crudo = a.getvalue()
             imagenes.append(oraculo.preparar_imagen(crudo))
             del crudo
+        if nota and nota.get("imagen"):
+            try:
+                imagenes.append(oraculo.preparar_imagen(nota.pop("imagen")))
+            except Exception:  # imagen principal ilegible: se analiza solo el texto
+                logging.info("Oráculo: la imagen principal del link no se pudo leer")
     except Exception:
         logging.exception("Oráculo: imagen ilegible")
         s["orc_error"] = "Alguna imagen no se pudo leer. Probá con PNG, JPG o WEBP."
         return
     canal = s.get("orc_canal") or oraculo.CANALES[0]
     try:
-        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, s.get("orc_tema", "").strip())
+        tema = s.get("orc_tema", "").strip() or (s.pop("orc_tema_link", "") if nota else "")
+        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, tema)
     except Exception as e:  # cuota, red o respuesta rara: evaluación local por reglas, nada se rompe
         logging.warning("Oráculo: IA no disponible, respaldo local (%s: %s)", type(e).__name__, e)
         try:
@@ -70,7 +115,7 @@ def _analizar(usuario: dict | None) -> None:
         n = len(imagenes)
         imagenes.clear()
         gc.collect()
-    tipo = "carrusel" if n > 1 else ("placa" if n == 1 else "nota")
+    tipo = "nota web" if nota else ("carrusel" if n > 1 else ("placa" if n == 1 else "nota"))
     nombre = titulo or (r.get("propuestas") or [{}])[0].get("titular", "") or f"{tipo.capitalize()} sin título"
     try:
         r["id"] = oraculo.guardar(_autor(usuario), canal, tipo, r.get("tema", ""), nombre[:200], r["veredicto"],
@@ -78,6 +123,11 @@ def _analizar(usuario: dict | None) -> None:
     except Exception:
         logging.exception("Oráculo: no se pudo guardar en el historial")
         r["id"] = None
+    if nota:
+        aviso = ("La nota está restringida o se leyó incompleta: el análisis usa lo que se pudo leer."
+                 if nota.get("restringida") else aviso)
+        r["fuente"] = {k: nota.get(k, "") for k in ("titulo", "medio", "url", "fecha")}
+        r["fuente"]["imagen"] = n > 0
     r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
     s["orc_resultado"] = r
 
@@ -88,6 +138,10 @@ def _resultado(r: dict) -> None:
         return
     g, color = r["global"], COLOR.get(r["veredicto"], "#004B93")
     cuantas = f" · {r['n']} imágenes" if r["n"] > 1 else ""
+    if f := r.get("fuente"):
+        st.html(f'<div class="amb-orc-fuente"><span>Nota leída del link{" · " + html.escape(f["medio"]) if f["medio"] else ""}'
+                f'{" · con imagen principal" if f.get("imagen") else ""}</span><a href="{html.escape(f["url"])}" '
+                f'target="_blank" rel="noopener">{html.escape(f["titulo"] or f["url"])}</a></div>')
     barras = "".join(
         f'<div class="amb-orc-b"><span>{html.escape(nombre)}</span><b>{r["puntajes"][k]}</b>'
         f'<i><u class="{CLASE.get(COLOR[oraculo.semaforo(r["puntajes"][k])], "")}" style="width:{r["puntajes"][k]}%"></u></i></div>'
@@ -190,15 +244,23 @@ def mostrar(usuario: dict | None) -> None:
     st.caption("Subí una placa, un carrusel (hasta 8 imágenes, en orden) o pegá una nota, elegí el canal y tocá "
                "«Analizar efectividad». Las imágenes se achican antes de analizarse y no se guardan.")
     st.segmented_control("Canal de destino", list(oraculo.CANALES), default=oraculo.CANALES[0], key="orc_canal")
-    izq, der = st.columns(2, gap="large")
-    with izq:
-        st.file_uploader("Placa o carrusel (PNG, JPG o WEBP · hasta 8, se ordenan por nombre)",
-                         type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key="orc_archivos")
-        st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Ej.: Economía, dólar, elecciones…")
-    with der:
-        st.text_input("Título de la nota (opcional)", key="orc_titulo")
-        st.text_input("Bajada (opcional)", key="orc_bajada")
-        st.text_area("Texto de la nota (opcional)", key="orc_texto", height=110)
+    modo = st.segmented_control("Qué vas a analizar", MODOS, default=MODOS[0], key="orc_modo") or MODOS[0]
+    if modo == MODOS[1]:
+        st.text_input("Link de la nota", key="orc_url", placeholder="https://www.ambito.com/… (o de otro medio)")
+        st.caption("Se lee el título, la volanta, la bajada, el cuerpo y la imagen principal. Si el sitio bloquea "
+                   "la lectura, te aviso para que pegues el texto a mano.")
+        st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Si lo dejás vacío, se usa la "
+                      "sección de la nota")
+    else:
+        izq, der = st.columns(2, gap="large")
+        with izq:
+            st.file_uploader("Placa o carrusel (PNG, JPG o WEBP · hasta 8, se ordenan por nombre)",
+                             type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key="orc_archivos")
+            st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Ej.: Economía, dólar, elecciones…")
+        with der:
+            st.text_input("Título de la nota (opcional)", key="orc_titulo")
+            st.text_input("Bajada (opcional)", key="orc_bajada")
+            st.text_area("Texto de la nota (opcional)", key="orc_texto", height=110)
     st.button("Analizar efectividad", icon=":material/auto_awesome:", type="primary", key="orc_btn",
               on_click=_analizar, args=(usuario,))
     if err := s.pop("orc_error", None):

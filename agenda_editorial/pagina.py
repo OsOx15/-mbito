@@ -98,7 +98,7 @@ def _cabecera(u: dict | None) -> None:
     detalle = ""
     if hist:
         h = hist[0]
-        detalle = f" · {h.get('eventos_nuevos', 0)} nuevos" + (" · respaldo" if h.get("estado") == "Respaldo" else "")
+        detalle = (f" · {h.get('eventos_nuevos', 0)} nuevo" + ("" if h.get("eventos_nuevos", 0) == 1 else "s")) + (" · respaldo" if h.get("estado") == "Respaldo" else "")
     prox = ae.proximo_ciclo()
     prox_txt = f"{'hoy' if prox.date() == ae.hoy() else 'mañana'} {prox:%H:%M} hs"
     st.markdown(
@@ -108,15 +108,23 @@ def _cabecera(u: dict | None) -> None:
     c1, c2, c3, _ = st.columns([1.15, 1.3, 1.45, 2.1])
     if c1.button("Agregar evento", icon=":material/add:", type="primary", key="ag_b_alta", use_container_width=True):
         s["ag_panel"] = None if s.get("ag_panel") == "alta" else "alta"
+    st.markdown('<span class="amb-carga-ia" hidden data-btn="Actualizar radar ahora" data-msgs="Paso 1/3 · Leyendo '
+                'las secciones de ámbito.com…|Paso 2/3 · Buscando eventos y fechas con IA…|Paso 3/3 · Guardando sin '
+                'duplicar…"></span>', unsafe_allow_html=True)
     if c2.button("Actualizar radar ahora", icon=":material/radar:", key="ag_b_radar", use_container_width=True):
-        with st.spinner("Leyendo las últimas notas de ámbito.com y buscando fechas…"):
-            r = ae.actualizar_agenda_automatica(forzar=True)
+        with st.status("Paso 1/3 · Leyendo las secciones de ámbito.com…", expanded=False) as estado:
+            fuentes = ae._fuentes_radar()
+            estado.update(label=f"Paso 2/3 · Buscando eventos y fechas en {fuentes.count(chr(10)) + 1 if fuentes else 0} "
+                                "notas con IA…")
+            r = ae.actualizar_agenda_automatica(forzar=True, fuente_texto=fuentes)
+            estado.update(label="Paso 3/3 · Listo", state="complete" if r.get("estado") != "Error" else "error")
         if r.get("estado") == "Error":
             s["ag_msg"] = ("warning", "El radar no pudo completar la búsqueda ahora. Probá en unos minutos.")
         else:
             extra = " (con respaldo)" if r.get("estado") == "Respaldo" else ""
             s["ag_msg"] = ("success", f"Radar actualizado{extra}: {r.get('nuevos', 0)} eventos nuevos y "
                                       f"{r.get('actualizados', 0)} con cambios de fecha o sede.")
+        st.rerun()  # vuelve a dibujar la cabecera y los contadores con el turno recién hecho
     if c3.button("Conectar Google Calendar", icon=":material/event_available:", key="ag_b_gcal",
                  use_container_width=True):
         s["ag_panel"] = None if s.get("ag_panel") == "gcal" else "gcal"
@@ -337,14 +345,12 @@ def _filtros(eventos: list[dict]) -> tuple[str, str, str, str]:
                  **{c: f"{ae.CATEGORIAS[c][1]} {CORTOS[c]} · {cuenta[c]}" for c in ae.CATEGORIAS}}
     cal = st.pills("Calendario", opciones, key="ag_f_cal", default=TODOS, format_func=lambda o: etiquetas[o],
                    label_visibility="collapsed") or TODOS
-    c1, c2, c3 = st.columns([1.6, 1.3, 1.5])
+    c1, c2 = st.columns([1.6, 1.4])
     buscar = c1.text_input("Buscar", key="ag_f_txt", placeholder="Buscar por palabra (BCRA, Senado, Fed…)",
                            label_visibility="collapsed")
-    periodo = c2.segmented_control("Período", PERIODOS, key="ag_f_per", default="Próximos 30 días",
-                                   label_visibility="collapsed") or "Próximos 30 días"
-    vista = c3.segmented_control("Vista", VISTAS, key="ag_vista", default=VISTAS[0],
-                                 label_visibility="collapsed") or VISTAS[0]
-    return cal, buscar.strip(), periodo, vista
+    periodo = c2.segmented_control("Período", PERIODOS, key="ag_f_per", default="Todo el año",
+                                   label_visibility="collapsed") or "Todo el año"
+    return cal, buscar.strip(), periodo
 
 
 def _filtrar(eventos: list[dict], cal: str, buscar: str, periodo: str | None) -> list[dict]:
@@ -436,15 +442,15 @@ def _linea_de_tiempo(eventos: list[dict], u: dict | None) -> None:
                     'calendario o tocá «Actualizar radar ahora».</div>', unsafe_allow_html=True)
         return
     mes_actual = None
-    for ev in eventos[:150]:
+    for ev in eventos[:60]:
         ini = _f(ev["fecha_inicio"])
         if (ini.year, ini.month) != mes_actual:
             mes_actual = (ini.year, ini.month)
             st.markdown(f'<div class="amb-ag-mes">{MESES[ini.month - 1].capitalize()} {ini.year}</div>',
                         unsafe_allow_html=True)
         _tarjeta(ev, u, "ag_t")
-    if len(eventos) > 150:
-        st.caption(f"Se muestran los primeros 150 de {len(eventos)}: usá los filtros para acotar.")
+    if len(eventos) > 60:
+        st.caption(f"Se muestran los primeros 60 de {len(eventos)}: usá los filtros para acotar.")
 
 
 # ---------------------------------------------------------------- grilla mensual
@@ -519,8 +525,8 @@ def mostrar(u: dict | None) -> None:
     elif s.get("ag_panel") == "gcal":
         _panel_gcal()
     eventos = _eventos()
-    cal, buscar, periodo, vista = _filtros(eventos)
-    if vista == VISTAS[0]:
-        _linea_de_tiempo(_filtrar(eventos, cal, buscar, periodo), u)
-    else:
-        _grilla(_filtrar(eventos, cal, buscar, None), u)
+    cal, buscar, periodo = _filtros(eventos)
+    st.markdown('<div class="amb-ag-seccion">Próximos eventos</div>', unsafe_allow_html=True)
+    _linea_de_tiempo(_filtrar(eventos, cal, buscar, periodo), u)
+    st.markdown('<div class="amb-ag-seccion amb-ag-sep">Calendario del mes</div>', unsafe_allow_html=True)
+    _grilla(_filtrar(eventos, cal, buscar, None), u)

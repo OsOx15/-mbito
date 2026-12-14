@@ -851,3 +851,15 @@ html[data-modo="dark"] .amb-ag-vacio { border-color:rgba(96,165,250,.25); }
 html[data-modo="dark"] [class*="st-key-ag_t_"], html[data-modo="dark"] [class*="st-key-ag_g_"],
 html[data-modo="dark"] .st-key-ag_panel_alta, html[data-modo="dark"] .st-key-ag_panel_gcal {
   background:#0B1326 !important; border-color:rgba(96,165,250,.18) !important; }
+
+/* el indicador nativo de Streamlit («Running…», «Rerun») confundía: se oculta; el estado lo dan el velo y el aviso propios */
+[data-testid="stStatusWidget"], [data-testid="stAppRunningIcon"] { display:none !important; }
+#amb-lento[data-modo="lento"] .amb-lento-bt { display:none !important; }
+.amb-ag-seccion { margin:14px 0 2px; font:800 .95rem var(--sans); color:var(--tx); }
+.amb-ag-seccion.amb-ag-sep { margin-top:30px; padding-top:16px; border-top:1px solid #E2E8F0; }
+html[data-modo="dark"] .amb-ag-seccion.amb-ag-sep { border-color:rgba(96,165,250,.18); }
+.amb-orc-fuente { display:flex; flex-direction:column; gap:2px; margin:0 0 10px; padding:9px 13px; border-left:3px solid #004B93;
+  background:rgba(0,75,147,.05); border-radius:0 8px 8px 0; font:500 .8rem var(--sans); color:var(--tx2); }
+.amb-orc-fuente a { font:700 .95rem var(--sans); color:var(--tx); text-decoration:none; }
+.amb-orc-fuente a:hover { text-decoration:underline; }
+html[data-modo="dark"] .amb-orc-fuente { background:#0B1326; border-left-color:#60A5FA; }
