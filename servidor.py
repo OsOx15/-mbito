@@ -479,7 +479,7 @@ async def agenda_ics(request):
 
 async def agenda_cron(request):
     """Disparo externo del radar de Agenda (cron gratuito): GET o POST /ambito/api/agenda/cron?token=<AGENDA_CRON_TOKEN>.
-    Corre el turno vigente (12:00 o 00:00 ART) si todavía no corrió; nunca lo repite."""
+    Corre el turno vigente (00:00, 07:00 o 12:00 ART) si todavía no corrió; nunca lo repite."""
     from services import agenda_editorial as ae
 
     if not ae.token_cron_valido(request.query_params.get("token", "")):
@@ -694,7 +694,7 @@ def _agenda_programada() -> None:
     try:
         from services import agenda_editorial
 
-        agenda_editorial.iniciar_programador()  # 00:00 y 12:00 ART, más el turno que haya quedado pendiente
+        agenda_editorial.iniciar_programador()  # 00:00, 07:00 y 12:00 ART, más el turno que haya quedado pendiente
     except Exception as error:
         print(f"agenda: no arrancó el programador: {type(error).__name__}: {error}")
 

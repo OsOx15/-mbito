@@ -1,5 +1,5 @@
 """Agenda de la redacción: cuatro calendarios (Relevantes del año, Política Internacional, Política Nacional,
-Economía y Finanzas), con radar automático a las 12:00 y 00:00 ART y exportación a Google Calendar.
+Economía y Finanzas), con radar automático a las 00:00, 07:00 y 12:00 ART y exportación a Google Calendar.
 
 - Con DATABASE_URL (Render): tablas nuevas `agenda_eventos` y `agenda_sync_log` en Neon (CREATE TABLE IF NOT EXISTS,
   no toca ninguna tabla existente). Un evento no se repite: índice único sobre (lower(trim(titulo)), fecha_inicio).
@@ -37,7 +37,7 @@ except Exception:  # sin base de zonas horarias: Argentina no tiene horario de v
 CARPETA = Path(__file__).resolve().parent.parent / "resultados"
 ARCHIVO_LOCAL = CARPETA / "agenda_eventos_local.json"
 LOG_LOCAL = CARPETA / "agenda_sync_local.json"
-HORAS_CICLO = (0, 12)
+HORAS_CICLO = (0, 7, 12)  # tres turnos diarios, hora de Buenos Aires
 
 CATEGORIAS = {  # nombre -> (color, ícono, qué entra)
     "Eventos Relevantes del Año": ("#0284C7", ":material/star:",
@@ -215,16 +215,20 @@ def hoy() -> dt.date:
 
 
 def ciclo_vigente(momento: dt.datetime | None = None) -> tuple[str, dt.datetime]:
-    """El último turno programado (00:00 o 12:00 ART) que ya debería haber corrido: (ciclo_key, hora del turno)."""
+    """El último turno programado (00:00, 07:00 o 12:00 ART) que ya debería haber corrido: (ciclo_key, hora)."""
     m = (momento or ahora()).astimezone(ART)
-    hora = 12 if m.hour >= 12 else 0
+    hora = max(h for h in HORAS_CICLO if h <= m.hour)
     turno = m.replace(hour=hora, minute=0, second=0, microsecond=0)
     return f"{turno:%Y-%m-%d}_{hora:02d}:00", turno
 
 
 def proximo_ciclo(momento: dt.datetime | None = None) -> dt.datetime:
+    """El turno siguiente: 07:00 o 12:00 del mismo día, o 00:00 del día siguiente."""
     _, turno = ciclo_vigente(momento)
-    return turno + dt.timedelta(hours=12)
+    siguientes = [h for h in HORAS_CICLO if h > turno.hour]
+    if siguientes:
+        return turno.replace(hour=siguientes[0])
+    return (turno + dt.timedelta(days=1)).replace(hour=HORAS_CICLO[0])
 
 
 # ---------------------------------------------------------------- almacenamiento
@@ -694,7 +698,7 @@ def extraer_eventos(texto: str, on_espera=None) -> tuple[list[dict], str, bool]:
         return extraer_local(texto), "lector local", True
 
 
-# ---------------------------------------------------------------- radar programado (12:00 y 00:00 ART)
+# ---------------------------------------------------------------- radar programado (00:00, 07:00 y 12:00 ART)
 
 def _reclamar(ciclo_key: str) -> bool:
     """Candado idempotente: True solo para el primero que reclama ese turno."""
@@ -781,7 +785,7 @@ def _fuentes_radar(maximo: int = 80) -> str:
 
 
 def actualizar_agenda_automatica(forzar: bool = False, fuente_texto: str | None = None, clave: str = "") -> dict:
-    """Corre un turno del radar. Sin `forzar`, solo si el turno vigente (12:00 o 00:00 ART) no corrió todavía.
+    """Corre un turno del radar. Sin `forzar`, solo si el turno vigente (00:00, 07:00 o 12:00 ART) no corrió todavía.
     Devuelve {"corrio", "ciclo_key", "nuevos", "actualizados", "proveedor", "estado"}."""
     ciclo_key, _ = ciclo_vigente()
     if forzar:
@@ -882,7 +886,7 @@ _hilo_candado = threading.Lock()
 
 
 def iniciar_programador() -> bool:
-    """Un solo hilo por proceso: al arrancar recupera el turno pendiente y después se despierta a las 00:00 y 12:00 ART.
+    """Un solo hilo por proceso: al arrancar recupera el turno pendiente y después se despierta a las 00:00, 07:00 y 12:00 ART.
     Devuelve True si lo inició ahora."""
     global _hilo_iniciado
     with _hilo_candado:
@@ -941,9 +945,9 @@ SLUGS = {"todos": "Todos los calendarios", "relevantes": "Eventos Relevantes del
          "internacional": "Política Internacional", "nacional": "Política Nacional", "economia": "Economía y Finanzas"}
 
 
-def _fin_hora(h: str) -> str:
-    hh, mm = map(int, h.split(":"))
-    return f"{min(hh + 1, 23):02d}:{mm:02d}"
+def _fin(fecha: str, hora: str) -> dt.datetime:
+    """Fin de un evento con hora: una hora después del inicio, en el último día (cruza la medianoche si hace falta)."""
+    return dt.datetime.fromisoformat(f"{fecha}T{hora}") + dt.timedelta(hours=1)
 
 
 def link_google(ev: dict) -> str:
@@ -951,8 +955,8 @@ def link_google(ev: dict) -> str:
     f = ev["fecha_inicio"].replace("-", "")
     if ev.get("hora_inicio"):
         h = ev["hora_inicio"].replace(":", "")
-        fin_dia = (ev.get("fecha_fin") or ev["fecha_inicio"]).replace("-", "")
-        fechas = f"{f}T{h}00/{fin_dia}T{_fin_hora(ev['hora_inicio']).replace(':', '')}00"
+        fin = _fin(ev.get("fecha_fin") or ev["fecha_inicio"], ev["hora_inicio"])
+        fechas = f"{f}T{h}00/{fin:%Y%m%dT%H%M%S}"
     else:
         fin = dt.date.fromisoformat(ev.get("fecha_fin") or ev["fecha_inicio"]) + dt.timedelta(days=1)
         fechas = f"{f}/{fin:%Y%m%d}"
@@ -960,7 +964,11 @@ def link_google(ev: dict) -> str:
     detalle = f"{detalle}\n\nCalendario: {ev['categoria']} · Relevancia: {ev.get('relevancia', '')}\nAgenda de Ámbito"
     q = {"action": "TEMPLATE", "text": ev["titulo"], "dates": fechas, "details": detalle.strip(),
          "location": ev.get("lugar") or "", "ctz": "America/Argentina/Buenos_Aires"}
-    return "https://calendar.google.com/calendar/render?" + urlencode(q)
+    plantilla = "https://calendar.google.com/calendar/render?" + urlencode(q)
+    # Pasa por el ingreso de Google: con sesión abierta redirige directo (passive); sin sesión pide entrar y después
+    # abre el evento precargado. El enlace directo a /render, sin sesión, cae en la página comercial y pierde los datos.
+    return "https://accounts.google.com/ServiceLogin?" + urlencode(
+        {"service": "cl", "passive": "1209600", "continue": plantilla, "followup": plantilla})
 
 
 def ics(calendario: str = "Todos los calendarios") -> str:
@@ -980,7 +988,7 @@ def ics(calendario: str = "Todos los calendarios") -> str:
 
     sello = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     nombre = "Ámbito · Agenda" if calendario == "Todos los calendarios" else f"Ámbito · {calendario}"
-    lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ambito//Agenda de la redaccion//ES", "CALSCALE:GREGORIAN",
+    lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ambito//Agenda//ES", "CALSCALE:GREGORIAN",
               "METHOD:PUBLISH", f"X-WR-CALNAME:{e(nombre)}", "X-WR-TIMEZONE:America/Argentina/Buenos_Aires",
               "REFRESH-INTERVAL;VALUE=DURATION:PT12H", "X-PUBLISHED-TTL:PT12H",
               "BEGIN:VTIMEZONE", "TZID:America/Argentina/Buenos_Aires", "BEGIN:STANDARD", "DTSTART:19700101T000000",
@@ -992,9 +1000,9 @@ def ics(calendario: str = "Todos los calendarios") -> str:
         f = x["fecha_inicio"].replace("-", "")
         ev = ["BEGIN:VEVENT", f"UID:ambito-agenda-{x['id']}@ambito.com", f"DTSTAMP:{sello}"]
         if x.get("hora_inicio"):
-            fin = (x.get("fecha_fin") or x["fecha_inicio"]).replace("-", "")
+            fin = _fin(x.get("fecha_fin") or x["fecha_inicio"], x["hora_inicio"])
             ev += [f"DTSTART;TZID=America/Argentina/Buenos_Aires:{f}T{x['hora_inicio'].replace(':', '')}00",
-                   f"DTEND;TZID=America/Argentina/Buenos_Aires:{fin}T{_fin_hora(x['hora_inicio']).replace(':', '')}00"]
+                   f"DTEND;TZID=America/Argentina/Buenos_Aires:{fin:%Y%m%dT%H%M%S}"]
         else:
             fin = dt.date.fromisoformat(x.get("fecha_fin") or x["fecha_inicio"]) + dt.timedelta(days=1)
             ev += [f"DTSTART;VALUE=DATE:{f}", f"DTEND;VALUE=DATE:{fin:%Y%m%d}"]

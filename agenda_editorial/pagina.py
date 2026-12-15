@@ -362,7 +362,7 @@ def _panel_gcal() -> None:
             except Exception:
                 logging.exception("Agenda: ics")
                 contenido = ""
-            st.download_button("Descargar .ics", contenido or "", file_name=f"ambito-agenda-{slug}.ics",
+            st.download_button("Descargar .ics", contenido or "", file_name=f"ambito_agenda_{slug}.ics",
                                mime="text/calendar", icon=":material/download:", key="ag_gcal_dl",
                                disabled=not contenido)
             st.markdown(
@@ -568,6 +568,20 @@ def _linea_de_tiempo(eventos: list[dict], u: dict | None, foco: dict | None = No
 
 # ---------------------------------------------------------------- grilla mensual
 
+# Fondos sólidos de las pastillas del calendario (más oscuros que el color de marca para que el blanco se lea bien)
+FONDO_PASTILLA = {"Eventos Relevantes del Año": "#0284C7", "Política Internacional": "#7C3AED",
+                  "Política Nacional": "#1D4ED8", "Economía y Finanzas": "#047857"}
+
+
+def _pastilla(e: dict) -> str:
+    hora = e.get("hora_inicio") or ""
+    texto = f"{hora} · {e['titulo']}" if hora else e["titulo"]
+    tip = " · ".join(t for t in (e["titulo"], _fecha_texto(e), e.get("lugar") or "", CORTOS[e["categoria"]]) if t)
+    return (f'<a class="amb-ag-pill" href="#evento-{e["id"]}" data-ev="{e["id"]}" '
+            f'style="--c:{FONDO_PASTILLA.get(e["categoria"], "#0284C7")}" title="{html.escape(tip)} — tocá para ver la '
+            f'ficha">{html.escape(texto)}</a>')
+
+
 def _grilla(eventos: list[dict], u: dict | None) -> None:
     s = st.session_state
     hoy = ae.hoy()
@@ -600,9 +614,7 @@ def _grilla(eventos: list[dict], u: dict | None) -> None:
             evs = por_dia.get(d.isoformat(), []) if d.month == mes else []
             clase = " ".join(c for c in ("fuera" if d.month != mes else "", "hoy" if d == hoy else "",
                                          "sel" if s.get("ag_dia") == d.isoformat() else "") if c)
-            pills = "".join(f'<a class="amb-ag-pill" href="#evento-{e["id"]}" data-ev="{e["id"]}" '
-                            f'style="--c:{ae.CATEGORIAS[e["categoria"]][0]}" title="{html.escape(e["titulo"])} · '
-                            f'ver en el desglose">{html.escape(e["titulo"][:26])}</a>' for e in evs[:3])
+            pills = "".join(_pastilla(e) for e in evs[:3])
             mas = (f'<a class="amb-ag-mas" href="#evento-{evs[3]["id"]}" data-ev="{evs[3]["id"]}">+{len(evs) - 3} '
                    f'más</a>' if len(evs) > 3 else "")
             tds.append(f'<td class="{clase}"><b>{d.day}</b>{pills}{mas}</td>')

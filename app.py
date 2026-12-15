@@ -964,7 +964,7 @@ def pagina_agenda() -> None:
 
 @st.cache_resource(show_spinner=False)
 def _agenda_programada() -> bool:
-    """Una vez por proceso: arranca el radar de las 12:00 y 00:00 ART (si servidor.py no lo hizo ya) y recupera el
+    """Una vez por proceso: arranca el radar de las 00:00, 07:00 y 12:00 ART (si servidor.py no lo hizo ya) y recupera el
     turno que haya quedado pendiente mientras el servidor dormía. Nunca demora la página."""
     try:
         from services import agenda_editorial

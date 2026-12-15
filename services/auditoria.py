@@ -141,7 +141,7 @@ def _respaldo_local():
 
 
 def _agenda():
-    """Lee la agenda, arma el .ics y el enlace de Google, y revisa que el último turno (12:00 / 00:00 ART) haya corrido."""
+    """Lee la agenda, arma el .ics y el enlace de Google, y revisa que el último turno (00:00 / 07:00 / 12:00 ART) haya corrido."""
     import datetime as dt
 
     from services import agenda_editorial as ae
@@ -188,7 +188,7 @@ def ejecutar() -> dict:
                 tareas.append((f"{nombre} · {mod}", "Motores de IA", _motor(prov, mod)))
     tareas += [("Deepgram (transcripción)", "Audio", _deepgram), ("Groq Whisper (respaldo)", "Audio", _whisper),
                ("ffmpeg", "Audio", _ffmpeg), ("Base de datos", "Sistema", _base),
-               ("Agenda: lectura, .ics y radar 12:00/00:00", "Agenda", _agenda),
+               ("Agenda: lectura, .ics y radar 00:00/07:00/12:00", "Agenda", _agenda),
                ("Respaldo local sin IA", "Sistema", _respaldo_local), ("Memoria del servidor", "Sistema", _memoria)]
     with ThreadPoolExecutor(max_workers=8) as pool:
         pruebas = list(pool.map(lambda x: _medir(*x), tareas))

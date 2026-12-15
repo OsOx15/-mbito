@@ -919,3 +919,13 @@ a.amb-ag-mas { text-decoration:none !important; cursor:pointer; } a.amb-ag-mas:h
 [class*="st-key-ag_t_"].amb-ag-foco { border-color:#38BDF8 !important; box-shadow:0 0 0 2px #38BDF8, 0 0 22px rgba(56,189,248,.45) !important;
   animation:ambAgFoco 2.6s ease-out; }
 @keyframes ambAgFoco { 0% { background:rgba(56,189,248,.16); } 100% { background:transparent; } }
+
+/* ---------- Agenda · pastillas del calendario legibles (texto blanco sobre fondo sólido) ---------- */
+.amb-ag-grilla td { height:98px !important; } /* en una celda de tabla, height funciona como mínimo */
+.amb-ag-grilla td b + a.amb-ag-pill, .amb-ag-grilla td b + .amb-ag-mas { margin-top:2px; }
+.amb-ag-grilla a.amb-ag-pill, .amb-ag-grilla a.amb-ag-pill:visited, .amb-ag-grilla a.amb-ag-pill:hover {
+  display:block; margin-top:3px; padding:4px 8px; border-radius:6px; background:var(--c) !important;
+  color:#FFFFFF !important; font:600 .78rem/1.25 var(--sans) !important; text-shadow:0 1px 1px rgba(0,0,0,.25);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration:none !important; }
+.amb-ag-grilla a.amb-ag-pill:hover { filter:brightness(1.1); }
+html[data-modo="dark"] .amb-ag-grilla a.amb-ag-pill { color:#FFFFFF !important; box-shadow:0 0 0 1px rgba(255,255,255,.08); }
