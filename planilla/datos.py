@@ -52,12 +52,31 @@ def _estado(st) -> int:
     return n if n in ESTADOS_VALIDOS else 1
 
 
+def parsear_responsables(valor) -> list[str]:
+    """«MAZ» → ["MAZ"]; «ÁLVARO, BAUTI» → ["ÁLVARO", "BAUTI"]; vacío → []. Acepta también una lista."""
+    partes = valor if isinstance(valor, list) else str(valor or "").split(",")
+    vistos: list[str] = []
+    for x in partes:
+        n = " ".join(str(x).split()).upper()
+        if n and n not in vistos:
+            vistos.append(n)
+    return vistos
+
+
+def formatear_responsables(lista) -> str:
+    """La forma en que se guarda en el campo «ed» de cada pieza: nombres separados por coma ("" = sin asignar)."""
+    return ", ".join(parsear_responsables(lista))
+
+
 def normalizar(datos: dict | None) -> dict | None:
-    """Migra en el lugar las piezas en «Por empezar» o «Frenado» a «En edición». Devuelve los mismos datos."""
+    """Migra en el lugar las piezas en «Por empezar» o «Frenado» a «En edición». Si un navegador con la versión vieja
+    guardó «ÁLVARO, BAUTI» como si fuera una persona del equipo, lo separa en dos. Devuelve los mismos datos."""
     if isinstance(datos, dict) and isinstance(datos.get("D"), list):
         for p in datos["D"]:
             if isinstance(p, dict) and p.get("st") not in ESTADOS_VALIDOS:
                 p["st"] = _estado(p.get("st"))
+        if isinstance(datos.get("eds"), list) and any("," in str(e) for e in datos["eds"]):
+            datos["eds"] = parsear_responsables([n for e in datos["eds"] for n in str(e).split(",")])
     return datos
 
 

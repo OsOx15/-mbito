@@ -355,3 +355,34 @@ textarea.ti{field-sizing:content;resize:none;overflow:hidden;white-space:pre-wra
 .pl5.pl3 .sub{padding-left:124px!important}
 @media(max-width:1200px){.pl5.pl3 .c2 .l1 .f{width:96px;min-width:96px;flex-basis:96px}.pl5.pl3 .sub{padding-left:108px!important}.pl5.pl3 .detb{width:104px}}
 @media(max-width:760px){.pl5.pl3 .c2 .l1 .f{width:auto;min-width:0;flex:none}.pl5.pl3 .sub{padding-left:2px!important}.pl5.pl3 .c5b{justify-content:flex-start}}
+/* ---------- varios responsables por pieza: chips compactos + selector ---------- */
+.edw{position:relative;flex:1 1 0;min-width:0;display:flex}
+.edb{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:4px;width:100%;height:32px;padding:0 8px;border:1px solid var(--fb);border-radius:8px;background:var(--sf);cursor:pointer;overflow:hidden;white-space:nowrap}
+.edb:hover,.edb[aria-expanded=true]{border-color:var(--a)}.edb:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+.edc{display:inline-block;max-width:84px;overflow:hidden;text-overflow:ellipsis;flex:none;padding:2px 7px;border-radius:999px;font:700 11.5px/16px var(--ui);letter-spacing:.02em;
+ background:hsl(var(--h,210) 70% 93%);color:hsl(var(--h,210) 55% 30%);border:1px solid hsl(var(--h,210) 55% 82%)}
+.edc.mas{background:transparent;border-color:var(--fb);color:var(--mu)}
+.edc.un{background:#FEECEC;color:#B42318;border-color:#F7C9C5}
+:root[data-modo=dark] .edc{background:hsl(var(--h,210) 45% 22%);color:hsl(var(--h,210) 85% 86%);border-color:hsl(var(--h,210) 40% 34%)}
+:root[data-modo=dark] .edc.mas{background:transparent;border-color:rgba(148,163,184,.3);color:#CBD5E1}
+:root[data-modo=dark] .edc.un{background:rgba(248,113,113,.14);color:#FCA5A5;border-color:rgba(248,113,113,.35)}
+.mxp.edp{left:0;right:auto;min-width:220px;max-height:300px;overflow:auto;padding:8px;gap:2px}
+.edt{font:700 11px var(--ui);text-transform:uppercase;letter-spacing:.06em;color:var(--mu);padding:2px 6px 4px}
+.edo{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;cursor:pointer}
+.edo:hover{background:rgba(0,136,205,.08)}.edo input{width:15px;height:15px;margin:0;accent-color:var(--a)}
+.edo .edc{max-width:none}
+.edn{display:flex;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid var(--fb)}
+.edn input{flex:1;min-width:0;height:30px!important;font-size:12.5px!important}
+.edn .nx{height:30px!important;min-height:30px!important;padding:0 10px!important;font-size:12px!important}
+.detp .dle{display:flex;flex-direction:column;gap:4px;min-width:200px}.detp .dle .edw{flex:none}
+.npe{display:flex;flex-direction:column;gap:6px;grid-column:1/-1}
+.npe>span{font-size:12.5px;font-weight:600;color:var(--mu)}
+.edck{display:flex;flex-wrap:wrap;gap:4px 10px}.edck .edo{padding:3px 6px}
+/* los chips se achican (con «…») antes que ensanchar la fila; el «+N» y el nombre completo quedan en el title */
+.pl5.pl3 .c4 .edw{flex:1.25 1 0}
+.edb .edc{flex:0 1 auto;min-width:22px;max-width:none}
+.edb .edc.mas,.edb .edc.un{flex:none}
+.edb .edc+.edc{margin-left:0}
+.pl5.pl3 .c4 .edw{flex:1.8 1 0}
+.edb{gap:3px;padding:0 6px}
+.edb .edc{padding:1px 6px;font-size:11px;letter-spacing:0}

@@ -37,6 +37,7 @@ def propiedades() -> dict:
         "categoria": {"type": "string", "enum": [""] + list(ae.CATEGORIAS)},
         "desde": _T, "hasta": _T, "formato": _T, "responsable": _T,
         "estado": {"type": "string", "enum": [""] + list(ESTADOS.values())},
+        "modo_responsables": {"type": "string", "enum": ["", "reemplazar", "sumar", "quitar"]},
         "fecha_entrega": _T, "fecha_publicacion": _T,
         "area": {"type": "string", "enum": [""] + list(AREAS)},
         "canal": {"type": "string", "enum": [""] + list(oraculo.CANALES)},
@@ -62,6 +63,8 @@ de hoy del contexto (si un día de la semana ya pasó, es el de la semana que vi
   YOUTUBE, DOCUMENTAL, HISTORIA…), "responsable" en MAYÚSCULAS como figura en el equipo, "fecha_entrega" (entrega de
   material) y "fecha_publicacion" si las dicen, "area" si la dicen.
 - pieza_actualizar: cambiar "estado", "responsable", "fecha_entrega" o "fecha_publicacion" de una pieza ("buscar").
+  Una pieza puede tener varios responsables: en "responsable" van todos separados por coma («ÁLVARO, BAUTI») y en
+  "modo_responsables" «reemplazar» (asignale X e Y), «sumar» (sumá a X, sin sacar a nadie) o «quitar» (sacá a X).
 - pieza_consultar: listar piezas por "responsable", "estado" o salida ("fecha_publicacion" = una fecha, o "desde" y
   "hasta"). «¿Qué sale hoy?» = fecha_publicacion de hoy.
 - pieza_eliminar: borrar una pieza ("buscar"). Igual que agenda_eliminar: usala directo, el botón pide la
@@ -78,7 +81,8 @@ cifras ni resultados: los da la acción."""
 
 def _norm(t: str) -> str:
     t = unicodedata.normalize("NFKD", str(t or "").lower())
-    return " ".join("".join(c for c in t if not unicodedata.combining(c)).replace("'", " ").split())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w]+", " ", t).split())  # sin puntuación: «Cap. 1 —» y «cap 1» coinciden
 
 
 def _fecha(v) -> str:
@@ -107,7 +111,7 @@ def _mejor(buscado: str, items: list, texto) -> tuple[object | None, list]:
     q = _norm(buscado)
     if not q:
         return None, []
-    palabras = [p for p in q.split() if len(p) > 2] or q.split()
+    palabras = [p for p in q.split() if len(p) > 2 or p.isdigit()] or q.split()  # los números distinguen capítulos
     puntajes = []
     for it in items:
         t = _norm(texto(it))
@@ -154,7 +158,7 @@ def contexto(usuario: dict | None, paginas: dict) -> str:
 
             _, d = pl.leer()
             d = d or {}
-            eds = d.get("eds") or sorted({p.get("ed") for p in d.get("D", []) if p.get("ed")})
+            eds = d.get("eds") or sorted({n for p in d.get("D", []) for n in pl.parsear_responsables(p.get("ed"))})
             fos = sorted({p.get("f") for p in d.get("D", []) if p.get("f")})
             partes.append(f"Equipo de la Planilla: {', '.join(eds) or 'sin cargar'}. Formatos en uso: {', '.join(fos)}. "
                           f"Estados: {', '.join(ESTADOS.values())}.")
@@ -299,7 +303,7 @@ def _planilla() -> tuple[list[dict], list[str]]:
     _, d = pl.leer(True)
     d = d or {}
     piezas = [p for p in d.get("D", []) if isinstance(p, dict)]
-    eds = list(d.get("eds") or sorted({p.get("ed") for p in piezas if p.get("ed")}))
+    eds = list(d.get("eds") or sorted({n for p in piezas for n in pl.parsear_responsables(p.get("ed"))}))
     return piezas, eds
 
 
@@ -313,15 +317,34 @@ def _linea_pieza(p: dict) -> str:
             f"{ESTADOS.get(p.get('st'), 'En edición')}" + (f" · {', '.join(fechas)}" if fechas else ""))
 
 
-def _responsable(nombre: str, eds: list[str]) -> tuple[str, str]:
-    """El nombre tal como figura en el equipo (MAZ, ÁLVARO…). Si no está, se usa el que se dijo y se avisa."""
+def _uno_responsable(nombre: str, eds: list[str]) -> tuple[str, bool]:
     n = _norm(nombre)
-    if not n:
-        return "", ""
     for e in eds:
         if _norm(e) == n or _norm(e).startswith(n) or n.startswith(_norm(e)):
-            return e, ""
-    return nombre.strip().upper(), f" ({nombre.strip().upper()} no figura en el equipo de la Planilla: revisalo)"
+            return e, True
+    return nombre.strip().upper(), False
+
+
+def _responsables(texto: str, eds: list[str]) -> tuple[list[str], str]:
+    """«Álvaro y Bauti» → (["ÁLVARO", "BAUTI"], aviso). Cada nombre se escribe como figura en el equipo; los que no
+    están se usan igual y se avisa."""
+    partes = [x for x in re.split(r",|;|/|&|\s+y\s+|\s+e\s+", str(texto or ""), flags=re.I) if x.strip()]
+    lista, nuevos = [], []
+    for x in partes:
+        nombre, existe = _uno_responsable(x, eds)
+        if nombre not in lista:
+            lista.append(nombre)
+        if not existe:
+            nuevos.append(nombre)
+    aviso = (f" ({', '.join(nuevos)} no {'figura' if len(nuevos) == 1 else 'figuran'} en el equipo de la Planilla: "
+             "revisalo)") if nuevos else ""
+    return lista, aviso
+
+
+def _responsable(nombre: str, eds: list[str]) -> tuple[str, str]:
+    """Para filtros: el primer nombre tal como figura en el equipo."""
+    lista, aviso = _responsables(nombre, eds)
+    return (lista[0] if lista else ""), aviso
 
 
 def _buscar_pieza(a: dict, piezas: list[dict]) -> tuple[dict | None, dict | None]:
@@ -347,7 +370,8 @@ def _pieza_crear(a: dict, u: dict | None) -> dict:
     id_ = pl.agregar_pieza(formato, titulo, area=area)
     campos, aviso = {}, ""
     if a.get("responsable"):
-        campos["ed"], aviso = _responsable(a["responsable"], eds)
+        lista, aviso = _responsables(a["responsable"], eds)
+        campos["ed"] = pl.formatear_responsables(lista)
     for clave, campo in (("fecha_entrega", "m"), ("fecha_publicacion", "p")):
         if _fecha(a.get(clave)):
             campos[campo] = _fecha(a[clave])
@@ -374,10 +398,20 @@ def _pieza_actualizar(a: dict, u: dict | None) -> dict:
         if estado == 4 and (not p.get("p") or p["p"] > hoy):  # igual que la planilla: publicada = sale hoy
             campos["p"] = hoy
     if a.get("responsable"):
-        ed, aviso = _responsable(a["responsable"], eds)
-        if ed != p.get("ed"):
+        pedidos, aviso = _responsables(a["responsable"], eds)
+        actuales = pl.parsear_responsables(p.get("ed"))
+        modo = a.get("modo_responsables") or "reemplazar"
+        if modo == "sumar":
+            nuevos = actuales + [x for x in pedidos if x not in actuales]
+        elif modo == "quitar":
+            nuevos = [x for x in actuales if x not in pedidos]
+            aviso = ""
+        else:
+            nuevos = pedidos
+        ed = pl.formatear_responsables(nuevos)
+        if ed != pl.formatear_responsables(actuales):
             campos["ed"] = ed
-            cambios.append(f"responsable {ed}")
+            cambios.append(f"responsables: {ed or 'sin asignar'}")
     for clave, campo, nombre in (("fecha_entrega", "m", "entrega de material"), ("fecha_publicacion", "p", "publicación")):
         f = _fecha(a.get(clave))
         if f and f != p.get(campo):
@@ -395,8 +429,10 @@ def _pieza_consultar(a: dict, u: dict | None) -> dict:
     lista = [p for p in piezas if not p.get("ar")]
     filtros = []
     if a.get("responsable"):
+        from planilla import datos as pl
+
         ed, _ = _responsable(a["responsable"], eds)
-        lista = [p for p in lista if _norm(p.get("ed")) == _norm(ed)]
+        lista = [p for p in lista if _norm(ed) in [_norm(x) for x in pl.parsear_responsables(p.get("ed"))]]
         filtros.append(ed)
     estado = next((n for n, nombre in ESTADOS.items() if nombre == a.get("estado")), None)
     if estado:
