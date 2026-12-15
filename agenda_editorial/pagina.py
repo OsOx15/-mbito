@@ -326,8 +326,9 @@ def _panel_alta(u: dict | None) -> None:
 # ---------------------------------------------------------------- Google Calendar
 
 def _base_url() -> str:
-    """Dirección pública del servidor: PUBLIC_BASE_URL si está cargada; si no, el host con el que entró el usuario."""
-    fija = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    """Dirección pública del servidor: PUBLIC_BASE_URL, o RENDER_EXTERNAL_URL (la inyecta Render con el dominio exacto
+    del servicio); si no hay ninguna (compu local), el host con el que entró el usuario."""
+    fija = (os.getenv("PUBLIC_BASE_URL", "") or os.getenv("RENDER_EXTERNAL_URL", "")).strip().rstrip("/")
     if fija:
         return fija
     try:
@@ -342,7 +343,8 @@ def _base_url() -> str:
 def link_suscripcion(ics_url: str) -> str:
     """Suscripción en un clic: Google Calendar abre «¿Agregar este calendario?» con la dirección ya cargada. Pasa por
     el ingreso de Google (passive) para no perder el pedido si no hay sesión abierta."""
-    destino = "https://calendar.google.com/calendar/render?cid=" + quote(ics_url, safe="")
+    webcal = "webcal://" + ics_url.split("://", 1)[-1]  # Google reconoce el feed como suscripción con webcal://
+    destino = "https://calendar.google.com/calendar/render?cid=" + quote(webcal, safe="")
     return "https://accounts.google.com/ServiceLogin?" + urlencode(
         {"service": "cl", "passive": "1209600", "continue": destino, "followup": destino})
 

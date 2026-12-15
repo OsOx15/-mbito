@@ -974,7 +974,8 @@ def link_google(ev: dict) -> str:
 def ics(calendario: str = "Todos los calendarios") -> str:
     """iCalendar estándar (Google Calendar, Apple Calendar, Outlook) con los eventos desde hace 30 días."""
     def e(t: str) -> str:
-        return (t or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+        t = (t or "").replace("\r\n", "\n").replace("\r", "\n")
+        return t.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
     def doblar(linea: str) -> list[str]:  # RFC 5545: líneas de hasta 75 bytes
         partes, actual = [], ""

@@ -472,9 +472,12 @@ async def agenda_ics(request):
     except Exception as error:
         logging.error("agenda ics: %s", error)
         return PlainTextResponse("no disponible", status_code=503)
-    return Response(cuerpo, media_type="text/calendar; charset=utf-8",
-                    headers={"Cache-Control": "public, max-age=1800",
-                             "Content-Disposition": f'inline; filename="ambito-agenda-{slug}.ics"'})
+    cabeceras = {"Cache-Control": "no-cache, max-age=300", "Access-Control-Allow-Origin": "*",
+                 "Content-Disposition": f'inline; filename="ambito-agenda-{slug}.ics"'}
+    if request.method == "HEAD":  # Google suele preguntar con HEAD antes de bajar el calendario
+        return Response(b"", media_type="text/calendar; charset=utf-8",
+                        headers={**cabeceras, "Content-Length": str(len(cuerpo.encode("utf-8")))})
+    return Response(cuerpo, media_type="text/calendar; charset=utf-8", headers=cabeceras)
 
 
 async def agenda_cron(request):
