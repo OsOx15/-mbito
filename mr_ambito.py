@@ -28,7 +28,7 @@ import streamlit as st
 from services import ai_client  # liviano: el SDK y requests se cargan recién al pedir
 
 PESTANAS = {"guionado": "Analista Audio", "analista-editorial": "Analista Editorial", "contenidos": "Contenidos",
-            "planilla": "Planilla",
+            "planilla": "Planilla", "agenda": "Agenda", "cerebro": "Cerebro Editorial",
             "comercial": "Comercial"}
 # estética pedida → clave interna de comercial/diapositivas.py
 ESTETICAS = {"ambito_general": "ambito", "comercial": "comercial", "conecta": "conecta", "impulsa": "impulsa",
@@ -43,12 +43,14 @@ CAMPOS_SLIDE = ("volanta", "titulo", "texto", "col1_titulo", "col1_texto", "col2
 SUGERENCIAS = {
     "guionado": ["¿Qué me falta cargar acá?", "Abrí mi último análisis", "Armame una propuesta estilo Ámbito"],
     "analista-editorial": ["¿Qué me falta cargar acá?", "¿Cómo envío una placa a la Planilla?", "Tirame un gancho comercial"],
-    "contenidos": ["¿Qué me falta cargar acá?", "Preparame un carrusel de Jueves de CEOs", "Tirame un gancho comercial"],
-    "planilla": ["¿Cómo cargo una pieza nueva?", "Llevame a armar una placa", "Tirame un gancho comercial"],
+    "contenidos": ["¿Qué piezas quedan pendientes?", "Preparame un carrusel de Jueves de CEOs", "Armame un copy para Instagram"],
+    "planilla": ["¿Qué sale hoy?", "¿Qué piezas están en revisión?", "Creá una pieza nueva"],
+    "agenda": ["¿Qué eventos importantes hay esta semana?", "Agendame un evento", "Actualizá el radar ahora"],
+    "cerebro": ["¿Cómo te paso una pieza para evaluar?", "Armame 3 títulos SEO para una nota", "Abrí el Oráculo"],
     "comercial": ["Armame una propuesta estilo Ámbito", "¿Qué me falta cargar acá?", "Tirame un gancho comercial"],
 }
-SALUDO = ("Buenas. Soy Julito: te armo una propuesta de punta a punta, te edito las slides o te llevo a la "
-          "sección que necesites con todo listo. ¿Por dónde arrancamos?")
+SALUDO = ("Buenas. Soy Julito: te agendo eventos, cargo o muevo piezas de la Planilla, evalúo títulos y links con "
+          "el Oráculo, te armo una propuesta o te llevo a la sección que necesites. ¿Por dónde arrancamos?")
 
 _TEXTO = {"type": "string"}
 ESQUEMA = {
@@ -59,7 +61,7 @@ ESQUEMA = {
             "type": "object",
             "properties": {
                 "tipo": {"type": "string", "enum": ["ninguna", "crear_presentacion_completa", "editar_slides_actuales",
-                                                     "deshacer_ultimo_cambio", "navegar_y_preparar"]},
+                                                     "deshacer_ultimo_cambio", "navegar_y_preparar"]},  # + julito_acciones
                 "estetica": {"type": "string", "enum": list(ESTETICAS)},
                 "densidad": {"type": "string", "enum": DENSIDADES},
                 "slides": {"type": "integer"},
@@ -89,6 +91,18 @@ ESQUEMA = {
     },
     "required": ["respuesta", "accion"],
 }
+
+@st.cache_data(show_spinner=False)
+def esquema() -> dict:
+    """ESQUEMA más las acciones reales (julito_acciones): se arma recién cuando alguien le escribe."""
+    import julito_acciones as ja
+
+    e = copy.deepcopy(ESQUEMA)
+    acc = e["properties"]["accion"]["properties"]
+    acc["tipo"]["enum"] = acc["tipo"]["enum"] + ja.TIPOS
+    acc.update(ja.propiedades())
+    return e
+
 
 @st.cache_data(show_spinner=False)
 def instrucciones() -> str:
@@ -121,7 +135,11 @@ un texto para usar.
   credibilidad de marca periodística y formatos a medida; las propuestas van con objetivo claro, formatos,
   calendario y próximos pasos. Lo periodístico y lo comercial no se mezclan sin etiqueta.
 
-ESTA PLATAFORMA (cinco pestañas)
+ESTA PLATAFORMA (pestañas; la persona ve solo las que tiene habilitadas)
+- agenda = "Agenda": cuatro calendarios (Relevantes del año, Política internacional, Política nacional, Economía y
+  finanzas), calendario del mes, alta manual o con IA, radar automático 00:00, 07:00 y 12:00, Google Calendar.
+- cerebro = "Cerebro Editorial": Radar Marfeel Compass y Oráculo de piezas (puntaje 0 a 100 de títulos, placas,
+  carruseles, notas y links).
 - guionado = "Analista Audio": se sube el audio de una entrevista (.mp3, .wav, .m4a u .ogg), "Analizar entrevista" y salen
   los mejores momentos para redes (ganchos, cortes por tema), que se ajustan por chat y se exportan a Word o
   Google Docs. Se puede abrir un análisis anterior. Los títulos y los «por qué sirve» se editan en cada corte, y al pie
@@ -167,7 +185,7 @@ ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
 
 Tené en cuenta la pestaña actual del contexto: si la persona ya está ahí, no le digas que vaya; decile qué
 tocar. Si ejecutás una acción, en "respuesta" contá en una oración qué hiciste. Nunca menciones inteligencia
-artificial, modelos ni quién armó una pieza."""
+artificial, modelos ni quién armó una pieza.""" + __import__("julito_acciones").INSTRUCCIONES
 
 
 # ---------------------------------------------------------------- estado
@@ -237,6 +255,8 @@ def _contexto(pagina: str, extra: dict) -> str:
         partes.append(f"Análisis abierto en Analista Audio: {extra['analisis_cargado']}.")
     if extra.get("analisis_guardados"):
         partes.append("Análisis guardados (del más nuevo al más viejo): " + "; ".join(extra["analisis_guardados"][:15]))
+    if extra.get("_acciones"):
+        partes.append(extra["_acciones"])
     return "\n\n".join(partes)
 
 
@@ -254,12 +274,15 @@ def _gemini(sistema: str, contenido: str, esquema: dict, on_espera=None) -> dict
 
 
 def _preguntar(pedido: str, pagina: str, extra: dict, on_espera=None) -> dict:
+    import julito_acciones as ja
+
+    extra = {**extra, "_acciones": ja.contexto(st.session_state.get("usuario"), extra.get("_paginas") or {})}
     historia = "\n".join(f"{'Usuario' if m['rol'] == 'user' else 'Julito'}: {m['texto']}"
                          for m in st.session_state.mr_chat[-7:-1])  # los últimos 3 turnos
     contenido = (f"CONTEXTO DE LA APP\n{_contexto(pagina, extra)}\n\n"
                  + (f"CONVERSACIÓN PREVIA\n{historia}\n\n" if historia else "")
                  + f"PEDIDO\n{pedido}")
-    return _gemini(instrucciones(), contenido, ESQUEMA, on_espera)
+    return _gemini(instrucciones(), contenido, esquema(), on_espera)
 
 
 def _explicar(error: Exception) -> str:
@@ -413,7 +436,10 @@ def _burbuja(m: dict) -> str:
     texto = re.sub(r"(?m)^_(.+)_$", r"<i>\1</i>", texto)
     if m["rol"] == "user":
         return f'<div class="amb-mr-fila amb-mr-fila-yo"><div class="amb-mr-msj amb-mr-yo">{texto}</div></div>'
-    hecho = f'<div class="amb-mr-hecho">✓ {html.escape(m["hecho"])}</div>' if m.get("hecho") else ""
+    hecho = ""
+    if m.get("hecho"):
+        h = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(m["hecho"])).replace("\n", "<br>")
+        hecho = f'<div class="amb-mr-hecho">✓ {h}</div>' 
     return (f'<div class="amb-mr-fila"><span class="amb-mr-avatar" aria-hidden="true"></span>'
             f'<div class="amb-mr-msj amb-mr-el">{texto}{hecho}</div></div>')
 
@@ -447,6 +473,7 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
     hecho = ""
     try:
         extra = contexto_app() if contexto_app else {}  # recién ahora: no se calcula en cada corrida
+        extra["_paginas"] = paginas
         if deshacer_directo:
             respuesta, hecho = "", _deshacer(aviso)
         else:
@@ -464,7 +491,18 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
                 hecho = _deshacer(aviso)
             elif tipo == "navegar_y_preparar":
                 hecho = _navegar(a, aviso, extra)
+            elif tipo in ACCIONES_REALES:
+                puntos.markdown(_escribiendo(ESPERA_ACCION.get(tipo, "Haciéndolo…")), unsafe_allow_html=True)
+                return _resultado_accion(a, respuesta, pagina, paginas)
     except Exception as error:  # el detalle técnico va al registro, no al chat
+        import julito_acciones as ja
+
+        local = None if error.__class__.__name__ == "ErrorGenerador" else ja.interpretar_local(pedido)
+        if local:  # ningún motor respondió, pero el pedido se entiende con reglas: respaldo local
+            logging.warning("Julito: sin IA, acción por reglas locales (%s)", local.get("tipo"))
+            ai_client.anotar_respaldo(3, "reglas locales")
+            puntos.markdown(_escribiendo(ESPERA_ACCION.get(local["tipo"], "Haciéndolo…")), unsafe_allow_html=True)
+            return _resultado_accion(local, "", pagina, paginas)
         logging.exception("Julito: no pudo responder")
         mensaje = str(error) if error.__class__.__name__ == "ErrorGenerador" else _explicar(error)
         s.mr_chat.append({"rol": "assistant", "texto": mensaje})
@@ -476,6 +514,78 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
         if destino != pagina and destino in paginas:  # solo a secciones habilitadas para esta persona
             st.switch_page(paginas[destino])
         st.rerun(scope="app")
+
+
+ACCIONES_REALES = {"agenda_crear", "agenda_editar", "agenda_consultar", "agenda_radar", "agenda_eliminar",
+                   "pieza_crear", "pieza_actualizar", "pieza_consultar", "pieza_eliminar", "oraculo_evaluar"}
+ESPERA_ACCION = {"agenda_crear": "Agendando…", "agenda_editar": "Moviendo el evento…",
+                 "agenda_consultar": "Mirando la Agenda…", "agenda_radar": "Corriendo el radar (puede tardar un minuto)…",
+                 "pieza_crear": "Cargando la pieza en la Planilla…", "pieza_actualizar": "Actualizando la Planilla…",
+                 "pieza_consultar": "Mirando la Planilla…", "oraculo_evaluar": "Evaluando con el Oráculo…"}
+INTRO_ACCION = {"agenda_crear": "Hecho, ya está en la Agenda.", "agenda_editar": "Hecho, lo cambié en la Agenda.",
+                "agenda_consultar": "Esto hay en la Agenda:", "agenda_radar": "Listo el radar.",
+                "pieza_crear": "Hecho, ya está en la Planilla.", "pieza_actualizar": "Hecho, lo cambié en la Planilla.",
+                "pieza_consultar": "Esto dice la Planilla:", "oraculo_evaluar": "Esto dice el Oráculo:"}
+IR_A = {"agenda": "Ir a Agenda", "planilla": "Ver en Planillas", "cerebro": "Abrir Oráculo"}
+
+
+def _resultado_accion(a: dict, respuesta: str, pagina: str, paginas: dict) -> None:
+    """Ejecuta una acción real (julito_acciones) y deja en el chat qué hizo, con sus botones."""
+    import julito_acciones as ja
+
+    s = st.session_state
+    res = ja.julito_ejecutar_accion(a, s.get("usuario"), paginas)
+    hecho = res.get("hecho") or "No pude hacerlo ahora."
+    if res.get("error") or res.get("confirmar"):  # sin ✓: lo que diga el modelo no puede tapar un error
+        msj = {"rol": "assistant", "texto": hecho}
+    else:
+        # intro fija: el texto del modelo no puede adelantar un puntaje o un dato distinto del que dio la acción real
+        msj = {"rol": "assistant", "texto": INTRO_ACCION.get(a.get("tipo"), "Hecho."), "hecho": hecho}
+    msj.update({k: res[k] for k in ("ir", "link") if res.get(k)})
+    s.mr_chat.append(msj)
+    s.mr_confirmar = res.get("confirmar")
+    if res.get("foco"):
+        s["ag_foco"] = res["foco"]  # la Agenda lo muestra y lo resalta al entrar
+    if not res.get("error") and res.get("ir") == pagina and a.get("tipo", "").split("_")[-1] not in ("consultar", "evaluar"):
+        st.rerun(scope="app")  # cambió algo de la pantalla abierta: se vuelve a dibujar con el dato nuevo
+
+
+def _botones_accion(pagina: str, paginas: dict) -> None:
+    """Debajo de la última respuesta: confirmar un borrado, ir a la sección afectada o abrir Google Calendar."""
+    import julito_acciones as ja
+
+    s = st.session_state
+    ultimo = next((m for m in reversed(s.mr_chat) if m["rol"] == "assistant"), None)
+    conf = s.get("mr_confirmar")
+    ir = (ultimo or {}).get("ir")
+    link = (ultimo or {}).get("link")
+    if not (conf or (ir and ir != pagina and ir in paginas) or link):
+        return
+    with st.container(key="mr_acc", horizontal=True, gap="small"):
+        if conf:
+            if st.button("Confirmar eliminación", key="mr_conf_si", type="primary", icon=":material/delete:"):
+                s.mr_confirmar = None
+                try:
+                    texto = ja.confirmar_eliminacion(conf, s.get("usuario"), paginas)
+                except Exception:
+                    logging.exception("Julito: no se pudo borrar")
+                    texto = "No pude borrarlo ahora: probá de nuevo en un minuto."
+                s.mr_chat.append({"rol": "assistant", "texto": texto, "ir": RUTA_CONF.get(conf.get("tipo"), "")})
+                if RUTA_CONF.get(conf.get("tipo")) == pagina:
+                    st.rerun(scope="app")
+                st.rerun(scope="fragment")
+            if st.button("Cancelar", key="mr_conf_no"):
+                s.mr_confirmar = None
+                s.mr_chat.append({"rol": "assistant", "texto": "Listo, no borré nada."})
+                st.rerun(scope="fragment")
+        elif ir and ir != pagina and ir in paginas:
+            if st.button(IR_A.get(ir, f"Ir a {PESTANAS.get(ir, ir)}"), key="mr_ir", icon=":material/arrow_forward:"):
+                st.switch_page(paginas[ir])
+        if link and not conf:
+            st.link_button(link[0], link[1], icon=":material/event_available:")
+
+
+RUTA_CONF = {"agenda": "agenda", "pieza": "planilla"}
 
 
 @st.fragment
@@ -492,12 +602,14 @@ def panel(pagina: str, paginas: dict, contexto_app=None) -> None:
                          unsafe_allow_html=True)
             if limpiar.button("↺", key="mr_limpiar", help="Empezar una conversación nueva"):
                 s.mr_chat = []
+                s.mr_confirmar = None
                 st.rerun(scope="fragment")
             cerrar.button("✕", key="mr_cerrar", help="Cerrar")  # lo atiende el navegador (sin viaje al servidor)
             with st.container(key="mr_mensajes"):  # en columna invertida: queda pegado al último mensaje
                 estado = st.empty()  # primero en el código = abajo de todo en pantalla (los tres puntos)
                 historial = s.mr_chat[-30:] or [{"rol": "assistant", "texto": SALUDO}]
                 st.markdown("".join(_burbuja(m) for m in historial), unsafe_allow_html=True)
+            _botones_accion(pagina, paginas)
             elegido = None
             with st.container(key="mr_chips", horizontal=True, gap="small"):
                 for i, texto in enumerate(SUGERENCIAS.get(pagina, SUGERENCIAS["guionado"])):

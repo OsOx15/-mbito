@@ -929,3 +929,33 @@ a.amb-ag-mas { text-decoration:none !important; cursor:pointer; } a.amb-ag-mas:h
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration:none !important; }
 .amb-ag-grilla a.amb-ag-pill:hover { filter:brightness(1.1); }
 html[data-modo="dark"] .amb-ag-grilla a.amb-ag-pill { color:#FFFFFF !important; box-shadow:0 0 0 1px rgba(255,255,255,.08); }
+
+/* ---------- Julito: pulso del botón y globito proactivo ---------- */
+@keyframes julitoPulse { 0% { box-shadow:0 8px 24px rgba(2,42,170,.28), 0 0 0 0 rgba(56,189,248,.55); }
+  70% { box-shadow:0 8px 24px rgba(2,42,170,.28), 0 0 0 14px rgba(56,189,248,0); }
+  100% { box-shadow:0 8px 24px rgba(2,42,170,.28), 0 0 0 0 rgba(56,189,248,0); } }
+@keyframes julitoPunto { 0%,100% { transform:scale(1); } 50% { transform:scale(1.25); } }
+.st-key-mr_lanzador button { animation:julitoPulse 2.8s ease-out infinite; }
+.st-key-mr_lanzador button::after { animation:julitoPunto 2.8s ease-in-out infinite; }
+@keyframes ambGloboIn { from { opacity:0; transform:translateY(10px) scale(.97); } to { opacity:1; transform:none; } }
+.amb-globo { position:fixed; z-index:9990; display:none; align-items:flex-start; gap:4px; max-width:290px; padding:10px 8px 10px 14px;
+  background:#FFFFFF; border:1px solid #0284C7; border-radius:14px 14px 4px 14px; box-shadow:0 10px 28px rgba(15,23,42,.16); }
+.amb-globo.amb-globo-on { display:flex; animation:ambGloboIn .35s ease-out both; }
+.amb-globo::after { content:""; position:absolute; right:-7px; bottom:12px; width:12px; height:12px; background:inherit;
+  border-right:1px solid #0284C7; border-top:1px solid #0284C7; transform:rotate(45deg); }
+.amb-globo-tx { all:unset; cursor:pointer; color:#0F172A; font:500 .86rem/1.4 var(--sans); }
+.amb-globo-tx:focus-visible { outline:2px solid #0284C7; outline-offset:3px; border-radius:4px; }
+.amb-globo-x { all:unset; cursor:pointer; flex:none; width:20px; height:20px; border-radius:50%; text-align:center;
+  font-size:11px; line-height:20px; color:#64748B; }
+.amb-globo-x:hover, .amb-globo-x:focus-visible { background:rgba(2,132,199,.12); color:#0F172A; }
+html[data-modo="dark"] .amb-globo { background:#13203C; border-color:#38BDF8; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+html[data-modo="dark"] .amb-globo::after { border-color:#38BDF8; }
+html[data-modo="dark"] .amb-globo-tx { color:#F8FAFC; }
+html[data-modo="dark"] .amb-globo-x { color:#94A3B8; }
+html[data-modo="dark"] .amb-globo-x:hover { background:rgba(56,189,248,.16); color:#F8FAFC; }
+@media (prefers-reduced-motion: reduce) { .st-key-mr_lanzador button, .st-key-mr_lanzador button::after,
+  .amb-globo.amb-globo-on { animation:none; } }
+@media (max-width:640px) { .amb-globo { max-width:200px; } }
+/* botones de acción debajo de la última respuesta de Julito */
+.st-key-mr_acc { padding:2px 12px 6px; flex-wrap:wrap; }
+.st-key-mr_acc button, .st-key-mr_acc a { min-height:32px !important; padding:4px 12px !important; font-size:.82rem !important; }

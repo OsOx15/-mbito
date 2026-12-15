@@ -125,6 +125,35 @@ try{if(sessionStorage.getItem(KM)==='1')R.dataset.mr='1'}catch(e){}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
  if(t.closest('.st-key-mr_lanzador button')||t.closest('.amb-nav-julito')){e.stopPropagation();e.preventDefault();mr(true);}
  else if(t.closest('.st-key-mr_cerrar button')){e.stopPropagation();e.preventDefault();mr(false);}},true);
+// Globito de Julito: a los 10 s aparece al lado del botón una frase según la sección, queda 10 s y vuelve cada 90 s
+// mientras el chat esté cerrado. Tocarlo abre el chat; la ✕ lo silencia por esta sesión del navegador.
+if(!window.ambGlobo){window.ambGlobo=1;
+ const KG='ambito-globo-off',GEN=['Eu, estoy acá para que me preguntes o me pidas lo que necesites.','¿Querés que cargue algo por vos o revisemos números?'];
+ const FR={agenda:['¿Querés que te agende un evento o busque qué hay esta semana?'],contenidos:['Pedime que cree una pieza, cambie estados o revise qué queda pendiente.'],
+  planilla:['Pedime que cree una pieza, cambie estados o revise qué queda pendiente.'],cerebro:['Pegame un título, copy o link acá y te digo cómo rinde.']};
+ let g=null,vez=0,oculto=0;
+ const apagado=()=>{try{return sessionStorage.getItem(KG)==='1'}catch(e){return false}};
+ const seccion=()=>(location.pathname.split('/').filter(Boolean).pop()||'');
+ const ocultar=()=>{if(!g)return;g.classList.remove('amb-globo-on');clearTimeout(oculto)};
+ const armarG=()=>{if(g)return g;g=document.createElement('div');g.id='amb-globo';g.className='amb-globo';g.setAttribute('role','status');
+  g.innerHTML='<button type="button" class="amb-globo-tx"></button><button type="button" class="amb-globo-x" aria-label="No mostrar más en esta sesión">✕</button>';
+  g.addEventListener('click',e=>{if(e.target.closest('.amb-globo-x')){try{sessionStorage.setItem(KG,'1')}catch(x){}ocultar();return}ocultar();mr(true)});
+  document.body.appendChild(g);return g};
+ const mostrarG=()=>{const lz=document.querySelector('.st-key-mr_lanzador button');
+  if(apagado()||R.dataset.mr==='1'||!lz||!lz.offsetParent)return;
+  const lista=(FR[seccion()]||[]).concat(GEN),frase=lista[vez%lista.length];vez++;
+  const el=armarG(),r=lz.getBoundingClientRect();el.querySelector('.amb-globo-tx').textContent=frase;
+  el.style.right=(innerWidth-r.left+12)+'px';el.style.bottom=(innerHeight-r.bottom+4)+'px';
+  el.classList.remove('amb-globo-on');void el.offsetWidth;el.classList.add('amb-globo-on');
+  clearTimeout(oculto);oculto=setTimeout(ocultar,10000)};
+ // cuenta desde que aparece el botón de Julito (en la pantalla de ingreso no está): 10 s y después cada 90 s
+ let visto=0,ultimo=0;
+ setInterval(()=>{const lz=document.querySelector('.st-key-mr_lanzador button'),ahora=Date.now();
+  if(!lz||!lz.offsetParent){visto=0;return}if(!visto)visto=ahora;
+  const pri=window.ambGloboPrueba||10000;
+  if(!ultimo&&ahora-visto>=pri||ultimo&&ahora-ultimo>=(window.ambGloboCada||90000)){ultimo=ahora;mostrarG()}},1000);
+ new MutationObserver(()=>{if(R.dataset.mr==='1')ocultar()}).observe(R,{attributes:true,attributeFilter:['data-mr']});
+}
 // Aviso de demora o reconexión: si Streamlit sigue procesando más de 14 s aparece un cartel que pide NO recargar (eso
 // cortaba el proceso); solo si se corta la conexión más de 8 s ofrece «Actualizar página». Se va solo apenas termina. No aparece si hay una barra de progreso
 // a la vista (esa espera ya se explica sola). Se instala una sola vez por pestaña.

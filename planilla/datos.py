@@ -220,3 +220,20 @@ def actualizar_pieza(id_pieza: str, st_min: int | None = None, **campos) -> dict
         if ok:
             return dict(pieza)
     raise RuntimeError("No se pudo guardar en la planilla: otra persona está editando. Probá de nuevo.")
+
+
+def eliminar_pieza(id_pieza: str) -> dict:
+    """Borra una pieza de la planilla (la que pidió Julito, después de la confirmación). Mismo patrón de versión que
+    actualizar_pieza: si otra persona guardó en el medio, relee y reintenta. Devuelve la pieza borrada."""
+    for _ in range(3):
+        version, contenido = leer(True)
+        if not contenido or not isinstance(contenido.get("D"), list):
+            raise RuntimeError("La planilla todavía no tiene datos guardados.")
+        pieza = next((p for p in contenido["D"] if p.get("id") == id_pieza), None)
+        if pieza is None:
+            raise KeyError(id_pieza)
+        contenido["D"] = [p for p in contenido["D"] if p.get("id") != id_pieza]
+        ok, _, _ = guardar(version, contenido)
+        if ok:
+            return dict(pieza)
+    raise RuntimeError("No se pudo guardar en la planilla: otra persona está editando. Probá de nuevo.")
