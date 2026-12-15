@@ -7,6 +7,8 @@ import datetime as dt
 import html
 import json
 import logging
+import os
+from urllib.parse import quote, urlencode
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -324,6 +326,10 @@ def _panel_alta(u: dict | None) -> None:
 # ---------------------------------------------------------------- Google Calendar
 
 def _base_url() -> str:
+    """Dirección pública del servidor: PUBLIC_BASE_URL si está cargada; si no, el host con el que entró el usuario."""
+    fija = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if fija:
+        return fija
     try:
         h = st.context.headers
         host = h.get("x-forwarded-host") or h.get("host") or ""
@@ -333,30 +339,40 @@ def _base_url() -> str:
         return ""
 
 
+def link_suscripcion(ics_url: str) -> str:
+    """Suscripción en un clic: Google Calendar abre «¿Agregar este calendario?» con la dirección ya cargada. Pasa por
+    el ingreso de Google (passive) para no perder el pedido si no hay sesión abierta."""
+    destino = "https://calendar.google.com/calendar/render?cid=" + quote(ics_url, safe="")
+    return "https://accounts.google.com/ServiceLogin?" + urlencode(
+        {"service": "cl", "passive": "1209600", "continue": destino, "followup": destino})
+
+
 def _panel_gcal() -> None:
     with st.container(border=True, key="ag_panel_gcal"):
         st.markdown("**Conectar Google Calendar**")
         nombres = list(ae.SLUGS.values())
         elegido = st.selectbox("Qué calendario querés sumar", nombres, key="ag_gcal_cal")
         slug = next(k for k, v in ae.SLUGS.items() if v == elegido)
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown("**Opción 1 · Suscribirte (se actualiza solo)**")
-            base = _base_url()
-            if base:
-                url = f"{base}/ambito/agenda/{slug}.ics?k={ae.token_ics(slug)}"
+        base = _base_url()
+        url = f"{base}/ambito/agenda/{slug}.ics?k={ae.token_ics(slug)}" if base else ""
+        if url:
+            st.link_button("Suscribir en Google Calendar (1 clic)", link_suscripcion(url), type="primary",
+                           icon=":material/event_available:", use_container_width=True)
+            st.caption("Se abre Google Calendar con el calendario listo: tocá «Agregar». Queda sincronizado solo "
+                       "(Google lo vuelve a leer cada algunas horas). La dirección es privada del equipo: no la publiques.")
+            if base.startswith("http://"):
+                st.caption("Desde la compu local Google no puede leer la dirección: el botón funciona en la web publicada.")
+        else:
+            st.caption("No se pudo armar la dirección de suscripción desde acá: usá la descarga del .ics.")
+        with st.expander("Otras opciones: dirección para copiar o archivo .ics (Apple Calendar, Outlook)"):
+            if url:
+                st.markdown("**Dirección de suscripción**")
                 st.code(url, language=None)
                 st.markdown(
-                    '<ol class="amb-ag-pasos"><li>Abrí <b>Google Calendar</b> en la compu.</li>'
-                    '<li>A la izquierda, en <b>Otros calendarios</b>, tocá <b>+</b> → <b>Desde URL</b>.</li>'
-                    '<li>Pegá la dirección de arriba y tocá <b>Agregar calendario</b>.</li></ol>',
-                    unsafe_allow_html=True)
-                st.caption("Google la vuelve a leer cada algunas horas. La dirección es privada del equipo: no la "
-                           "publiques.")
-            else:
-                st.caption("No se pudo armar la dirección de suscripción desde acá: usá la opción 2.")
-        with c2:
-            st.markdown("**Opción 2 · Importar una vez (.ics)**")
+                    '<ol class="amb-ag-pasos"><li>En Google Calendar, a la izquierda: <b>Otros calendarios</b> → '
+                    '<b>+</b> → <b>Desde URL</b>.</li><li>Pegá la dirección y tocá <b>Agregar calendario</b>.</li>'
+                    '<li>En Apple Calendar: <b>Archivo</b> → <b>Nueva suscripción</b>; en Outlook: <b>Agregar '
+                    'calendario</b> → <b>Suscribirse desde la web</b>.</li></ol>', unsafe_allow_html=True)
             try:
                 contenido = ae.ics(elegido)
             except Exception:
@@ -365,11 +381,7 @@ def _panel_gcal() -> None:
             st.download_button("Descargar .ics", contenido or "", file_name=f"ambito_agenda_{slug}.ics",
                                mime="text/calendar", icon=":material/download:", key="ag_gcal_dl",
                                disabled=not contenido)
-            st.markdown(
-                '<ol class="amb-ag-pasos"><li>Descargá el archivo.</li>'
-                '<li>En Google Calendar: <b>Configuración</b> → <b>Importar y exportar</b>.</li>'
-                '<li>Elegí el archivo y el calendario donde sumarlo. También sirve en Apple Calendar y Outlook.</li>'
-                '</ol>', unsafe_allow_html=True)
+            st.caption("El archivo es una copia de hoy: no se actualiza solo. Para que se actualice, usá la suscripción.")
 
 
 # ---------------------------------------------------------------- filtros
