@@ -103,7 +103,7 @@ def _tarjeta(nota: dict, categoria: str, i: int, con_contenidos: bool, con_plani
         k = f"cer_{categoria}_{i}"
         a, b = st.columns(2)
         if nota.get("url"):
-            a.button("Analizar en el Oráculo", icon=":material/auto_awesome:", key=k + "_o", width="stretch",
+            a.button("Analizar en el Oráculo", icon=":material/auto_awesome:", key=k + "_o", width="stretch", type="primary",
                      on_click=_al_oraculo, args=(nota["url"],))
         if con_planilla or con_contenidos:
             with b.popover("Crear tarea en Contenidos", icon=":material/add_task:", width="stretch"):
@@ -222,8 +222,7 @@ def _selector() -> str:
             st.markdown(f'<div class="amb-cer-sel{" on" if activa else ""}"><span class="amb-cer-ico">{ICONO_SVG[clave]}</span>'
                         f'<div><span class="amb-cer-badge">{"Abierta · " if activa else ""}{badge}</span>'
                         f'<b>{titulo}</b><p>{desc}</p></div></div>', unsafe_allow_html=True)
-            st.button(titulo, key=f"cer_sel_btn_{clave}", on_click=_elegir, args=(clave,), width="stretch",
-                      help=desc)
+            st.button(titulo, key=f"cer_sel_btn_{clave}", on_click=_elegir, args=(clave,), width="stretch")
     return vista
 
 

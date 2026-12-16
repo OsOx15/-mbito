@@ -1032,3 +1032,40 @@ html[data-modo="dark"] .amb-orc-real { background:rgba(56,189,248,.08); border-l
 html[data-modo="dark"] .amb-orc-real b { color:#7DD3FC; }
 html[data-modo="dark"] .amb-orc-cmp { background:#0B1326; border-color:rgba(96,165,250,.25); color:#E2E8F0; }
 html[data-modo="dark"] .amb-orc-tip { color:#94A3B8; }
+
+/* ===== Cerebro Editorial: relieve, hover y tarjeta selectora clicable entera ===== */
+/* tarjeta selectora: el botón invisible cubre todo el recuadro */
+.st-key-cer_sel_radar, .st-key-cer_sel_oraculo { position:relative !important; }
+.st-key-cer_sel_btn_radar, .st-key-cer_sel_btn_oraculo { position:absolute !important; inset:0 !important; z-index:5; margin:0 !important; height:auto !important; width:auto !important; }
+.st-key-cer_sel_btn_radar div, .st-key-cer_sel_btn_oraculo div,
+.st-key-cer_sel_btn_radar button, .st-key-cer_sel_btn_oraculo button { width:100% !important; height:100% !important; max-width:none !important; }
+.st-key-cer_sel_btn_radar button, .st-key-cer_sel_btn_oraculo button { opacity:0 !important; cursor:pointer !important; padding:0 !important; border:0 !important; }
+.st-key-cer_sel_radar .amb-cer-sel, .st-key-cer_sel_oraculo .amb-cer-sel { cursor:pointer; }
+.st-key-cer_sel_radar:hover .amb-cer-sel, .st-key-cer_sel_oraculo:hover .amb-cer-sel {
+  border-color:#0284C7; transform:translateY(-2px); box-shadow:0 0 0 3px rgba(2,132,199,.14), 0 8px 22px rgba(2,132,199,.16); }
+html[data-modo="dark"] .st-key-cer_sel_radar:hover .amb-cer-sel, html[data-modo="dark"] .st-key-cer_sel_oraculo:hover .amb-cer-sel {
+  border-color:#38BDF8; box-shadow:0 0 0 3px rgba(56,189,248,.22), 0 8px 24px rgba(56,189,248,.18); }
+.st-key-cer_sel_radar .amb-cer-sel, .st-key-cer_sel_oraculo .amb-cer-sel { transition:border-color .15s, box-shadow .15s, transform .15s; }
+
+/* tarjetas de notas */
+:root:root body [class*="st-key-cer_t_"] { background:#FFFFFF !important; border:1px solid #CBD5E1 !important; border-radius:12px !important;
+  box-shadow:0 2px 8px rgba(15,23,42,.06); transition:border-color .15s, box-shadow .15s, transform .15s; }
+:root:root body [class*="st-key-cer_t_"]:hover { border-color:#0284C7 !important; transform:translateY(-2px); box-shadow:0 6px 16px rgba(2,132,199,.14); }
+html[data-modo="dark"]:root body [class*="st-key-cer_t_"] { background:#0B1326 !important; border-color:rgba(96,165,250,.18) !important; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+html[data-modo="dark"]:root body [class*="st-key-cer_t_"]:hover { border-color:#38BDF8 !important; box-shadow:0 6px 18px rgba(56,189,248,.16); }
+
+/* «Analizar en el Oráculo»: azul relleno */
+[class*="st-key-cer_t_"] .stButton button { background:#0284C7 !important; border:1px solid #0284C7 !important; color:#FFFFFF !important; transition:background .15s, box-shadow .15s; }
+[class*="st-key-cer_t_"] .stButton button :is(p, span, svg) { color:#FFFFFF !important; fill:currentColor; }
+[class*="st-key-cer_t_"] .stButton button:hover { background:#0369A1 !important; border-color:#0369A1 !important; box-shadow:0 4px 12px rgba(2,132,199,.32); }
+html[data-modo="dark"] [class*="st-key-cer_t_"] .stButton button { background:#0284C7 !important; border-color:#38BDF8 !important; }
+html[data-modo="dark"] [class*="st-key-cer_t_"] .stButton button:hover { background:#0369A1 !important; box-shadow:0 4px 14px rgba(56,189,248,.30); }
+
+/* «Crear tarea en Contenidos»: secundario tintado */
+[class*="st-key-cer_t_"] [data-testid="stPopover"] > div > button, [class*="st-key-cer_t_"] [data-testid="stPopover"] button[data-testid="stPopoverButton"],
+[class*="st-key-cer_t_"] [data-testid="stPopover"] > button { background:#EFF6FF !important; border:1.5px solid #93C5FD !important; color:#1E3A8A !important; transition:background .15s, box-shadow .15s, border-color .15s; }
+[class*="st-key-cer_t_"] [data-testid="stPopover"] button :is(p, span, svg, div) { color:#1E3A8A !important; }
+[class*="st-key-cer_t_"] [data-testid="stPopover"] button:hover { background:#DBEAFE !important; border-color:#0284C7 !important; box-shadow:0 3px 10px rgba(2,132,199,.18); }
+html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button { background:#13203C !important; border:1px solid #2A3F66 !important; color:#E2E8F0 !important; }
+html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button :is(p, span, svg, div) { color:#E2E8F0 !important; }
+html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button:hover { background:#1B2D52 !important; border-color:#38BDF8 !important; box-shadow:0 3px 12px rgba(56,189,248,.18); }
