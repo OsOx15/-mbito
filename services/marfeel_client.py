@@ -30,6 +30,7 @@ BASE = "https://api.newsroom.bi"
 SIGNIN = BASE + "/api/user/signin"
 QUERY = BASE + "/api/dashboard/query"
 CLAVE_BENCHMARK = "marfeel_benchmark"
+CLAVE_RADAR = "marfeel_radar_urls"   # métricas por URL del último Radar (24 h), para no gastar cuota al analizar un link
 INTERVALO = 61          # s entre consultas (límite de la cuenta: 1 por minuto)
 VIGENCIA_BENCH = 12 * 3600
 
@@ -39,6 +40,7 @@ _lock_bench = threading.Lock()
 _token: dict = {"valor": "", "vence": 0.0}
 _ultima = {"t": 0.0}
 _bench_corriendo = {"si": False}
+_radar_mem: dict = {"t": 0.0, "fecha": "", "urls": {}}
 
 
 class ErrorMarfeel(RuntimeError):
@@ -147,7 +149,7 @@ def _turno(espera_max: float) -> None:
 
 def consulta(metricas: list[str], agrupar: list[str] | None = None, dias: int = 30, filtros: list | None = None,
              orden: str | None = None, limite: int | None = None, granularidad: str = "none",
-             espera_max: float = 0) -> list[dict]:
+             espera_max: float = 0, timeout: float = 60) -> list[dict]:
     """POST /api/dashboard/query con el cuerpo estándar. Devuelve la respuesta (una entrada por métrica).
     espera_max: segundos que quien llama acepta esperar su turno (0 en pantalla; 150 en segundo plano)."""
     cuerpo = {"dates": {"period": "preset", "preset": f"last{dias}days"} if dias in (7, 30) else
@@ -163,7 +165,7 @@ def consulta(metricas: list[str], agrupar: list[str] | None = None, dias: int = 
             _turno(espera_max)
             tok = token()
             try:
-                r = requests.post(QUERY, json=cuerpo, timeout=60,
+                r = requests.post(QUERY, json=cuerpo, timeout=timeout,
                                   headers={"Authorization": f"Bearer {tok}", "Accept": "application/json"})
             except requests.RequestException as e:
                 raise ErrorMarfeel(f"No se pudo llegar a Marfeel ({type(e).__name__}).") from None
@@ -214,8 +216,108 @@ def filas(resp: list[dict]) -> list[dict]:
 
 def notas_recientes(espera_max: float = 0) -> list[dict]:
     """Filas crudas para el Radar: url, title, pageViewsTotal (y engagement time si está configurado)."""
-    met = ["pageViewsTotal"] + ([metrica_et()] if metrica_et() else [])
-    return filas(consulta(met, ["url", "title"], dias=1, orden="pageViewsTotal", limite=300, espera_max=espera_max))
+    et = metrica_et()
+    met = ["pageViewsTotal", "uniqueUsers"] + ([et] if et else [])
+    res = filas(consulta(met, ["url", "title"], dias=1, orden="pageViewsTotal", limite=300, espera_max=espera_max))
+    try:
+        _guardar_radar(res, et)
+    except Exception:
+        logging.warning("Marfeel: no se pudo guardar el índice de URLs del Radar", exc_info=True)
+    return res
+
+
+# ---------------------------------------------------------------- métricas de una URL (caché primero)
+
+def norm_url(url: str) -> str:
+    """https://www.ambito.com/seccion/slug sin parámetros, ancla ni barra final (en minúscula)."""
+    u = str(url or "").strip().split("#")[0].split("?")[0].rstrip("/").lower()
+    u = u.replace("http://", "https://", 1)
+    if u.startswith("https://ambito.com"):
+        u = u.replace("https://ambito.com", "https://www.ambito.com", 1)
+    return u
+
+
+def _compacto(f: dict, et: str) -> list:
+    v = lambda x: round(float(x), 1) if isinstance(x, (int, float)) else None
+    return [v(f.get("pageViewsTotal")), v(f.get("uniqueUsers")), v(f.get(et)) if et else None,
+            str(f.get("title") or "")[:140]]
+
+
+def _guardar_radar(res: list[dict], et: str) -> None:
+    urls = {norm_url(f.get("url")): _compacto(f, et) for f in res if "ambito.com" in str(f.get("url") or "")}
+    _radar_mem.update(t=time.time(), fecha=time.strftime("%Y-%m-%d %H:%M"), urls=urls)
+    from services import plantillas_config
+
+    plantillas_config.guardar(CLAVE_RADAR, {"fecha": _radar_mem["fecha"], "et": bool(et), "urls": urls}, "radar")
+
+
+def _radar_guardado() -> dict:
+    if _radar_mem["urls"] and time.time() - _radar_mem["t"] < 1800:
+        return {"fecha": _radar_mem["fecha"], "urls": _radar_mem["urls"]}
+    try:
+        from services import plantillas_config
+
+        g = (plantillas_config.leer(CLAVE_RADAR) or {}).get("config") or {}
+        if g.get("urls"):
+            _radar_mem.update(t=time.time(), fecha=g.get("fecha", ""), urls=g["urls"])
+        return g
+    except Exception:
+        return {}
+
+
+def _armar(fila: list, fuente: str, periodo: str, fecha: str) -> dict:
+    pv, usuarios, et, titulo = (list(fila) + [None, None, None, ""])[:4]
+    return {"fuente": fuente, "periodo": periodo, "fecha": fecha, "pv": pv, "usuarios": usuarios, "et": et,
+            "titulo": titulo or ""}
+
+
+def cupo_libre() -> bool:
+    """True si en este servidor no se usó la consulta del último minuto."""
+    return time.time() - _ultima["t"] >= INTERVALO and not _lock_ritmo.locked()
+
+
+def metricas_url(url: str, en_vivo: bool = True) -> dict | None:
+    """Métricas reales de una nota de ambito.com sin gastar cuota si se puede:
+    1) el Radar de las últimas 24 h (memoria o Neon), 2) el ranking de 30 días del benchmark, 3) solo si no está en
+    caché y hay cupo libre en este minuto, una consulta en vivo de 8 s. Cualquier error → None (respaldo silencioso)."""
+    clave = norm_url(url)
+    if "ambito.com/" not in clave:
+        return None
+    try:
+        rad = _radar_guardado()
+        if fila := (rad.get("urls") or {}).get(clave):
+            return _armar(fila, "Radar Marfeel · caché", "últimas 24 h", rad.get("fecha", ""))
+        b = benchmark()
+        if fila := (b.get("urls") or {}).get(clave):
+            return _armar(fila, "Ranking Marfeel · caché", "últimos 30 días", b.get("fecha", ""))
+    except Exception:
+        logging.info("Marfeel: caché de URLs ilegible", exc_info=True)
+    if not (en_vivo and hay_credenciales() and cupo_libre()):
+        return None
+    try:
+        et = metrica_et()
+        t = totales(consulta(["pageViewsTotal", "uniqueUsers"] + ([et] if et else []),
+                             filtros=[{"filter": "url", "op": "eq", "value": [url.split("#")[0].split("?")[0]]}],
+                             dias=30, timeout=8, espera_max=0))
+        if not t.get("pageViewsTotal"):
+            return None
+        return _armar([t.get("pageViewsTotal"), t.get("uniqueUsers"), t.get(et) if et else None, ""],
+                      "Marfeel en vivo", "últimos 30 días", time.strftime("%Y-%m-%d %H:%M"))
+    except Exception:
+        logging.info("Marfeel: consulta en vivo de la URL sin respuesta", exc_info=True)
+        return None
+
+
+def texto_metricas(m: dict | None) -> str:
+    """«12.345 páginas vistas · 9.870 usuarios · 48 s de lectura (Radar Marfeel, últimas 24 h)»."""
+    if not m or not m.get("pv"):
+        return ""
+    partes = [f"{_miles(m['pv'])} páginas vistas"]
+    if m.get("usuarios"):
+        partes.append(f"{_miles(m['usuarios'])} usuarios")
+    if m.get("et"):
+        partes.append(f"{round(float(m['et']))} s de lectura")
+    return " · ".join(partes) + f" ({m['fuente']}, {m['periodo']}" + (f", {m['fecha']}" if m.get("fecha") else "") + ")"
 
 
 # ---------------------------------------------------------------- benchmark editorial (30 días, cacheado)
@@ -251,7 +353,7 @@ def calcular_benchmark() -> dict:
     et = metrica_et()
     t = totales(consulta(["uniqueUsers", "pageViewsTotal", "pageViewsPerUser", "newArticles"] + ([et] if et else []),
                          espera_max=150))
-    top = filas(consulta(["pageViewsTotal"] + ([et] if et else []), ["url", "title"], orden="pageViewsTotal",
+    top = filas(consulta(["pageViewsTotal", "uniqueUsers"] + ([et] if et else []), ["url", "title"], orden="pageViewsTotal",
                          limite=300, espera_max=150))
     medio = filas(consulta(["pageViewsTotal"], ["mediumInternal"], orden="pageViewsTotal", espera_max=150))
     todas = [f for f in top if _es_editorial(str(f.get("url") or ""), str(f.get("title") or ""))]
@@ -270,6 +372,7 @@ def calcular_benchmark() -> dict:
         "mejores": [{"titulo": limpiar(f.get("title")), "url": str(f.get("url") or "")[:200],
                      "pv": int(f.get("pageViewsTotal") or 0), "et": f.get(et) if et else None}
                     for f in editoriales[:12]],
+        "urls": {norm_url(f.get("url")): _compacto(f, et) for f in top if "ambito.com/" in str(f.get("url") or "")},
         "trafico": {str(f.get("mediumInternal") or "otro"): round(100 * float(f.get("pageViewsTotal") or 0) / total_medio, 1)
                     for f in medio[:8]},
     }

@@ -477,8 +477,16 @@ def _oraculo(a: dict, u: dict | None) -> dict:
     canal = a.get("canal") if a.get("canal") in oraculo.CANALES else "Web / Home"
     titulo, bajada, texto, imagenes, tipo = (a.get("titulo") or "").strip(), "", (a.get("texto_pieza") or "").strip(), [], "nota"
     url = (a.get("url") or "").strip()
+    medido = ""
     if url:
         from services import extractor_url
+
+        try:  # métricas reales sin gastar cuota: caché del Radar o del ranking; en vivo solo con cupo libre
+            from services import marfeel_client
+
+            medido = marfeel_client.texto_metricas(marfeel_client.metricas_url(url))
+        except Exception:
+            logging.info("Julito: sin métricas de Marfeel para el link", exc_info=True)
 
         try:
             nota = extractor_url.extraer(url)
@@ -496,7 +504,7 @@ def _oraculo(a: dict, u: dict | None) -> dict:
     if not (titulo or texto):
         return {"hecho": "Pegame el título, el copy o el link que querés que evalúe.", "error": True}
     try:
-        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, "")
+        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, "", medido)
     except Exception as e:
         logging.warning("Julito: Oráculo sin IA, respaldo local (%s)", e)
         from services import ai_client, respaldo_local
@@ -511,6 +519,8 @@ def _oraculo(a: dict, u: dict | None) -> dict:
     except Exception:
         logging.info("Julito: no se guardó en el historial del Oráculo", exc_info=True)
     lineas = [f"**{total}/100 · {oraculo.semaforo(total)}** ({canal})"]
+    if medido:
+        lineas.append(f"Rendimiento real en Marfeel: {medido}")
     lineas += [f"• {oraculo.CRITERIOS[k]}: {r['puntajes'].get(k, '—')}" for k in oraculo.CRITERIOS]
     for f in (r.get("fortalezas") or [])[:2]:
         lineas.append(f"+ {f.get('punto', '')}")

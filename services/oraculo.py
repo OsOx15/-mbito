@@ -280,7 +280,7 @@ def _aprendizaje() -> str:
 
 
 def analizar(imagenes: list[bytes], canal: str, titulo: str = "", bajada: str = "", texto: str = "",
-             tema: str = "") -> dict:
+             tema: str = "", rendimiento: str = "") -> dict:
     """Analiza la pieza y devuelve el JSON del diagnóstico. Las imágenes ya vienen preparadas (preparar_imagen).
     Levanta services.ai_client.MotorNoDisponible si la IA no responde."""
     from google.genai import types
@@ -300,6 +300,10 @@ def analizar(imagenes: list[bytes], canal: str, titulo: str = "", bajada: str = 
         pedido.append("Texto de la nota:\n" + "\n".join(x for x in (f"Título: {titulo}" if titulo else "",
                                                                      f"Bajada: {bajada}" if bajada else "",
                                                                      f"Texto:\n{texto[:12000]}" if texto else "") if x))
+    if rendimiento:
+        pedido.append(f"Rendimiento REAL ya medido de esta nota publicada (Marfeel Compass): {rendimiento}. Compará con "
+                      "el benchmark del diario y decí en el resumen si rinde por encima o por debajo; usalo para la "
+                      "retención y la afinidad, sin inventar cifras que no estén acá.")
     partes.append("\n".join(pedido))
     for i, img in enumerate(imagenes, 1):
         partes.append(f"Slide {i}:")

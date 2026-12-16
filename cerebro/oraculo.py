@@ -53,6 +53,26 @@ def _desde_link() -> dict | None:
     return nota
 
 
+def _metricas_marfeel(url: str) -> dict | None:
+    """Métricas reales de una nota de ambito.com: caché del Radar o del ranking; en vivo solo si hay cupo libre."""
+    try:
+        from services import marfeel_client
+
+        return marfeel_client.metricas_url(url)
+    except Exception:
+        logging.info("Oráculo: sin métricas de Marfeel para el link", exc_info=True)
+        return None
+
+
+def _texto_marfeel(m: dict | None) -> str:
+    try:
+        from services import marfeel_client
+
+        return marfeel_client.texto_metricas(m)
+    except Exception:
+        return ""
+
+
 def _analizar(usuario: dict | None) -> None:
     s = st.session_state
     nota = None
@@ -94,9 +114,10 @@ def _analizar(usuario: dict | None) -> None:
         s["orc_error"] = "Alguna imagen no se pudo leer. Probá con PNG, JPG o WEBP."
         return
     canal = s.get("orc_canal") or oraculo.CANALES[0]
+    medido = _metricas_marfeel(nota.get("url") or s.get("orc_url", "")) if nota else None
     try:
         tema = s.get("orc_tema", "").strip() or (s.pop("orc_tema_link", "") if nota else "")
-        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, tema)
+        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, tema, _texto_marfeel(medido))
     except Exception as e:  # cuota, red o respuesta rara: evaluación local por reglas, nada se rompe
         logging.warning("Oráculo: IA no disponible, respaldo local (%s: %s)", type(e).__name__, e)
         try:
@@ -128,6 +149,7 @@ def _analizar(usuario: dict | None) -> None:
                  if nota.get("restringida") else aviso)
         r["fuente"] = {k: nota.get(k, "") for k in ("titulo", "medio", "url", "fecha", "red")}
         r["fuente"]["imagen"] = n > 0
+        r["fuente"]["marfeel"] = _texto_marfeel(medido)
     r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
     s["orc_resultado"] = r
 
@@ -149,6 +171,8 @@ def _resultado(r: dict) -> None:
     st.html(f'<div class="amb-orc-tab {CLASE.get(color, "")}"><div class="amb-orc-g"><span>Puntaje global de efectividad</span>'
             f'<b>{g}<small>/100</small></b><em><i></i>{html.escape(r["veredicto"])}</em>'
             f'<p>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</p></div><div class="amb-orc-bs">{barras}</div></div>')
+    if (r.get("fuente") or {}).get("marfeel"):
+        st.caption(":material/monitoring: **Rendimiento real en Marfeel:** " + r["fuente"]["marfeel"])
     if r.get("respaldo"):
         st.caption(":material/offline_bolt: Modo respaldo activo · evaluación por reglas locales")
     st.markdown(r.get("resumen", ""))
