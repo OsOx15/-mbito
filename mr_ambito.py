@@ -544,6 +544,8 @@ def _resultado_accion(a: dict, respuesta: str, pagina: str, paginas: dict) -> No
         # intro fija: el texto del modelo no puede adelantar un puntaje o un dato distinto del que dio la acción real
         msj = {"rol": "assistant", "texto": INTRO_ACCION.get(a.get("tipo"), "Hecho."), "hecho": hecho}
     msj.update({k: res[k] for k in ("ir", "link") if res.get(k)})
+    if res.get("ir") == "cerebro":  # «Abrir…» lleva a la vista que corresponde dentro del Cerebro Editorial
+        msj["vista"] = "oraculo" if a.get("tipo") == "oraculo_evaluar" else "radar"
     s.mr_chat.append(msj)
     s.mr_confirmar = res.get("confirmar")
     if res.get("foco"):
@@ -581,7 +583,10 @@ def _botones_accion(pagina: str, paginas: dict) -> None:
                 s.mr_chat.append({"rol": "assistant", "texto": "Listo, no borré nada."})
                 st.rerun(scope="fragment")
         elif ir and ir != pagina and ir in paginas:
-            if st.button(IR_A.get(ir, f"Ir a {PESTANAS.get(ir, ir)}"), key="mr_ir", icon=":material/arrow_forward:"):
+            etiqueta = ("Abrir el Radar" if ultimo.get("vista") == "radar" else IR_A.get(ir, f"Ir a {PESTANAS.get(ir, ir)}"))
+            if st.button(etiqueta, key="mr_ir", icon=":material/arrow_forward:"):
+                if ultimo.get("vista"):
+                    s["cer_vista"] = ultimo["vista"]
                 st.switch_page(paginas[ir])
         if link and not conf:
             st.link_button(link[0], link[1], icon=":material/event_available:")

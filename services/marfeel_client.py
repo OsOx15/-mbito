@@ -24,6 +24,8 @@ import os
 import threading
 import time
 
+import sys
+
 import requests
 
 BASE = "https://api.newsroom.bi"
@@ -465,3 +467,28 @@ def texto_benchmark(b: dict | None = None, mejores: int = 6) -> str:
         lineas += [f"- «{n['titulo']}» · {_miles(n['pv'])} pv" + (f" · {round(float(n['et']))} s" if n.get("et") else "")
                    for n in b["mejores"][:mejores]]
     return "\n".join(lineas)
+
+
+def comparar(m: dict | None) -> str:
+    """Compara lo medido en Marfeel con la nota típica de Ámbito del mismo período (Radar o ranking guardados)."""
+    mc = sys.modules[__name__]
+    try:
+        if m and m.get("pv"):
+            if m.get("periodo") == "últimas 24 h":
+                valores = sorted(f[0] or 0 for u, f in ((mc._radar_guardado() or {}).get("urls") or {}).items()
+                                 if u.rsplit("/", 1)[-1].count("-") >= 3 and "/mexico/" not in u and "/contenidos/" not in u)
+                base, cual = (valores[len(valores) // 2] if valores else 0), "la nota típica de hoy"
+            else:
+                base, cual = mc.benchmark().get("p50") or 0, "la mediana del ranking de 30 días"
+            if base:
+                veces = m["pv"] / base
+                return (f"Esta nota lleva {mc._miles(m['pv'])} vistas ({m['periodo']}): "
+                        + (f"{veces:.1f}".replace(".", ",") + f" veces {cual}" if veces >= 1 else f"{veces * 100:.0f} % de {cual}")
+                        + f" ({mc._miles(base)}).")
+        b = mc.benchmark()
+        if b.get("p50"):
+            return (f"Puntaje estimado, calibrado con lo que rinde en Ámbito: una nota editorial del ranking de "
+                    f"30 días tiene una mediana de {mc._miles(b['p50'])} vistas.")
+    except Exception:
+        logging.info("Marfeel: sin comparación", exc_info=True)
+    return ""

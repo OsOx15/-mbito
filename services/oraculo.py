@@ -301,9 +301,10 @@ def analizar(imagenes: list[bytes], canal: str, titulo: str = "", bajada: str = 
                                                                      f"Bajada: {bajada}" if bajada else "",
                                                                      f"Texto:\n{texto[:12000]}" if texto else "") if x))
     if rendimiento:
-        pedido.append(f"Rendimiento REAL ya medido de esta nota publicada (Marfeel Compass): {rendimiento}. Compará con "
-                      "el benchmark del diario y decí en el resumen si rinde por encima o por debajo; usalo para la "
-                      "retención y la afinidad, sin inventar cifras que no estén acá.")
+        pedido.append(f"Rendimiento REAL ya medido de esta nota publicada (Marfeel Compass): {rendimiento} Esa "
+                      "comparación ya está hecha contra notas del MISMO período: usala tal cual para decir en el "
+                      "resumen si rinde por encima o por debajo (nunca compares cifras de 24 h con las de 30 días) y "
+                      "para la retención y la afinidad, sin inventar cifras que no estén acá.")
     partes.append("\n".join(pedido))
     for i, img in enumerate(imagenes, 1):
         partes.append(f"Slide {i}:")

@@ -146,6 +146,7 @@ def traer() -> list[dict]:
             for f in filas:
                 f["averageEngagedTime"] = f.pop(et, None)
         return normalizar([{"title": f.get("title"), "url": f.get("url"), "pageViews": f.get("pageViewsTotal"),
+                            "uniqueUsers": f.get("uniqueUsers"),
                             **({"averageEngagedTime": f["averageEngagedTime"]} if et else {})} for f in filas])
     c = conexion()
     if not c["token"]:
@@ -236,6 +237,7 @@ ALIAS = {
     "social": ("socialshare", "social", "socialpct", "socialpageviews", "socialpv", "redes", "socialtraffic"),
     "tendencia": ("trend", "tendencia", "variation", "variacion", "delta", "change", "trendpct"),
     "seccion": ("section", "seccion", "vertical"),
+    "usuarios": ("uniqueusers", "usuarios", "users", "usuariosunicos", "visitors"),
 }
 _MAPA = {a: campo for campo, alias in ALIAS.items() for a in alias}
 
@@ -302,6 +304,7 @@ def normalizar(filas: list[dict]) -> list[dict]:
         elif social is not None and social <= 1 and isinstance(n.get("social"), float):
             social *= 100
         salida.append({"titulo": titulo or url, "url": url, "pv": pv or 0.0, "et": et, "edad_h": edad,
+                       "usuarios": _num(n.get("usuarios")),
                        "tipo": str(n.get("tipo") or "").strip(), "social": social,
                        "tendencia": _num(n.get("tendencia")), "seccion": str(n.get("seccion") or "").strip()})
     return salida
@@ -374,6 +377,95 @@ def clasificar(notas: list[dict], c: dict | None = None) -> dict:
     for k in ("empujar", "video"):
         out[k].sort(key=lambda x: (x["et"] or 0) * (x["pv"] or 1), reverse=True)
     out["frenar"].sort(key=lambda x: x["pv"], reverse=True)
+    return out
+
+
+# ---------------------------------------------------------------- modo por volumen (sin tiempo de lectura)
+
+SECCIONES = {"economia": "Economía", "politica": "Política", "mundo": "Mundo", "finanzas": "Finanzas",
+             "negocios": "Negocios", "nacional": "Nacional", "informacion-general": "Información general",
+             "lifestyle": "Lifestyle", "deportes": "Deportes", "espectaculos": "Espectáculos", "cultura": "Cultura",
+             "tecnologia": "Tecnología", "opiniones": "Opinión", "agro": "Agro", "energia": "Energía",
+             "anses": "ANSES", "municipios": "Municipios", "edicion-impresa": "Edición impresa",
+             "ambito-nacional": "Nacional", "mundo-ambito": "Mundo", "ambito-biz": "Negocios"}
+
+
+def seccion(url: str) -> str:
+    """La sección de la nota leída de la URL (/economia/... → Economía)."""
+    partes = [p for p in re.sub(r"^https?://[^/]+", "", str(url or "")).split("/") if p]
+    if not partes:
+        return ""
+    p = partes[0].lower()
+    return SECCIONES.get(p, p.replace("-", " ").capitalize() if len(partes) > 1 else "")
+
+
+def es_nota(n: dict) -> bool:
+    """Nota editorial de la edición Argentina: con slug, sin cotizaciones ni portadas de sección ni México."""
+    url = n["url"].split("?")[0].rstrip("/")
+    if not url or "/contenidos/" in url or "ambito.com/mexico" in url:
+        return False
+    if url.startswith("http") and "ambito.com" not in url:
+        return False
+    return url.rsplit("/", 1)[-1].count("-") >= 3 if url.startswith("http") else True
+
+
+def hay_lectura(notas: list[dict]) -> bool:
+    """True si el reporte trae tiempo de lectura (si no, se clasifica por volumen)."""
+    return any(n.get("et") is not None for n in notas)
+
+
+def clasificar_por_volumen(notas: list[dict], c: dict | None = None) -> dict:
+    """Sin tiempo de lectura: {'top','empujar','video','ruido','total','editoriales','pv_bloque','mediana'}.
+    - Top: las más leídas de las últimas 24 h.
+    - Video / Reel: volumen alto (más de pv_video) y relectura (más de 1,15 páginas por usuario: vuelven o siguen).
+    - Redes / Carrusel: interés fuerte (usuarios por encima de 1,5 veces la nota típica) que no entró al top 5:
+      tracción probada que todavía se puede amplificar."""
+    c = c or criterios()
+    edit, ruido = [], 0
+    for n in notas:
+        n = dict(n)
+        if _es_portada(n) or (_es_ruido(n, c) and n["pv"] <= c["pico_ruido_pv"]) or not es_nota(n):
+            ruido += 1
+            continue
+        n["seccion"] = n.get("seccion") or seccion(n["url"])
+        edit.append(n)
+    edit.sort(key=lambda x: x["pv"] or 0, reverse=True)
+    usuarios = sorted((n.get("usuarios") or n["pv"] or 0) for n in edit)
+    mediana = usuarios[len(usuarios) // 2] if usuarios else 0
+    milesf = lambda v: f"{v:,.0f}".replace(",", ".")
+    out = {"top": [], "empujar": [], "video": [], "ruido": ruido, "total": len(notas), "editoriales": len(edit),
+           "pv_bloque": sum(n["pv"] or 0 for n in edit), "mediana": mediana}
+    for i, n in enumerate(edit[:10]):
+        m = dict(n)
+        m["motivo"] = f"#{i + 1} en lecturas de las últimas 24 h" + (f" · {m['seccion']}" if m["seccion"] else "")
+        out["top"].append(m)
+    usados = set()
+    # video: entre las notas con más volumen del día (cuarto superior), las que la gente más vuelve a leer
+    pvs = sorted(n["pv"] or 0 for n in edit)
+    piso = max(pvs[int(len(pvs) * .75)] if pvs else 0, 1500)
+    rels = sorted(n["pv"] / n["usuarios"] for n in edit if n.get("usuarios"))
+    rel_med = rels[len(rels) // 2] if rels else 1.0
+    candidatas = [(n["pv"] / n["usuarios"], n) for n in edit
+                  if n.get("usuarios") and (n["pv"] or 0) >= piso and n["pv"] / n["usuarios"] >= max(1.05, rel_med * 1.05)]
+    for rel, n in sorted(candidatas, key=lambda x: x[0] * (x[1]["pv"] or 0), reverse=True)[:6]:
+        m = dict(n)
+        m["motivo"] = (f"Mucho volumen y gente que vuelve a leerla ({rel:.2f} páginas por usuario)".replace(".", ",")
+                       + (f" en {m['seccion']}" if m["seccion"] else "") + " · tema para explicar en video")
+        m["angulo"] = (f"Tema con {milesf(n['pv'])} vistas y gente que vuelve a leerlo: reel explicativo de 45-60 s "
+                       "con el dato central.")
+        out["video"].append(m)
+        usados.add(n["url"])
+    for i, n in enumerate(edit):
+        u = n.get("usuarios") or n["pv"] or 0
+        if i < 5 or n["url"] in usados or not mediana or u < 1.5 * mediana or len(out["empujar"]) >= 8:
+            continue
+        m = dict(n)
+        veces = u / mediana
+        m["motivo"] = (f"Alto interés" + (f" en {m['seccion']}" if m["seccion"] else "")
+                       + f": {veces:.1f} veces la nota típica de hoy".replace(".", ",")
+                       + " · buen gancho para carrusel o placa")
+        m["angulo"] = "Ya demostró interés en la web: carrusel con las claves de la nota para llevarla a Instagram."
+        out["empujar"].append(m)
     return out
 
 

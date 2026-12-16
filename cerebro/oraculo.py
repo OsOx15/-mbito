@@ -27,7 +27,12 @@ def _autor(usuario: dict | None) -> str:
     return str(u.get("nombre") or u.get("email") or "")
 
 
-MODOS = (":material/upload: Placa, carrusel o texto", ":material/link: Analizar desde link (URL)")
+MODOS = (":material/link: Pegar link (nota web, Instagram, TikTok, X o YouTube)",
+         ":material/edit_note: Escribir título y texto / copy",
+         ":material/image: Subir imagen, placa o captura")
+DESTINOS = {"Web / Home": "Nota web", "Instagram Carrusel / Feed": "Post / Carrusel Instagram",
+            "Reels / TikTok": "Reel / Video", "X / Twitter": "Portada X"}
+NIVEL = [(80, "Muy buen potencial", "ok"), (60, "Bien, puede mejorar", "aj"), (0, "Flojo", "no")]
 
 
 def _desde_link() -> dict | None:
@@ -73,10 +78,21 @@ def _texto_marfeel(m: dict | None) -> str:
         return ""
 
 
+def _comparacion(m: dict | None) -> str:
+    try:
+        from services import marfeel_client
+
+        return marfeel_client.comparar(m)
+    except Exception:
+        logging.info("Oráculo: sin comparación con Marfeel", exc_info=True)
+        return ""
+
+
 def _analizar(usuario: dict | None) -> None:
     s = st.session_state
     nota = None
-    if s.get("orc_modo") == MODOS[1]:
+    modo = s.get("orc_modo") or MODOS[0]
+    if modo == MODOS[0]:
         nota = _desde_link()
         if not nota:
             return
@@ -88,11 +104,13 @@ def _analizar(usuario: dict | None) -> None:
         if not s.get("orc_tema", "").strip() and nota.get("seccion"):
             s["orc_tema_link"] = nota["seccion"]
     else:
-        archivos = sorted(s.get("orc_archivos") or [], key=lambda a: _orden_natural(a.name))
+        archivos = (sorted(s.get("orc_archivos") or [], key=lambda a: _orden_natural(a.name))
+                    if modo == MODOS[2] else [])
         titulo, bajada, texto = (s.get("orc_titulo", "").strip(), s.get("orc_bajada", "").strip(),
                                  s.get("orc_texto", "").strip())
     if not archivos and not nota and not (titulo or texto):
-        s["orc_error"] = "Subí al menos una imagen o pegá el título y el texto de la nota."
+        s["orc_error"] = ("Subí al menos una imagen." if modo == MODOS[2] else
+                          "Escribí al menos el título o el texto / copy.")
         return
     aviso = ""
     if len(archivos) > oraculo.MAX_IMAGENES:
@@ -115,9 +133,11 @@ def _analizar(usuario: dict | None) -> None:
         return
     canal = s.get("orc_canal") or oraculo.CANALES[0]
     medido = _metricas_marfeel(nota.get("url") or s.get("orc_url", "")) if nota else None
+    comparacion = _comparacion(medido)
+    real = " ".join(x for x in (_texto_marfeel(medido), comparacion if medido else "") if x)
     try:
         tema = s.get("orc_tema", "").strip() or (s.pop("orc_tema_link", "") if nota else "")
-        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, tema, _texto_marfeel(medido))
+        r = oraculo.analizar(imagenes, canal, titulo, bajada, texto, tema, real)
     except Exception as e:  # cuota, red o respuesta rara: evaluación local por reglas, nada se rompe
         logging.warning("Oráculo: IA no disponible, respaldo local (%s: %s)", type(e).__name__, e)
         try:
@@ -150,62 +170,92 @@ def _analizar(usuario: dict | None) -> None:
         r["fuente"] = {k: nota.get(k, "") for k in ("titulo", "medio", "url", "fecha", "red")}
         r["fuente"]["imagen"] = n > 0
         r["fuente"]["marfeel"] = _texto_marfeel(medido)
+    r["comparacion"] = comparacion
     r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
     s["orc_resultado"] = r
 
 
+def _nivel(g: int) -> tuple[str, str]:
+    for minimo, nombre, clase in NIVEL:
+        if g >= minimo:
+            return nombre, clase
+    return NIVEL[-1][1], NIVEL[-1][2]
+
+
+def _velocimetro(g: int, clase: str) -> str:
+    """Medio círculo de 0 a 100 (SVG)."""
+    import math
+
+    ang = math.pi * (1 - max(0, min(100, g)) / 100)
+    x, y = 100 + 80 * math.cos(ang), 100 - 80 * math.sin(ang)
+    largo = 1 if g > 100 else 0
+    return (f'<svg class="amb-orc-vel {clase}" viewBox="0 0 200 112" role="img" aria-label="Puntaje {g} de 100">'
+            '<path d="M20 100 A80 80 0 0 1 180 100" class="fondo"/>'
+            + (f'<path d="M20 100 A80 80 0 {largo} 1 {x:.1f} {y:.1f}" class="valor"/>' if g > 0 else "")
+            + f'<text x="100" y="92" class="num">{g}</text><text x="100" y="108" class="de">de 100</text></svg>')
+
+
 def _resultado(r: dict) -> None:
     if "global" not in r:  # resultado viejo en la sesión (escala de 10): se vuelve a analizar
-        st.caption("Este resultado es de la versión anterior del Oráculo. Tocá «Analizar efectividad» de nuevo.")
+        st.caption("Este resultado es de la versión anterior. Tocá «Evaluar pieza» de nuevo.")
         return
-    g, color = r["global"], COLOR.get(r["veredicto"], "#004B93")
-    cuantas = f" · {r['n']} imágenes" if r["n"] > 1 else ""
+    g = int(r["global"])
+    nombre, clase = _nivel(g)
+    st.html('<div class="amb-orc-paso"><span>3</span>Resultado</div>')
     if f := r.get("fuente"):
         st.html(f'<div class="amb-orc-fuente"><span>{"Publicación leída" if f.get("red") else "Nota leída"} del link{" · " + html.escape(f["medio"]) if f["medio"] else ""}'
                 f'{" · con imagen principal" if f.get("imagen") else ""}</span><a href="{html.escape(f["url"])}" '
                 f'target="_blank" rel="noopener">{html.escape(f["titulo"] or f["url"])}</a></div>')
     barras = "".join(
-        f'<div class="amb-orc-b"><span>{html.escape(nombre)}</span><b>{r["puntajes"][k]}</b>'
-        f'<i><u class="{CLASE.get(COLOR[oraculo.semaforo(r["puntajes"][k])], "")}" style="width:{r["puntajes"][k]}%"></u></i></div>'
-        for k, nombre in oraculo.CRITERIOS.items())
-    st.html(f'<div class="amb-orc-tab {CLASE.get(color, "")}"><div class="amb-orc-g"><span>Puntaje global de efectividad</span>'
-            f'<b>{g}<small>/100</small></b><em><i></i>{html.escape(r["veredicto"])}</em>'
-            f'<p>{html.escape(r["canal"])} · {r["tipo"]}{cuantas}</p></div><div class="amb-orc-bs">{barras}</div></div>')
-    if (r.get("fuente") or {}).get("marfeel"):
-        st.caption(":material/monitoring: **Rendimiento real en Marfeel:** " + r["fuente"]["marfeel"])
+        f'<div class="amb-orc-b"><span>{html.escape(n)}</span><b>{r["puntajes"][k]}</b>'
+        f'<i><u class="{_nivel(int(r["puntajes"][k]))[1]}" style="width:{r["puntajes"][k]}%"></u></i></div>'
+        for k, n in oraculo.CRITERIOS.items())
+    real = (r.get("fuente") or {}).get("marfeel", "")
+    st.markdown(f'<div class="amb-orc-tab {clase}"><div class="amb-orc-g">{_velocimetro(g, clase)}'
+            f'<em><i></i>{nombre}</em><p>{html.escape(DESTINOS.get(r["canal"], r["canal"]))} · {r["tipo"]}'
+            f'{" · " + str(r["n"]) + " imágenes" if r["n"] > 1 else ""}</p></div>'
+            f'<div class="amb-orc-bs">{barras}'
+            + (f'<div class="amb-orc-real"><b>Rendimiento real en Marfeel</b>{html.escape(real)}</div>' if real else "")
+            + (f'<div class="amb-orc-cmp">{html.escape(r["comparacion"])}</div>' if r.get("comparacion") else "")
+            + '</div></div>', unsafe_allow_html=True)
     if r.get("respaldo"):
         st.caption(":material/offline_bolt: Modo respaldo activo · evaluación por reglas locales")
-    st.markdown(r.get("resumen", ""))
+    if r.get("resumen"):
+        st.markdown(r["resumen"])
     if r.get("aviso"):
         st.caption(r["aviso"])
-    st.caption("Semáforo: 80–100 listo para publicar · 60–79 ajustar antes de salir · menos de 60 replantear enfoque. "
-               "Calibrado con los umbrales de Marfeel Compass y lo que el equipo marcó en el historial.")
-    izq, der = st.columns(2, gap="medium")
-    with izq:
+    a, b = st.columns(2, gap="medium")
+    with a:
         fort = "".join(f'<li><b>{html.escape(f["punto"])}</b><p>{html.escape(f["por_que"])}</p></li>'
                        for f in r.get("fortalezas", []))
-        st.markdown("##### :material/check_circle: Fortalezas (respaldadas por datos)")
-        st.html(f'<ul class="amb-orc-fd ok">{fort or "<li><p>Sin fortalezas destacadas.</p></li>"}</ul>')
-    with der:
+        st.html('<div class="amb-orc-bloque ok"><h5><span>1</span>Qué funciona bien</h5>'
+                f'<ul class="amb-orc-fd ok">{fort or "<li><p>Nada que se destaque todavía.</p></li>"}</ul></div>')
+    with b:
         deb = "".join(f'<li><b>{html.escape(d["punto"])}</b><p>{html.escape(d["riesgo"])}</p>'
                       f'<p class="aj"><span>Ajuste:</span> {html.escape(d["ajuste"])}</p></li>'
                       for d in r.get("debilidades", []))
-        st.markdown("##### :material/warning: Debilidades y riesgos detectados")
-        st.html(f'<ul class="amb-orc-fd no">{deb or "<li><p>Sin debilidades relevantes.</p></li>"}</ul>')
-    st.markdown("##### :material/troubleshoot: Diagnóstico " + ("slide por slide" if r["n"] > 1 else "por parte"))
-    for d in r.get("diagnostico", []):
-        st.markdown(f'<div class="amb-orc-dg"><b>{html.escape(d["parte"])}</b>'
-                    f'<p><span class="ok">Funciona:</span> {html.escape(d["funciona"])}</p>'
-                    f'<p><span class="no">Frena:</span> {html.escape(d["frena"])}</p></div>', unsafe_allow_html=True)
-    st.markdown("##### :material/tips_and_updates: Recomendaciones")
-    st.markdown("\n".join(f"- {x}" for x in r.get("recomendaciones", [])))
-    st.markdown("##### :material/edit_note: Dos propuestas mejoradas")
-    for i, p in enumerate(r.get("propuestas", []), 1):
-        st.caption(f"Propuesta {i}")
-        st.code(f"{p['titular']}\n\n{p['copy']}", language=None, wrap_lines=True)
-    if r.get("id"):
-        st.caption(f"Guardado en el historial (#{r['id']}). Cuando se publique, marcá abajo cómo rindió: así el "
-                   "Oráculo aprende.")
+        extra = "".join(f'<li><p>{html.escape(x)}</p></li>' for x in r.get("recomendaciones", [])[:3])
+        st.html('<div class="amb-orc-bloque no"><h5><span>2</span>Qué ajustar para rendir más</h5>'
+                f'<ul class="amb-orc-fd no">{deb or ""}{extra or ""}'
+                f'{"" if deb or extra else "<li><p>Nada importante para corregir.</p></li>"}</ul></div>')
+    st.html('<div class="amb-orc-bloque cp"><h5><span>3</span>Propuestas listas para copiar</h5>'
+            '<p class="amb-orc-tip">Tocá el ícono de copiar arriba a la derecha de cada propuesta.</p></div>')
+    props = r.get("propuestas", [])
+    cols = st.columns(max(1, min(3, len(props))), gap="small") if props else []
+    for i, (col, p) in enumerate(zip(cols, props), 1):
+        with col:
+            st.caption(f"Propuesta {i}")
+            st.code(f"{p['titular']}\n\n{p['copy']}" if p.get("copy") else p["titular"], language=None, wrap_lines=True)
+    if r.get("diagnostico"):
+        with st.expander("Ver el diagnóstico detallado " + ("slide por slide" if r["n"] > 1 else "por parte"),
+                         icon=":material/troubleshoot:"):
+            for d in r["diagnostico"]:
+                st.markdown(f'<div class="amb-orc-dg"><b>{html.escape(d["parte"])}</b>'
+                            f'<p><span class="ok">Funciona:</span> {html.escape(d["funciona"])}</p>'
+                            f'<p><span class="no">Frena:</span> {html.escape(d["frena"])}</p></div>', unsafe_allow_html=True)
+    st.caption("Escala: 80 a 100 muy buen potencial · 60 a 79 bien, puede mejorar · menos de 60 flojo. "
+               + (f"Guardado en el historial (#{r['id']}): cuando se publique, marcá abajo cómo rindió y el "
+                  "Oráculo aprende." if r.get("id") else ""))
 
 
 def _marcar(id_: int) -> None:
@@ -219,7 +269,6 @@ def _marcar(id_: int) -> None:
 
 
 def _historial() -> None:
-    st.markdown("#### :material/history_edu: Historial y Retroalimentación del Oráculo")
     try:
         filas = oraculo.listar(12)
     except Exception:
@@ -260,37 +309,51 @@ def _historial() -> None:
                             st.toast("No se pudieron guardar ahora.")
 
 
+def _paso(n: int, texto: str) -> None:
+    st.html(f'<div class="amb-orc-paso"><span>{n}</span>{texto}</div>')
+
+
 def mostrar(usuario: dict | None) -> None:
     s = st.session_state
-    st.markdown('<span class="amb-carga-ia" hidden data-btn="Analizar efectividad" data-msgs="Leyendo la pieza…|'
+    st.markdown('<span class="amb-carga-ia" hidden data-btn="Evaluar pieza" data-msgs="Leyendo la pieza…|'
                 'Leyendo el gancho…|Revisando jerarquía y legibilidad…|Cruzando con lo que rindió en Ámbito…|'
                 'Escribiendo el diagnóstico…"></span>', unsafe_allow_html=True)
-    st.caption("Subí una placa, un carrusel (hasta 8 imágenes, en orden) o pegá una nota, elegí el canal y tocá "
-               "«Analizar efectividad». Las imágenes se achican antes de analizarse y no se guardan.")
-    st.segmented_control("Canal de destino", list(oraculo.CANALES), default=oraculo.CANALES[0], key="orc_canal")
-    modo = st.segmented_control("Qué vas a analizar", MODOS, default=MODOS[0], key="orc_modo") or MODOS[0]
-    if modo == MODOS[1]:
-        st.text_input("Link de la nota", key="orc_url", placeholder="Nota de ámbito.com u otro medio, o publicación de Instagram, TikTok, X o YouTube")
-        st.caption("De una nota se lee el título, la volanta, la bajada, el cuerpo y la imagen principal. De una "
-                   "publicación en redes, el copy y la portada (placa, primera imagen del carrusel o tapa del reel). "
-                   "Si no se puede leer, te aviso para que pegues el texto o subas la captura.")
-        st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Si lo dejás vacío, se usa la "
-                      "sección de la nota")
-    else:
-        izq, der = st.columns(2, gap="large")
-        with izq:
-            st.file_uploader("Placa o carrusel (PNG, JPG o WEBP · hasta 8, se ordenan por nombre)",
+    if s.get("orc_modo") not in MODOS:
+        s["orc_modo"] = MODOS[0]
+    if s.get("orc_canal") not in DESTINOS:
+        s["orc_canal"] = "Web / Home"
+    _paso(1, "Elegí qué querés evaluar")
+    modo = st.segmented_control("Qué querés evaluar", MODOS, key="orc_modo", label_visibility="collapsed") or MODOS[0]
+    _paso(2, "Completá o pegá el material")
+    with st.container(border=True, key="orc_material"):
+        if modo == MODOS[0]:
+            st.text_input("Link", key="orc_url", label_visibility="collapsed",
+                          placeholder="Pegá acá el link de una nota de ambito.com o un reel de Instagram…")
+            st.caption("De una nota se lee el título, la volanta, la bajada, el texto y la imagen principal; de una "
+                       "publicación en redes, el copy y la portada. Si es una nota de ambito.com, también se muestran "
+                       "sus lecturas reales en Marfeel.")
+        elif modo == MODOS[1]:
+            st.text_input("Título", key="orc_titulo",
+                          placeholder="Ej.: El dólar blue tocó un nuevo máximo: qué hacer con los ahorros")
+            st.text_input("Bajada (opcional)", key="orc_bajada",
+                          placeholder="Ej.: Los analistas explican por qué sube y cuánto puede llegar a costar")
+            st.text_area("Texto de la nota o copy (opcional)", key="orc_texto", height=110,
+                         placeholder="Pegá el cuerpo de la nota o el copy del posteo…")
+        else:
+            st.file_uploader("Placa, carrusel o captura (PNG, JPG o WEBP · hasta 8, en orden por nombre)",
                              type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key="orc_archivos")
-            st.text_input("Tema o sección (opcional)", key="orc_tema", placeholder="Ej.: Economía, dólar, elecciones…")
-        with der:
-            st.text_input("Título de la nota (opcional)", key="orc_titulo")
-            st.text_input("Bajada (opcional)", key="orc_bajada")
-            st.text_area("Texto de la nota (opcional)", key="orc_texto", height=110)
-    st.button("Analizar efectividad", icon=":material/auto_awesome:", type="primary", key="orc_btn",
-              on_click=_analizar, args=(usuario,))
+            st.text_area("Copy que va con la imagen (opcional)", key="orc_texto", height=80,
+                         placeholder="Ej.: Las 5 claves del nuevo esquema cambiario: deslizá para ver")
+        a, b = st.columns([2, 1], vertical_alignment="bottom")
+        with a:
+            st.segmented_control("¿Dónde se va a publicar?", list(DESTINOS), format_func=DESTINOS.get, key="orc_canal")
+        with b:
+            st.text_input("Tema (opcional)", key="orc_tema", placeholder="Ej.: Economía, dólar…")
+        st.button("Evaluar pieza", icon=":material/auto_awesome:", type="primary", key="orc_btn",
+                  on_click=_analizar, args=(usuario,), width="stretch")
     if err := s.pop("orc_error", None):
         st.warning(err)
     if r := s.get("orc_resultado"):
         _resultado(r)
-    st.divider()
-    _historial()
+    with st.expander("Historial: marcá cómo rindió cada pieza (así el Oráculo aprende)", icon=":material/history_edu:"):
+        _historial()

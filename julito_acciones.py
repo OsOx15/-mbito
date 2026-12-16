@@ -484,7 +484,8 @@ def _oraculo(a: dict, u: dict | None) -> dict:
         try:  # métricas reales sin gastar cuota: caché del Radar o del ranking; en vivo solo con cupo libre
             from services import marfeel_client
 
-            medido = marfeel_client.texto_metricas(marfeel_client.metricas_url(url))
+            m = marfeel_client.metricas_url(url)
+            medido = " ".join(x for x in (marfeel_client.texto_metricas(m), marfeel_client.comparar(m) if m else "") if x)
         except Exception:
             logging.info("Julito: sin métricas de Marfeel para el link", exc_info=True)
 

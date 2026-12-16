@@ -978,7 +978,7 @@ def pagina_planilla() -> None:
 def pagina_cerebro() -> None:
     from cerebro import pagina as cerebro  # se carga recién al abrir la pestaña
 
-    st.markdown(iconos.barra("Cerebro Editorial", "Radar Marfeel · Oráculo de piezas", "cerebro"),
+    st.markdown(iconos.barra("Cerebro Editorial", "Qué funciona hoy y cómo mejorar cada pieza", "cerebro"),
                 unsafe_allow_html=True)
     cerebro.mostrar(st.session_state.get("usuario"))
 
@@ -1076,7 +1076,7 @@ INCISOS = {
     "analista-editorial": "Pegá una nota y obtené placas, carrusel, dato duro y copy con el criterio de Ámbito.",
     "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
     "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
-    "cerebro": "Datos de Marfeel con el criterio de Ámbito: qué empujar en redes, qué llevar a video y qué frenar.",
+    "cerebro": "Qué notas están rindiendo hoy en la web y cómo mejorar cada pieza antes o después de publicar.",
     "agenda": "Eventos clave en cuatro calendarios, con radar automático a las 12 y a las 0 y envío a Google Calendar.",
     "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
     "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
