@@ -44,12 +44,25 @@ def clave_planilla() -> str:
 ESTADOS_VALIDOS = range(1, 5)
 
 
+_ESTADO_TXT = {"en edicion": 1, "edicion": 1, "por empezar": 1, "frenado": 1, "en revision": 2, "revision": 2,
+               "a revisar": 2, "listo": 3, "lista": 3, "aprobado": 3, "aprobada": 3, "publicado": 4, "publicada": 4}
+
+
 def _estado(st) -> int:
+    """Número de estado, tolerante a texto («En revisión», «en revision», «Listo»…). Lo desconocido va a En edición
+    (visible): así ninguna pieza queda fuera de los grupos ni se pierde un estado escrito a mano al guardar."""
     try:
-        n = int(st)
+        n = int(str(st).strip())
+        return n if n in ESTADOS_VALIDOS else 1
     except (TypeError, ValueError):
-        return 1
-    return n if n in ESTADOS_VALIDOS else 1
+        pass
+    import unicodedata
+
+    t = " ".join("".join(c for c in unicodedata.normalize("NFD", str(st or "")) if unicodedata.category(c) != "Mn")
+                 .lower().split())
+    if t in _ESTADO_TXT:
+        return _ESTADO_TXT[t]
+    return 2 if "revis" in t else 4 if "public" in t else 3 if ("list" in t or "aprob" in t) else 1
 
 
 def parsear_responsables(valor) -> list[str]:

@@ -201,7 +201,11 @@ td .late-tag{display:block;margin-top:4px}
 <script>
 {
 const S=['En edición','En edición','En revisión','Aprobado','Publicado','En edición']; /* 0 y 5 ya no existen: se migran a «En edición» */
-const SV=[1,2,3,4];const norm=L=>{for(const r of L){const n=+r.st;r.st=SV.includes(n)?n:1}return L};
+const SV=[1,2,3,4];
+/* estado → número, tolerante a texto («En revisión», «en revision», «Revisión », «Listo», «aprobado»…): ninguna pieza queda fuera de los grupos; lo que no se reconoce va a En edición, siempre visible */
+const ST_TXT={'en edicion':1,'edicion':1,'por empezar':1,'frenado':1,'en revision':2,'revision':2,'a revisar':2,'listo':3,'lista':3,'aprobado':3,'aprobada':3,'publicado':4,'publicada':4};
+const stN=v=>{const n=Number(String(v??'').trim());if(SV.includes(n))return n;const t=String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();if(ST_TXT[t])return ST_TXT[t];return /revis/.test(t)?2:/public/.test(t)?4:/list|aprob/.test(t)?3:1};
+const norm=L=>{for(const r of L)r.st=stN(r.st);return L};
 const D=[
 ['P-001','Serie documental · Cap. 1 Inflación','DOCUMENTAL','Serie 50 años','','DAN',2,'2026-10-31','2026-11-28','','Últimas correcciones 28/11'],
 ['P-002','Serie documental · Cap. 2 El dólar','DOCUMENTAL','Serie 50 años','','DAN',1,'','','',''],
