@@ -43,3 +43,11 @@ services:
       # Agenda: token para el disparo externo del radar (/ambito/api/agenda/cron?token=...). Sin él, esa ruta queda apagada.
       - key: AGENDA_CRON_TOKEN
         sync: false
+      # Marfeel Compass (Reporting API): usuario con rol API. El token se pide y renueva solo.
+      - key: MARFEEL_API_EMAIL
+        sync: false
+      - key: MARFEEL_API_PASSWORD
+        sync: false
+      # Opcional: id de la métrica de engagement time (Compass → Explore → «Get JSON API»)
+      - key: MARFEEL_METRICA_ET
+        sync: false

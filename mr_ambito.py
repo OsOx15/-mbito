@@ -517,15 +517,17 @@ def _procesar(pedido: str, pagina: str, contexto_app, paginas: dict, deshacer_di
 
 
 ACCIONES_REALES = {"agenda_crear", "agenda_editar", "agenda_consultar", "agenda_radar", "agenda_eliminar",
-                   "pieza_crear", "pieza_actualizar", "pieza_consultar", "pieza_eliminar", "oraculo_evaluar"}
+                   "pieza_crear", "pieza_actualizar", "pieza_consultar", "pieza_eliminar", "oraculo_evaluar", "marfeel_benchmark"}
 ESPERA_ACCION = {"agenda_crear": "Agendando…", "agenda_editar": "Moviendo el evento…",
                  "agenda_consultar": "Mirando la Agenda…", "agenda_radar": "Corriendo el radar (puede tardar un minuto)…",
                  "pieza_crear": "Cargando la pieza en la Planilla…", "pieza_actualizar": "Actualizando la Planilla…",
-                 "pieza_consultar": "Mirando la Planilla…", "oraculo_evaluar": "Evaluando con el Oráculo…"}
+                 "pieza_consultar": "Mirando la Planilla…", "oraculo_evaluar": "Evaluando con el Oráculo…",
+                 "marfeel_benchmark": "Mirando Marfeel Compass…"}
 INTRO_ACCION = {"agenda_crear": "Hecho, ya está en la Agenda.", "agenda_editar": "Hecho, lo cambié en la Agenda.",
                 "agenda_consultar": "Esto hay en la Agenda:", "agenda_radar": "Listo el radar.",
                 "pieza_crear": "Hecho, ya está en la Planilla.", "pieza_actualizar": "Hecho, lo cambié en la Planilla.",
-                "pieza_consultar": "Esto dice la Planilla:", "oraculo_evaluar": "Esto dice el Oráculo:"}
+                "pieza_consultar": "Esto dice la Planilla:", "oraculo_evaluar": "Esto dice el Oráculo:",
+                "marfeel_benchmark": "Esto marca Marfeel Compass:"}
 IR_A = {"agenda": "Ir a Agenda", "planilla": "Ver en Planillas", "cerebro": "Abrir Oráculo"}
 
 

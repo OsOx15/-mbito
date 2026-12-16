@@ -1,7 +1,9 @@
 """Cerebro Editorial: datos de Marfeel Compass + criterios editables de Ámbito.
 
 Conexión online (API de Marfeel, token Bearer):
-- MARFEEL_API_TOKEN, MARFEEL_ACCOUNT_ID y MARFEEL_API_URL (o MARFEEL_ENDPOINT) en Render (tienen prioridad), o lo que un admin guarde en
+- Preferida: MARFEEL_API_EMAIL y MARFEEL_API_PASSWORD en Render → services/marfeel_client.py inicia sesión, guarda el token
+  en memoria y lo renueva solo (ver ese módulo: límite de 1 consulta por minuto y benchmark de 30 días cacheado).
+- Alternativa vieja: MARFEEL_API_TOKEN, MARFEEL_ACCOUNT_ID y MARFEEL_API_URL (o MARFEEL_ENDPOINT) en Render (tienen prioridad), o lo que un admin guarde en
   el Panel Admin (tabla plantillas_config, clave «marfeel»). El token de Marfeel vence a los 14 días: hay que renovarlo.
 - El endpoint y el cuerpo del pedido son configurables (la API de reportes de Marfeel recibe la consulta en JSON);
   la respuesta se lee de forma flexible: se busca la lista de filas y se reconocen las columnas por nombre.
@@ -49,8 +51,7 @@ CATEGORIAS = {
 }
 
 
-class ErrorMarfeel(RuntimeError):
-    """Falla de la conexión: el mensaje se puede mostrar tal cual (nunca incluye el token)."""
+from services.marfeel_client import ErrorMarfeel  # noqa: E402  (una sola clase de error para todo el Cerebro)
 
 
 # ---------------------------------------------------------------- configuración guardada
@@ -91,20 +92,32 @@ def conexion() -> dict:
     return {"token": token, "cuenta": os.getenv("MARFEEL_ACCOUNT_ID", "").strip() or str(g.get("cuenta", "")).strip(),
             "endpoint": (os.getenv("MARFEEL_API_URL", "").strip() or os.getenv("MARFEEL_ENDPOINT", "").strip()
                          or str(g.get("endpoint", "")).strip() or ENDPOINT_DEFECTO),
-            "cuerpo": str(g.get("cuerpo", "")).strip(),
-            "origen": "Render" if os.getenv("MARFEEL_API_TOKEN", "").strip() else ("Panel Admin" if token else "")}
+            "cuerpo": str(g.get("cuerpo", "")).strip(), "metrica_et": str(g.get("metrica_et", "")).strip(),
+            "online": _cliente().hay_credenciales() or bool(token),
+            "origen": ("Render (usuario API)" if _cliente().hay_credenciales() else
+                       "Render" if os.getenv("MARFEEL_API_TOKEN", "").strip() else ("Panel Admin" if token else ""))}
 
 
-def guardar_conexion(token: str, cuenta: str, endpoint: str, cuerpo: str, autor: str) -> None:
+def _cliente():
+    from services import marfeel_client
+
+    return marfeel_client
+
+
+def guardar_conexion(token: str, cuenta: str, endpoint: str, cuerpo: str, autor: str, metrica_et: str | None = None) -> None:
     previo = _leer(CLAVE_CONEXION)
     if cuerpo.strip():
         json.loads(cuerpo)  # que sea JSON válido (ValueError si no)
     _guardar(CLAVE_CONEXION, {"token": token.strip() or previo.get("token", ""), "cuenta": cuenta.strip(),
-                              "endpoint": endpoint.strip(), "cuerpo": cuerpo.strip()}, autor)
+                              "endpoint": endpoint.strip(), "cuerpo": cuerpo.strip(),
+                              "metrica_et": (metrica_et if metrica_et is not None else previo.get("metrica_et", "")).strip()},
+             autor)
 
 
 def estado() -> str:
     c = conexion()
+    if _cliente().hay_credenciales():
+        return ":material/check_circle: Conectado con el usuario de la API (Render) · token automático"
     if c["token"]:
         return f":material/check_circle: Token cargado ({c['origen']})" + (f" · cuenta {c['cuenta']}" if c["cuenta"] else "")
     return ":material/schedule: Pendiente de credenciales (mientras tanto, usá pegar o subir reporte)"
@@ -126,6 +139,14 @@ def _cuerpo(c: dict) -> dict:
 
 def traer() -> list[dict]:
     """Pide el reporte a Marfeel y devuelve las notas normalizadas."""
+    if _cliente().hay_credenciales():  # usuario de la API: notas de las últimas 24 h por páginas vistas
+        et = _cliente().metrica_et()
+        filas = _cliente().notas_recientes()
+        if et:
+            for f in filas:
+                f["averageEngagedTime"] = f.pop(et, None)
+        return normalizar([{"title": f.get("title"), "url": f.get("url"), "pageViews": f.get("pageViewsTotal"),
+                            **({"averageEngagedTime": f["averageEngagedTime"]} if et else {})} for f in filas])
     c = conexion()
     if not c["token"]:
         raise ErrorMarfeel("Todavía no hay token de Marfeel cargado.")
@@ -380,12 +401,21 @@ def guardar_contexto(notas: list[dict], fuente: str, autor: str = "") -> None:
 
 
 def contexto_oraculo() -> str:
-    """Texto con los umbrales activos de Compass y, si hay, la última foto del Radar."""
+    """Texto con los umbrales activos de Compass, el benchmark real de 30 días (cacheado) y la última foto del Radar."""
     c = criterios()
+    try:
+        cli = _cliente()
+        cli.actualizar_en_segundo_plano()  # solo si la foto tiene más de 12 h; no bloquea ni gasta consultas acá
+        bench = cli.texto_benchmark()
+    except Exception:
+        logging.warning("cerebro: sin benchmark de Marfeel", exc_info=True)
+        bench = ""
     lineas = [f"Umbrales activos de Marfeel Compass en Ámbito: promedio de engagement time del diario {c['et_promedio']} s; "
               f"una nota rinde bien desde {c['et_empujar']} s; por debajo de {c['et_frenar']} s es rebote; "
               f"lectura sostenida para video desde {c['et_video']} s y {c['pv_video']:,} páginas vistas; "
               f"distribución social baja por debajo de {c['social_bajo']} % de lecturas desde redes.".replace(",", ".")]
+    if bench:
+        lineas.append(bench)
     foto = _leer(CLAVE_CONTEXTO)
     if foto.get("notas"):
         medio = f"; engagement time medio ponderado medido: {foto['et_medio']} s" if foto.get("et_medio") else ""

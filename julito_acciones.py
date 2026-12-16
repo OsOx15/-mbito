@@ -18,10 +18,10 @@ import re
 import unicodedata
 
 TIPOS = ["agenda_crear", "agenda_editar", "agenda_consultar", "agenda_radar", "agenda_eliminar",
-         "pieza_crear", "pieza_actualizar", "pieza_consultar", "pieza_eliminar", "oraculo_evaluar"]
+         "pieza_crear", "pieza_actualizar", "pieza_consultar", "pieza_eliminar", "oraculo_evaluar", "marfeel_benchmark"]
 ESTADOS = {1: "En edición", 2: "En revisión", 3: "Aprobado", 4: "Publicado"}
 AREAS = {"audiovisual": "Audiovisual", "redes": "Redes", "redaccion": "Redacción"}
-RUTA_DE = {"agenda": "agenda", "pieza": "planilla", "oraculo": "cerebro"}
+RUTA_DE = {"agenda": "agenda", "pieza": "planilla", "oraculo": "cerebro", "marfeel": "cerebro"}
 NOMBRE_SECCION = {"agenda": "Agenda", "planilla": "Planillas", "cerebro": "Cerebro Editorial"}
 DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 _T = {"type": "string"}
@@ -71,6 +71,8 @@ de hoy del contexto (si un día de la semana ya pasó, es el de la semana que vi
   confirmación.
 - oraculo_evaluar: evaluar un título, copy, nota o link. "url" si pegaron un link; si no, "titulo" y "texto_pieza"
   con lo que pegaron; "canal" (Web / Home para títulos de home o notas; Instagram, Reels o X si lo dicen).
+- marfeel_benchmark: cómo viene el sitio en Marfeel Compass, qué notas rinden, cuánto lee la audiencia o de dónde llega
+  el tráfico (datos reales de los últimos 30 días). No inventes cifras: usá esta acción.
 Para redactar (bajadas, títulos SEO, copys para Instagram o X, zócalos de YouTube) no hace falta acción: escribilo
 en "respuesta" listo para copiar, con el oficio de la casa.
 Si ejecutás una de estas acciones, "respuesta" va vacía: el sistema muestra lo que se hizo. Nunca inventes puntajes,
@@ -521,10 +523,27 @@ def _oraculo(a: dict, u: dict | None) -> dict:
 
 # ---------------------------------------------------------------- despachador
 
+def _marfeel_benchmark(a: dict, usuario: dict | None) -> dict:
+    from services import marfeel_client as mc
+
+    if not mc.hay_credenciales():
+        return {"hecho": "Marfeel todavía no está conectado (faltan las credenciales de la API en Render).", "error": True,
+                "ir": "cerebro"}
+    b = mc.benchmark()
+    texto = mc.texto_benchmark(b, mejores=8)
+    if not texto:
+        arranco = mc.actualizar_en_segundo_plano(forzar=True, autor="julito")
+        return {"hecho": "Todavía no tengo la foto de Marfeel: " + ("la estoy pidiendo ahora (tarda unos 2 minutos, "
+                "Marfeel deja 1 consulta por minuto). Preguntame de nuevo en un rato." if arranco or mc.actualizando()
+                else "probá de nuevo en un rato."), "ir": "cerebro"}
+    mc.actualizar_en_segundo_plano()  # si tiene más de 12 h, se renueva para la próxima
+    return {"hecho": texto, "ir": "cerebro"}
+
+
 ACCIONES = {"agenda_crear": _agenda_crear, "agenda_editar": _agenda_editar, "agenda_consultar": _agenda_consultar,
             "agenda_radar": _agenda_radar, "agenda_eliminar": _agenda_eliminar, "pieza_crear": _pieza_crear,
             "pieza_actualizar": _pieza_actualizar, "pieza_consultar": _pieza_consultar,
-            "pieza_eliminar": _pieza_eliminar, "oraculo_evaluar": _oraculo}
+            "pieza_eliminar": _pieza_eliminar, "oraculo_evaluar": _oraculo, "marfeel_benchmark": _marfeel_benchmark}
 
 
 def julito_ejecutar_accion(a: dict, usuario: dict | None, paginas: dict) -> dict:
@@ -578,6 +597,8 @@ def interpretar_local(pedido: str) -> dict | None:
     hoy = ae.hoy()
     if (u := _URL.search(pedido)) and re.search(r"evalu|analiz|rinde|puntaj", t):
         return {"tipo": "oraculo_evaluar", "url": u.group(0)}
+    if re.search(r"marfeel|compass|benchmark|c[oó]mo viene el sitio|qu[eé] notas (rinden|funcionan)|tr[aá]fico", pedido, re.I):
+        return {"tipo": "marfeel_benchmark"}
     if re.search(r"\b(evalua|evaluame|analiza|analizame)\b", t) and ":" in pedido:
         return {"tipo": "oraculo_evaluar", "titulo": pedido.split(":", 1)[1].strip()}
     if "radar" in t and re.search(r"actualiz|corre|disparar|dispara", t):

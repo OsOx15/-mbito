@@ -171,13 +171,19 @@ def _marfeel(yo: dict) -> None:
     st.markdown("#### :material/monitoring: Conexión Marfeel Compass")
     st.markdown(f"**{marfeel.estado()}** · Cerebro Editorial")
     with st.form("adm_marfeel", border=True):
-        st.caption("El token de la API de Marfeel (Bearer) vence a los 14 días. Si en Render están MARFEEL_API_TOKEN, "
-                   "MARFEEL_ACCOUNT_ID o MARFEEL_API_URL, se usan esas en lugar de lo que guardes acá.")
+        st.caption("Con MARFEEL_API_EMAIL y MARFEEL_API_PASSWORD en Render la conexión es automática (el token se pide y "
+                   "se renueva solo) y los campos de token, cuenta y URL no hacen falta. Marfeel deja 1 consulta por "
+                   "minuto para toda la cuenta.")
         token = st.text_input("Token de la API (MARFEEL_API_TOKEN)", type="password",
                               placeholder="•••• guardado" if c["token"] else "Pegá el token", key="adm_mf_token")
         a, b = st.columns(2)
         cuenta = a.text_input("ID de cuenta (MARFEEL_ACCOUNT_ID)", c["cuenta"], key="adm_mf_cuenta")
         endpoint = b.text_input("URL de la API (MARFEEL_API_URL)", c["endpoint"], key="adm_mf_url")
+        metrica = st.text_input("Id de la métrica de engagement time (opcional)", c.get("metrica_et", ""),
+                                key="adm_mf_et", placeholder="El id que muestra Compass → Explore → «Get JSON API»",
+                                help="La API descarta en silencio las métricas que no reconoce. Con este id el Radar, el "
+                                     "benchmark y el Oráculo suman el tiempo de lectura real (MARFEEL_METRICA_ET en "
+                                     "Render tiene prioridad).")
         cuerpo = st.text_area("Cuerpo del pedido en JSON (opcional; {cuenta} se reemplaza por el ID)", c["cuerpo"],
                               height=90, key="adm_mf_cuerpo",
                               help="Vacío: se piden los artículos en tiempo real con páginas vistas, engagement time, "
@@ -187,7 +193,8 @@ def _marfeel(yo: dict) -> None:
         probar = p_.form_submit_button("Probar conexión", icon=":material/cable:")
     if guardar or probar:
         try:
-            marfeel.guardar_conexion(token, cuenta, endpoint, cuerpo, str(yo.get("nombre") or yo.get("email") or ""))
+            marfeel.guardar_conexion(token, cuenta, endpoint, cuerpo, str(yo.get("nombre") or yo.get("email") or ""),
+                                     metrica)
         except ValueError:
             st.error("El cuerpo del pedido no es un JSON válido.")
             return
@@ -199,6 +206,30 @@ def _marfeel(yo: dict) -> None:
                 st.success(marfeel.probar())
             except marfeel.ErrorMarfeel as e:
                 st.error(str(e))
+    _benchmark_marfeel(yo)
+
+
+def _benchmark_marfeel(yo: dict) -> None:
+    """La foto de 30 días que usan el Oráculo y Julito (se renueva sola cada 12 h)."""
+    from services import marfeel_client as mc
+
+    if not mc.hay_credenciales():
+        st.caption("Con MARFEEL_API_EMAIL y MARFEEL_API_PASSWORD en Render, acá aparece el benchmark real de 30 días "
+                   "que calibra al Oráculo.")
+        return
+    b = mc.benchmark()
+    a, b_ = st.columns([3, 1])
+    a.markdown("**Benchmark editorial (30 días)** · " + (f"actualizado {b['fecha']}" if b.get("fecha") else "todavía sin datos")
+               + (" · actualizando…" if mc.actualizando() else ""))
+    if b_.button("Actualizar ahora", icon=":material/sync:", key="adm_mf_bench",
+                 help="Hace 3 consultas a Marfeel (1 por minuto): tarda unos 2 minutos y corre en segundo plano."):
+        if mc.actualizar_en_segundo_plano(forzar=True, autor=str(yo.get("nombre") or yo.get("email") or "")):
+            st.info("Actualizando en segundo plano: en unos 2 minutos recargá el panel.")
+        else:
+            st.info("Ya hay una actualización en curso.")
+    texto = mc.texto_benchmark(b, mejores=5)
+    if texto:
+        st.caption(texto.replace("\n- ", "  \n· ").replace("\n", "  \n"))
 
 
 def _google_calendar() -> None:

@@ -187,7 +187,7 @@ def _radar(usuario: dict | None) -> None:
     online, respaldo = st.tabs([":material/cable: Marfeel online", ":material/upload_file: Pegar o subir reporte"])
     with online:
         st.markdown(f"**Conexión:** {marfeel.estado()}")
-        if marfeel.conexion()["token"]:
+        if marfeel.conexion()["online"]:
             a, b = st.columns([1, 3])
             if a.button("Traer datos ahora", icon=":material/sync:", key="cer_online", type="primary"):
                 _online.clear()
