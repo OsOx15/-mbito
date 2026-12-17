@@ -11,7 +11,10 @@ Documento Oficial (Word): del texto pegado a un .docx A4 membretado con la ident
 - Las fuentes Lato y Source Serif 4 (licencia OFL, permiten incrustarse) van dentro del archivo: Word lo muestra
   igual en cualquier PC aunque no las tenga instaladas. Google Docs ya las tiene en su catálogo.
 
-No usa IA ni toca la base: todo se arma en memoria.
+Opcional (viene prendido): antes de armar el Word, la IA corrige ortografía, puntuación y coherencia y ordena el
+texto en títulos, párrafos y viñetas, sin cambiar nombres, fechas ni montos. Si una cifra no coincide con el
+original, o la IA no responde, se usa el texto tal cual con el ordenamiento automático. No toca la base.
+Los campos van dentro de un formulario: escribir no recarga la pantalla; solo «Generar» procesa.
 """
 from __future__ import annotations
 
@@ -300,7 +303,7 @@ def _incrustar_fuentes(doc) -> None:
 # ---------------------------------------------------------------- documento
 
 def generar_docx(texto: str, titulo: str = "", subtitulo: str = "", fecha: date | None = None,
-                 incrustar: bool = True) -> bytes:
+                 incrustar: bool = True, bloques: list[tuple[str, str]] | None = None) -> bytes:
     from docx import Document
     from docx.enum.text import WD_TAB_ALIGNMENT
     from docx.shared import Mm, Pt, RGBColor
@@ -382,7 +385,7 @@ def generar_docx(texto: str, titulo: str = "", subtitulo: str = "", fecha: date 
         _run(vol, "  ·  ".join(partes), SANS, 8.5, COBALTO, negrita=True, mayus=True, tracking_pt=1.7)
 
     # cuerpo
-    bloques = analizar(texto)
+    bloques = bloques or analizar(texto)
     for n, (tipo, t) in enumerate(bloques):
         siguiente = bloques[n + 1][0] if n + 1 < len(bloques) else None
         p = doc.add_paragraph()
@@ -432,9 +435,96 @@ def nombre_archivo(titulo: str) -> str:
     return f"ambito_{base or 'documento'}.docx"
 
 
+# ---------------------------------------------------------------- corrección y orden con IA
+
+TIPOS_BLOQUE = ("seccion", "titulo", "parrafo", "vineta", "numero", "cita")
+_CIFRA = re.compile(r"\d+(?:[.,]\d+)*")
+
+SISTEMA_ORDEN = """Sos editor de un documento institucional de Ámbito (diario argentino de economía y negocios).
+Recibís un texto pegado por un directivo: puede venir corrido, sin párrafos o con errores.
+Devolvelo corregido y ordenado como bloques para un documento formal.
+
+CORREGÍ: ortografía, tildes, puntuación, concordancia y coherencia gramatical. Español rioplatense formal.
+NO CAMBIES: el sentido, el tono, los datos ni el orden de las ideas. Copiá EXACTOS los nombres propios, empresas,
+fechas, horarios, montos, porcentajes, cifras, siglas, links y mails. No agregues información, opiniones,
+saludos ni conclusiones que no estén. No resumas ni recortes: todo el contenido tiene que estar.
+
+ORDENÁ en bloques:
+- "seccion": rótulo corto de sección (2 a 5 palabras), solo si el texto tiene partes claras.
+- "titulo": subtítulo de un apartado, corto, sin punto final.
+- "parrafo": párrafos de 2 a 5 oraciones; separá las ideas distintas en párrafos distintos.
+- "vineta": cada elemento de una enumeración (requisitos, beneficios, ítems); sin el guion ni el punto inicial.
+- "numero": pasos o puntos en orden; el texto empieza con "1. ", "2. ", etc.
+- "cita": solo frases textuales entre comillas que ya estén en el original, con sus comillas tipográficas (“ ”)
+  y corregidas (tildes, mayúscula inicial). Si la cita tiene autor, el autor va en el párrafo anterior.
+Cada parte del texto va en UN solo bloque: nunca repitas una frase en dos bloques.
+No uses negritas salvo que el original ya marque algo con **doble asterisco**.
+No pongas el título general del documento como bloque: va aparte."""
+
+ESQUEMA_ORDEN = {
+    "type": "object",
+    "properties": {"bloques": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"tipo": {"type": "string", "enum": list(TIPOS_BLOQUE)}, "texto": {"type": "string"}},
+        "required": ["tipo", "texto"]}}},
+    "required": ["bloques"],
+}
+
+
+def _cifras(texto: str) -> set[str]:
+    """Cifras del texto normalizadas (1.500.000 y 1500000 cuentan igual)."""
+    return {re.sub(r"[.,]", "", c) for c in _CIFRA.findall(texto or "") if len(re.sub(r"[.,]", "", c)) >= 2}
+
+
+def ordenar_con_ia(texto: str, on_espera=None) -> tuple[list[tuple[str, str]] | None, str]:
+    """Corrige y ordena el texto con la IA. Devuelve (bloques, aviso). Si la IA falla o cambia una cifra,
+    devuelve (None, aviso) y el Word se arma con el texto original y el ordenamiento automático."""
+    from services import ai_client
+
+    try:
+        datos, _ = ai_client.pedir_json(SISTEMA_ORDEN, f"TEXTO:\n{texto[:60000]}", ESQUEMA_ORDEN, perfil="comercial",
+                                        temperatura=0.2, max_tokens=16384, on_espera=on_espera)
+    except ai_client.MotorNoDisponible:
+        return None, "El corrector no respondió: armamos el Word con tu texto tal cual, ordenado automáticamente."
+    bloques: list[tuple[str, str]] = []
+    for b in datos.get("bloques") or []:
+        tipo, t = str(b.get("tipo", "")).strip(), " ".join(str(b.get("texto", "")).split())
+        if not t or tipo not in TIPOS_BLOQUE:
+            continue
+        if tipo == "numero" and not _NUMERO.match(t):
+            t = f"{sum(1 for x, _ in bloques if x == 'numero') + 1}. {t}"
+        if tipo == "vineta":
+            t = _VINETA.sub("", t)
+        bloques.append((tipo, t))
+    if not bloques:
+        return None, "El corrector no devolvió texto: armamos el Word con tu texto tal cual."
+    faltan = _cifras(texto) - _cifras(" ".join(t for _, t in bloques))
+    if faltan:
+        return None, ("El corrector cambiaba alguna cifra (" + ", ".join(sorted(faltan)[:3]) + "): para no alterar "
+                      "datos, armamos el Word con tu texto tal cual, ordenado automáticamente.")
+    largo_orig, largo_nuevo = len(texto.split()), sum(len(t.split()) for _, t in bloques)
+    if largo_orig > 40 and largo_nuevo < largo_orig * 0.7:
+        return None, "El corrector recortaba contenido: armamos el Word con tu texto tal cual, ordenado automáticamente."
+    return bloques, ""
+
+
+def bloques_a_texto(bloques: list[tuple[str, str]]) -> str:
+    """Vista previa legible del texto corregido."""
+    out = []
+    for tipo, t in bloques:
+        out.append(t.upper() if tipo == "seccion" else f"• {t}" if tipo == "vineta" else t)
+    return "\n\n".join(out)
+
+
 # ---------------------------------------------------------------- pantalla
 
 def mostrar() -> None:
+    """Fragmento propio: al generar solo se vuelve a dibujar esta pestaña, no toda la app."""
+    _pantalla()
+
+
+@st.fragment
+def _pantalla() -> None:
     import logging
 
     s = st.session_state
@@ -442,46 +532,67 @@ def mostrar() -> None:
         st.markdown('<div class="amb-pp-listo"><b>Documento oficial en Word</b><span>Pegá el texto y descargá un '
                     '.docx A4 membretado con los logos de Ámbito y Enfoques, listo para enviar.</span></div>',
                     unsafe_allow_html=True)
-        st.text_input("Título del documento (opcional)", key="doc_titulo",
-                      placeholder="Ej.: Propuesta de alianza editorial 2027")
-        st.text_area("Pegá acá el texto", key="doc_texto", height=320,
-                     placeholder="Pegá el texto tal cual. Los títulos, las viñetas (- o •), las listas numeradas y "
-                                 "las citas entre comillas se ordenan solos. Con **dos asteriscos** marcás negritas.")
-        c1, c2 = st.columns([1, 1.4], gap="large")
-        with c1:
-            con_fecha = st.checkbox("Poner fecha", key="doc_con_fecha", value=True)
-            fecha = st.date_input("Fecha", key="doc_fecha", value=date.today(), format="DD/MM/YYYY",
-                                  disabled=not con_fecha, label_visibility="collapsed")
-        with c2:
-            st.text_input("Subtítulo breve (opcional)", key="doc_subtitulo", max_chars=120,
-                          placeholder="Ej.: Documento para el directorio")
-    texto = s.get("doc_texto", "")
-    titulo = s.get("doc_titulo", "")
-    if not texto.strip():
-        st.button("Descargar Word Membretado (.docx)", type="primary", disabled=True, key="doc_dl_off",
-                  icon=":material/description:", help="Primero pegá el texto.")
+        # Todo dentro de un formulario: escribir y tocar campos es local; recién «Generar» manda los datos.
+        with st.form("doc_formulario", border=False, enter_to_submit=False):
+            st.text_input("Título del documento (opcional)", key="doc_titulo",
+                          placeholder="Ej.: Propuesta de alianza editorial 2027")
+            st.text_area("Pegá acá el texto", key="doc_texto", height=320,
+                         placeholder="Pegá el texto tal cual, aunque venga corrido o con errores: lo corregimos y lo "
+                                     "ordenamos en títulos, párrafos y viñetas sin cambiar nombres, fechas ni montos.")
+            c1, c2 = st.columns([1, 1.4], gap="large")
+            with c1:
+                st.checkbox("Poner fecha", key="doc_con_fecha", value=True)
+                st.date_input("Fecha", key="doc_fecha", value=date.today(), format="DD/MM/YYYY",
+                              label_visibility="collapsed")
+            with c2:
+                st.text_input("Subtítulo breve (opcional)", key="doc_subtitulo", max_chars=120,
+                              placeholder="Ej.: Documento para el directorio")
+            st.toggle("Corregir y ordenar el texto con IA", key="doc_ia", value=True,
+                      help="Corrige ortografía, puntuación y coherencia y arma subtítulos, párrafos y viñetas. "
+                           "Nombres, fechas y montos quedan exactos.")
+            generar = st.form_submit_button("Generar Word Membretado (.docx)", type="primary", key="doc_generar",
+                                            icon=":material/description:")
+    if generar:
+        texto = s.get("doc_texto", "")
+        if not texto.strip():
+            s.pop("doc_resultado", None)
+            st.warning("Primero pegá el texto.")
+            return
+        titulo, subtitulo = s.get("doc_titulo", ""), s.get("doc_subtitulo", "")
+        fecha = s.get("doc_fecha") if s.get("doc_con_fecha", True) else None
+        bloques, aviso = None, ""
+        with st.status("Preparando el documento…", expanded=False) as estado:
+            if s.get("doc_ia", True):
+                estado.update(label="Corrigiendo y ordenando el texto…")
+                bloques, aviso = ordenar_con_ia(
+                    texto, on_espera=lambda: estado.update(label="El corrector está tardando: probamos otro motor…"))
+            estado.update(label="Armando el Word…")
+            try:
+                datos = generar_docx(texto, titulo, subtitulo, fecha, bloques=bloques)
+            except Exception:
+                logging.exception("Documento oficial: no se pudo armar el .docx")
+                estado.update(label="No pudimos armar el Word", state="error")
+                st.error("No pudimos armar el Word. Probá de nuevo; si sigue, avisá al equipo.")
+                return
+            estado.update(label="Listo", state="complete")
+        s["doc_resultado"] = {"datos": datos, "nombre": nombre_archivo(titulo or texto[:40]), "aviso": aviso,
+                              "bloques": bloques or analizar(texto), "corregido": bool(bloques)}
+    r = s.get("doc_resultado")
+    if not r:
+        st.caption("Completá los campos y tocá «Generar». Escribir no recarga la pantalla.")
         return
-    try:
-        datos = _docx_cache(texto, titulo, s.get("doc_subtitulo", ""), fecha if con_fecha else None)
-    except Exception:
-        logging.exception("Documento oficial: no se pudo armar el .docx")
-        st.error("No pudimos armar el Word. Probá de nuevo; si sigue, avisá al equipo.")
-        return
-    st.download_button("Descargar Word Membretado (.docx)", datos, nombre_archivo(titulo or texto[:40]),
-                       type="primary", key="doc_dl", icon=":material/description:",
+    st.download_button("Descargar Word Membretado (.docx)", r["datos"], r["nombre"], type="primary", key="doc_dl",
+                       icon=":material/download:", on_click="ignore",
                        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-    tipos = [t for t, _ in analizar(texto)]
+    if r["aviso"]:
+        st.info(r["aviso"])
+    tipos = [t for t, _ in r["bloques"]]
     nombres = (("parrafo", "párrafo", "párrafos"), ("titulo", "título", "títulos"), ("seccion", "sección", "secciones"),
                ("vineta", "viñeta", "viñetas"), ("numero", "punto numerado", "puntos numerados"),
                ("cita", "cita", "citas"))
     resumen = [f"{tipos.count(k)} {uno if tipos.count(k) == 1 else varios}" for k, uno, varios in nombres if tipos.count(k)]
-    st.caption("Detectamos " + ", ".join(resumen) + ". Hoja A4 con las fuentes de la marca incluidas.")
-
-
-@st.cache_data(max_entries=20, show_spinner=False)
-def _armar(texto: str, titulo: str, subtitulo: str, fecha_iso: str) -> bytes:
-    return generar_docx(texto, titulo, subtitulo, date.fromisoformat(fecha_iso) if fecha_iso else None)
-
-
-def _docx_cache(texto: str, titulo: str, subtitulo: str, fecha: date | None) -> bytes:
-    return _armar(texto, titulo, subtitulo, fecha.isoformat() if fecha else "")
+    st.caption(("Texto corregido y ordenado: " if r["corregido"] else "Detectamos ") + ", ".join(resumen)
+               + ". Hoja A4 con las fuentes de la marca incluidas. Si cambiás algo, volvé a tocar «Generar».")
+    if r["corregido"]:
+        with st.expander("Ver el texto corregido"):
+            st.text(bloques_a_texto(r["bloques"]))

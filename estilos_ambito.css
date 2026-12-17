@@ -538,11 +538,11 @@ html[data-modo="dark"] .amb-pp-para { color:#7FCDE5; }
 html[data-modo="dark"] [class*="st-key-pp_tpl_"]:hover .amb-pp-tpl { border-color:#7FCDE5; box-shadow:0 0 0 3px rgba(127,205,229,.2), 0 10px 24px rgba(0,0,0,.4); }
 [class*="st-key-pp_tpl_"]:has(button:focus-visible) .amb-pp-tpl { outline:2px solid #0088CD; outline-offset:2px; }
 /* acciones principales en cobalto */
-.st-key-pp_generar button, .st-key-pp_dl_pdf button, .st-key-doc_dl button { background:#022AAA !important; border:1px solid #022AAA !important; color:#FFFFFF !important;
+.st-key-pp_generar button, .st-key-pp_dl_pdf button, .st-key-doc_dl button, .st-key-doc_generar button { background:#022AAA !important; border:1px solid #022AAA !important; color:#FFFFFF !important;
   border-radius:0 !important; min-height:46px; font-weight:700 !important; transition:box-shadow .15s, filter .15s; }
-.st-key-pp_generar button :is(p, span), .st-key-pp_dl_pdf button :is(p, span), .st-key-doc_dl button :is(p, span) { color:#FFFFFF !important; font-weight:700 !important; }
-.st-key-pp_generar button:hover, .st-key-pp_dl_pdf button:hover, .st-key-doc_dl button:hover { filter:brightness(1.18); box-shadow:0 6px 18px rgba(2,42,170,.32); }
-html[data-modo="dark"] .st-key-pp_generar button, html[data-modo="dark"] .st-key-pp_dl_pdf button, html[data-modo="dark"] .st-key-doc_dl button { background:#0088CD !important; border-color:#0088CD !important; }
+.st-key-pp_generar button :is(p, span), .st-key-pp_dl_pdf button :is(p, span), .st-key-doc_dl button :is(p, span), .st-key-doc_generar button :is(p, span) { color:#FFFFFF !important; font-weight:700 !important; }
+.st-key-pp_generar button:hover, .st-key-pp_dl_pdf button:hover, .st-key-doc_dl button:hover, .st-key-doc_generar button:hover { filter:brightness(1.18); box-shadow:0 6px 18px rgba(2,42,170,.32); }
+html[data-modo="dark"] .st-key-pp_generar button, html[data-modo="dark"] .st-key-pp_dl_pdf button, html[data-modo="dark"] .st-key-doc_dl button, html[data-modo="dark"] .st-key-doc_generar button { background:#0088CD !important; border-color:#0088CD !important; }
 .amb-pp-listo { display:flex; flex-direction:column; gap:2px; margin-bottom:8px; padding-top:10px; border-top:2px solid #022AAA; }
 .amb-pp-listo b { font:600 1.2rem/1.25 var(--serif); color:var(--tx); }
 .amb-pp-listo span { font:400 .9rem/1.45 var(--sans); color:var(--tx2); }
@@ -553,7 +553,7 @@ html[data-modo="dark"] .amb-pp-listo { border-top-color:#7FCDE5; }
 html[data-modo="dark"] .st-key-pp_sw_enf, html[data-modo="dark"] .st-key-pp_sw_ia { border-top-color:#7FCDE5 !important; }
 .amb-pp-num { font:700 .78rem/1.6 var(--sans); letter-spacing:.14em; text-transform:uppercase; color:#022AAA; padding-top:6px; }
 html[data-modo="dark"] .amb-pp-num { color:#7FCDE5; }
-.st-key-doc_dl button, .st-key-doc_dl_off button { min-height:52px; padding:0 28px !important; font-size:1rem !important; }
+.st-key-doc_dl button, .st-key-doc_generar button { min-height:52px; padding:0 28px !important; font-size:1rem !important; }
 .st-key-doc_form textarea { font-size:15px !important; line-height:1.55 !important; }
 [class*="st-key-pp_lam_"] [data-testid="stImage"] img { border-radius:0 !important; box-shadow:0 8px 22px rgba(2,42,170,.14); }
 
@@ -1077,3 +1077,15 @@ html[data-modo="dark"]:root body .st-key-adm_mf_probar button:hover { background
 @media (max-width:1100px) { .amb-lp-grid { grid-template-columns:1fr; } .amb-lp-acciones { grid-template-columns:auto auto; justify-content:start; align-items:center; } .amb-lp-nota { text-align:left; } }
 @media (max-width:700px) { .amb-lp { padding:22px 20px; } .amb-lp-chips { flex-wrap:wrap; } .amb-lp-acciones { grid-template-columns:1fr; min-width:0; } .amb-lp-curvas { width:90%; right:-40%; opacity:.6; } }
 @media (prefers-reduced-motion:reduce) { .amb-lp *, #amb-toast-copia { transition:none !important; } }
+
+/* ---------- Campos de fecha legibles en los dos temas (Streamlit dibuja día/mes/año como segmentos) ---------- */
+html[data-modo="dark"] [data-testid="stDateInput"] { color-scheme:dark; }
+html[data-modo="dark"] [data-testid="stDateInputField"] { color:#F8FAFC !important; }
+html[data-modo="dark"] [data-testid="stDateInputField"] [data-type] { color:#F8FAFC !important; -webkit-text-fill-color:#F8FAFC !important; }
+html[data-modo="dark"] [data-testid="stDateInputField"] [data-type="literal"] { color:#94A3B8 !important; -webkit-text-fill-color:#94A3B8 !important; }
+html[data-modo="dark"] [data-testid="stDateInputField"] [data-type]:focus { background:#0284C7 !important; color:#FFFFFF !important; -webkit-text-fill-color:#FFFFFF !important; border-radius:3px; }
+html[data-modo="dark"] [data-testid="stDateInputField"] [data-disabled] { color:#94A3B8 !important; -webkit-text-fill-color:#94A3B8 !important; }
+html[data-modo="dark"] [data-testid="stDateInput"] svg { color:#E2E8F0 !important; }
+html[data-modo="dark"] input[type="date"]::-webkit-calendar-picker-indicator { filter:invert(1); }
+html[data-modo="light"] [data-testid="stDateInputField"] [data-type] { color:#0F172A !important; -webkit-text-fill-color:#0F172A !important; }
+html[data-modo="light"] [data-testid="stDateInputField"] [data-type]:focus { background:#0284C7 !important; color:#FFFFFF !important; -webkit-text-fill-color:#FFFFFF !important; border-radius:3px; }
