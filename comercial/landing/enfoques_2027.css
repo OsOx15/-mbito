@@ -585,3 +585,18 @@ span.brand-enfoque{display:inline!important;margin:0!important;padding:0!importa
 .btn-txt:hover{box-shadow:inset 0 -2px 0 var(--blanco)}
 .consulta .c-ayuda{display:block;margin-top:12px;min-height:20px;font-size:14px;line-height:1.45;color:var(--cian)}
 @media(max-width:420px){.c-mes{grid-template-columns:1fr;gap:6px}.c-mes-nom{padding-top:0}}
+
+/* ---------- Ajustes v6: nada invisible tapa los clics + scroll más liviano ---------- */
+/* el atributo hidden siempre gana: antes el visor de la sala (display:grid) quedaba como una capa
+   transparente a pantalla completa que se comía los clics y la rueda del mouse */
+[hidden]{display:none!important}
+.sala:not(.abierto),.consulta:not(.abierto){pointer-events:none}
+/* decorados: nunca reciben clics */
+.iso3d,.iso3d *,.marco::before,.video::after,.filete::before,.etapa::before,.plat::before,.badge-sala,#progreso{pointer-events:none}
+/* animaciones continuas solo con transform/opacity, en su propia capa */
+.iso3d .deriva,.iso3d .giro,.iso3d .nucleo{will-change:transform}
+#progreso{will-change:transform}
+section[id]{scroll-margin-top:76px}
+/* los revelados al scrollear, solo con opacidad y desplazamiento (el desenfoque repintaba en cada cuadro) */
+.aparece{filter:none;transition:opacity .9s var(--curva),transform .9s var(--curva);will-change:opacity,transform}
+.aparece.visible{will-change:auto}
