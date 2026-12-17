@@ -64,7 +64,7 @@
   var IMG = 'enfoques-2027/';
   var MOCKS = {
     web: '<div class="mock"><div class="barra"><i></i><i></i><i></i><span class="url">ambito.com/ecos-de-enfoques</span></div>' +
-      '<div class="pag"><div class="seccion"><span>ECOS · Enfoques 2027</span><img src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
+      '<div class="pag"><div class="seccion"><span>ECOS · Enfoques 2027</span><img class="logo" src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
       '<p class="tit-nota">“Lo que se decide en esta mesa llega a toda la cadena de valor”</p>' +
       '<p class="baj">Entrevista uno a uno tras el panel central de Enfoques 2027: inversión, financiamiento y horizonte del sector.</p>' +
       '<div class="foto" role="img" aria-label="Foto del encuentro en duotono cobalto"></div>' +
@@ -80,13 +80,13 @@
       '<div class="yt-caps"><span>Panel completo</span><span>Cápsula 1</span><span>Cápsula 2</span><span>Entrevista</span></div></div></div>' +
       '<p class="mock-pie">El panel completo y las cápsulas con los momentos clave.</p>',
     redes: '<div class="mock cel"><div class="pantalla"><div class="post-top"><i aria-hidden="true"></i><b>ambito</b></div>' +
-      '<div class="placa"><img src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques">' +
+      '<div class="placa"><img class="logo" src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques">' +
       '<q>Los grandes desafíos ya no admiten una sola mirada.</q>' +
       '<div class="quien"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div></div>' +
       '<p class="post-pie"><b>ambito</b> Una de las frases que dejó el panel de Energía &amp; Minería en Enfoques 2027.</p></div></div>' +
       '<p class="mock-pie">Placa de perspectiva para Instagram y LinkedIn.</p>',
     newsletter: '<div class="mock mail"><div class="cab"><b>De:</b> Ámbito · Negocios<br><b>Para:</b> suscriptores<span class="asunto">Enfoques 2027: lo que dejó el panel de Real Estate</span></div>' +
-      '<div class="banda"><img src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques"><p>Un mismo desafío. <em>Múltiples perspectivas.</em></p></div>' +
+      '<div class="banda"><img class="logo" src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques"><p>Un mismo desafío. <em>Múltiples perspectivas.</em></p></div>' +
       '<div class="cuerpo-mail">Los protagonistas del sector analizaron crédito, costos y nuevas demandas. Leé las entrevistas y mirá las cápsulas del encuentro.<br><a href="#ecosistema" tabindex="-1">Leer en ámbito.com</a></div></div>' +
       '<p class="mock-pie">Envío a la base de suscriptores de negocios.</p>'
   };
@@ -148,36 +148,44 @@
     $('#f-mes').innerHTML = meses.map(function (x) { return '<button class="chip" type="button" data-mes="' + x[0] + '" aria-pressed="' + (filtro.mes === x[0]) + '">' + x[1] + '</button>'; }).join('');
   }
 
-  function columnas(g) {
-    return getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
-  }
+  var NUM_MES = { abril: 3, mayo: 4, junio: 5, agosto: 7, septiembre: 8, noviembre: 10 };
+  var DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
+  /* lista editorial: Fecha | Título | Eje | + (el detalle se despliega dentro de la fila) */
   function agenda() {
-    var g = $('#grilla');
+    var g = $('#lista');
     var lista = AGENDA.filter(function (e) {
       return (filtro.eje === 'todos' || e.eje === filtro.eje) && (filtro.mes === 'todos' || e.mes === filtro.mes);
     });
     if (abierto !== null && lista.indexOf(AGENDA[abierto]) < 0) abierto = null;
     $('#cuenta').textContent = lista.length === 1 ? '1 encuentro' : lista.length + ' encuentros' + (lista.length === AGENDA.length ? ' en 2027' : '');
-    if (!lista.length) { g.innerHTML = '<p class="vacio-agenda">No hay encuentros con ese eje en ese mes. Probá con «Todo el año».</p>'; return; }
+    if (!lista.length) { g.innerHTML = '<li class="vacio-agenda">No hay encuentros con ese eje en ese mes. Probá con «Todo el año».</li>'; return; }
     g.innerHTML = lista.map(function (e) {
-      var i = AGENDA.indexOf(e);
-      return '<button class="enc" type="button" data-i="' + i + '" aria-expanded="' + (abierto === i) + '" aria-controls="detalle-agenda">' +
-        '<span class="fecha">' + e.d + ' | ' + cap(e.mes) + '</span><span class="nombre">' + esc(e.nombre) + '</span>' +
-        '<span class="eje">' + EJES[e.eje] + '<span class="flecha" aria-hidden="true">↓</span></span></button>';
+      var i = AGENDA.indexOf(e), ab = abierto === i;
+      var dia = DIAS[new Date(2027, NUM_MES[e.mes], e.d).getDay()];
+      return '<li class="fila' + (ab ? ' abierta' : '') + '">' +
+        '<button class="fila-cab" type="button" data-i="' + i + '" aria-expanded="' + ab + '" aria-controls="det-' + i + '">' +
+        '<span class="fecha">' + e.d + ' de ' + e.mes + '<span>' + dia.toLowerCase() + '</span></span>' +
+        '<span class="nombre">' + esc(e.nombre) + '</span>' +
+        '<span class="pill ' + e.eje + '">' + EJES[e.eje] + '</span>' +
+        '<span class="mas" aria-hidden="true"></span></button>' +
+        '<div class="det" id="det-' + i + '"' + (ab ? '' : ' inert') + '><div><div class="det-in">' +
+        '<div><h4>El encuentro</h4><p class="des">' + esc(e.des) + '</p>' +
+        '<button class="btn btn-1" type="button" data-consulta="' + esc(tema(e)) + '">Consultar por este encuentro <span class="fl" aria-hidden="true">→</span></button></div>' +
+        '<div><h4>Qué incluye</h4><ul>' + INCLUYE.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' +
+        '<div><h4>Perfil de audiencia</h4><p class="aud">' + esc(e.aud) + '</p></div>' +
+        '</div></div></div></li>';
     }).join('');
-    if (abierto === null) return;
-    /* el detalle se abre a lo ancho, debajo de la fila del encuentro elegido */
-    var n = columnas(g), pos = lista.indexOf(AGENDA[abierto]);
-    var fin = Math.min(lista.length, (Math.floor(pos / n) + 1) * n);
-    var e = AGENDA[abierto], det = document.createElement('div');
-    det.className = 'detalle';
-    det.id = 'detalle-agenda';
-    det.innerHTML = '<div><h4>' + e.d + ' de ' + e.mes + ' · ' + EJES[e.eje] + '</h4><p class="des">' + esc(e.des) + '</p>' +
-      '<button class="btn btn-1" type="button" data-consulta="' + esc(tema(e)) + '">Consultar por este encuentro <span class="fl" aria-hidden="true">→</span></button></div>' +
-      '<div><h4>Qué incluye</h4><ul>' + INCLUYE.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' +
-      '<div><h4>Perfil de audiencia</h4><p class="aud">' + esc(e.aud) + '</p></div>';
-    g.insertBefore(det, g.children[fin] || null);
+  }
+
+  function alternarFila(i) {
+    abierto = abierto === i ? null : i;
+    $$('#lista .fila').forEach(function (li) {
+      var b = $('.fila-cab', li), d = $('.det', li), si = +b.dataset.i === abierto;
+      li.classList.toggle('abierta', si);
+      b.setAttribute('aria-expanded', si);
+      if (si) d.removeAttribute('inert'); else d.setAttribute('inert', '');
+    });
   }
 
   /* ---------- 4. Panel de consulta (sin formulario por ahora) ---------- */
@@ -264,19 +272,46 @@
     pintar();
   }
 
+  /* ---------- 6. Isotipo vivo: los dos círculos convergen, aparece la lente y se revela el punto ---------- */
+  function isotipos() {
+    var hero = $('#iso-hero'), otros = $$('[data-iso="scroll"]');
+    if (quieto) return; /* sin movimiento: el isotipo queda armado, como en el kit */
+    var t0 = null, pend = false;
+    var lim = function (x) { return Math.max(0, Math.min(1, x)); };
+    var suave = function (x) { return 1 - Math.pow(1 - x, 3); };
+    function fijar(el, u, l, r) {
+      el.style.setProperty('--u', u.toFixed(3));
+      el.style.setProperty('--l', l.toFixed(3));
+      el.style.setProperty('--r', r.toFixed(2));
+    }
+    function pintar(ahora) {
+      pend = false;
+      var vh = window.innerHeight;
+      if (hero) {
+        if (t0 === null) t0 = ahora;
+        var intro = suave(lim((ahora - t0) / 1600));
+        var s = lim(window.scrollY / (vh * 0.9));
+        fijar(hero, (1 - intro) + s * 0.45, intro * (1 - s * 0.7), s * 14);
+        if (intro < 1) pedir();
+      }
+      otros.forEach(function (el) {
+        var sec = el.closest('section').getBoundingClientRect();
+        var p = suave(lim((vh * 0.8 - sec.top) / (Math.min(sec.height, vh) * 0.7)));
+        fijar(el, 1 - p, p, (1 - p) * -12);
+      });
+    }
+    function pedir() { if (!pend) { pend = true; requestAnimationFrame(pintar); } }
+    window.addEventListener('scroll', pedir, { passive: true });
+    window.addEventListener('resize', pedir);
+    pedir();
+  }
+
   /* ---------- inicio ---------- */
   document.addEventListener('click', function (ev) {
     var c = ev.target.closest('[data-consulta]');
     if (c) { abrirConsulta(c.dataset.consulta); return; }
-    var en = ev.target.closest('.enc');
-    if (en) {
-      var i = +en.dataset.i;
-      abierto = abierto === i ? null : i;
-      agenda();
-      var b = $('.enc[data-i="' + i + '"]');
-      if (b) b.focus({ preventScroll: true });
-      return;
-    }
+    var en = ev.target.closest('.fila-cab');
+    if (en) { alternarFila(+en.dataset.i); return; }
     var ch = ev.target.closest('.chip');
     if (ch) {
       if (ch.dataset.eje) filtro.eje = ch.dataset.eje;
@@ -288,13 +323,11 @@
   });
   $('#velo').addEventListener('click', cerrarConsulta);
   $('#c-cerrar').addEventListener('click', cerrarConsulta);
-  var ancho = window.innerWidth;
-  window.addEventListener('resize', function () { if (abierto !== null && window.innerWidth !== ancho) { ancho = window.innerWidth; agenda(); } });
 
   flechas('.etapa', 'etapa', mostrarEtapa);
   flechas('.plat', 'plat', mostrarPlataforma);
   mostrarEtapa('antes');
   mostrarPlataforma('web');
   chips(); agenda();
-  aparecer(); lectura();
+  aparecer(); lectura(); isotipos();
 })();

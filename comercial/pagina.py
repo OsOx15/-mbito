@@ -516,22 +516,51 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
                 st.caption(f"⚠ {a}")
 
 
+LANDING_RUTA = "/ambito/enfoques-2027"
+
+# copiar el link desde la tarjeta: un solo manejador en la página (la tarjeta va en el DOM de la app, sin iframe)
+COPIAR_JS = """<script>(function(){const P=window.parent,D=P.document;if(D.getElementById('amb-copiar-js'))return;
+const m=D.createElement('meta');m.id='amb-copiar-js';D.head.appendChild(m);
+function aviso(t){let e=D.getElementById('amb-toast-copia');if(!e){e=D.createElement('div');e.id='amb-toast-copia';
+e.setAttribute('role','status');e.setAttribute('aria-live','polite');D.body.appendChild(e)}e.textContent=t;e.classList.add('on');
+clearTimeout(P.ambToastT);P.ambToastT=setTimeout(function(){e.classList.remove('on')},2400)}
+function viejo(u){const t=D.createElement('textarea');t.value=u;t.style.position='fixed';t.style.opacity='0';D.body.appendChild(t);
+t.select();try{D.execCommand('copy');aviso('Link copiado')}catch(x){aviso('No se pudo copiar: '+u)}t.remove()}
+D.addEventListener('click',function(ev){const b=ev.target.closest('[data-amb-copiar]');if(!b)return;ev.preventDefault();
+const u=b.getAttribute('data-amb-copiar');if(P.navigator.clipboard&&P.isSecureContext){P.navigator.clipboard.writeText(u)
+.then(function(){aviso('Link copiado')},function(){viejo(u)})}else viejo(u)})})();</script>"""
+
+
 def _landing_enfoques() -> None:
-    """La landing pública de Enfoques 2027 (servidor.py la sirve en /ambito/enfoques-2027, sin login)."""
+    """Acceso a la landing pública de Enfoques 2027 (servidor.py la sirve en /ambito/enfoques-2027, sin login):
+    una tarjeta protagonista que la abre en otra pestaña y copia el link para compartir."""
+    import html as h
+
+    import streamlit.components.v1 as components
     from agenda_editorial.pagina import _base_url
 
-    url = f"{_base_url()}/ambito/enfoques-2027"
-    c1, c2 = st.columns([1, 2], vertical_alignment="center")
-    with c1:
-        st.link_button("Abrir la landing", url, type="primary", icon=":material/open_in_new:", use_container_width=True)
-    with c2:
-        st.caption("Link para compartir (se abre sin iniciar sesión):")
-        st.code(url, language=None)
-    st.caption("Las consultas todavía no tienen formulario: el panel «Consultar» le propone al empresario un mensaje "
-               "para enviarle a su ejecutivo de cuenta.")
-    import streamlit.components.v1 as components
-
-    components.iframe("/ambito/enfoques-2027", height=720, scrolling=True)
+    url = f"{_base_url()}{LANDING_RUTA}"
+    a = h.escape(url, quote=True)
+    st.html(f"""<div class="amb-lp">
+  <div class="amb-lp-curvas" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="pt"></i></div>
+  <div class="amb-lp-texto">
+    <span class="amb-lp-volanta">Plan comercial 2027</span>
+    <a class="amb-lp-marca" href="{a}" target="_blank" rel="noopener" title="Abrir Enfoques 2027 en una pestaña nueva">
+      <img class="logo" src="{LANDING_RUTA}/logo_enfoques_blanco.png" alt="Enfoques">
+      <span class="anio">2027</span>
+    </a>
+    <p class="amb-lp-tit">El futuro no tiene un solo enfoque. <em>Por eso, los reunimos.</em></p>
+    <p class="amb-lp-sub">La experiencia completa para recorrer con la empresa en una reunión, o para mandarle por link: se abre sin iniciar sesión.</p>
+    <ul class="amb-lp-chips"><li>10 encuentros 2027</li><li>Recorrido Antes / Durante / Después</li><li>Propuesta comercial interactiva</li></ul>
+    <div class="amb-lp-acciones">
+      <a class="amb-lp-btn pri" href="{a}" target="_blank" rel="noopener">Abrir experiencia completa <span aria-hidden="true">↗</span></a>
+      <button type="button" class="amb-lp-btn sec" data-amb-copiar="{a}"
+        title="Las consultas todavía no tienen formulario: el botón «Consultar» de la landing le arma al empresario un mensaje para su ejecutivo de cuenta.">Copiar link para compartir</button>
+    </div>
+  </div>
+</div>""")
+    with st.container(key="amb_scripts_comercial"):
+        components.html(COPIAR_JS, height=0)
 
 
 def mostrar() -> None:

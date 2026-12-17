@@ -1175,6 +1175,8 @@ def cabecera() -> None:
     global AVISO_RESPALDO
     AVISO_RESPALDO = st.empty()  # se llena al final de la corrida si respondió un motor de respaldo
     inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
+    if RUTA == "comercial" and st.session_state.get("com_modo") == "Landing Enfoques 2027":
+        inciso = None  # la línea de Comercial habla de presentaciones: en la landing sobra
     if inciso:
         st.markdown(f'<p class="amb-inciso">{html.escape(inciso)}</p>', unsafe_allow_html=True)
     mr.aviso_destino(RUTA)  # qué cambió Julito en esta vista, si la trajo él

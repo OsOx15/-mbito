@@ -78,12 +78,10 @@ ARCHIVOS_ENFOQUES = {
     "enfoques_2027.js": LANDING / "enfoques_2027.js",
     "recorrido_debate.jpg": LANDING / "img" / "recorrido_debate.jpg",
     "experiencia_duotono.jpg": LANDING / "img" / "experiencia_duotono.jpg",
-    "logo_ambito_blanco.png": KIT / "logo_ambito_blanco.png",
+    "logo_ambito_azul.png": KIT / "logo_ambito_azul.png",
     "logo_enfoques_blanco.png": KIT / "logo_enfoques_blanco.png",
     "logo_enfoques_azul.png": KIT / "logo_enfoques_azul.png",
-    "lente_isotipo_color_sobre_cobalto.svg": KIT / "tramas" / "lente_isotipo_color_sobre_cobalto.svg",
-    "arcos_proposito_con_rotulos.svg": KIT / "tramas" / "arcos_proposito_con_rotulos.svg",
-    "arcos_cierre.svg": KIT / "tramas" / "arcos_cierre.svg",
+    # el isotipo de la landing va dibujado en línea en el HTML, porque se anima con el scroll
 }
 TIPOS_ENFOQUES = {".css": "text/css", ".js": "application/javascript", ".svg": "image/svg+xml"}
 
