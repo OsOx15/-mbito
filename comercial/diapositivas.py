@@ -237,6 +237,69 @@ def logo_ambito(x, y, w, oscuro: bool):
     return imagen(x, y, w, h, im), h
 
 
+def logo_enfoques(x, y, h, oscuro: bool):
+    """Logo real de Enfoques (lente + ENFOQUES): blanco sobre fondos oscuros, cobalto sobre el gris."""
+    im = _kit("logo_enfoques_blanco.png" if oscuro else "logo_enfoques_azul.png")
+    w = round(h * im.width / im.height)
+    return imagen(x, y, w, h, im), w
+
+
+def _par_marcas(els: list, lg: dict, h_lg: float, C: dict, lado: str, alto_enf: int) -> None:
+    """Suma Enfoques junto al «ámbito» ya ubicado (`lg`), separados por un filete vertical de 2 px.
+    lado="izq": Enfoques va a la izquierda de ámbito; "der": a la derecha."""
+    cy = lg["y"] + h_lg / 2
+    sep = 34
+    if lado == "izq":
+        e, w = logo_enfoques(0, cy - alto_enf / 2, alto_enf, C["oscuro"])
+        e["x"] = lg["x"] - 2 * sep - 2 - w
+        els.append(rect(lg["x"] - sep - 2, cy - alto_enf * 0.8, 2, alto_enf * 1.6, C["filete"]))
+    else:
+        e, w = logo_enfoques(lg["x"] + lg["w"] + 2 * sep + 2, cy - alto_enf / 2, alto_enf, C["oscuro"])
+        els.append(rect(lg["x"] + lg["w"] + sep, cy - alto_enf * 0.8, 2, alto_enf * 1.6, C["filete"]))
+    els.append(e)
+
+
+def _rgb(hexa: str) -> tuple[int, int, int]:
+    h = hexa.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+VELO = 0.86  # fondo con foto: velo cobalto entre 85 y 98 % (kit)
+
+
+@lru_cache(maxsize=12)
+def fondo_editorial(datos: bytes):
+    """Imagen a sangre para fondo: duotono cobalto → hielo y velo cobalto al 86 %: queda como textura, el texto
+    blanco conserva todo el contraste."""
+    from PIL import Image, ImageOps
+
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(datos))).convert("L")
+    escala = max(W / im.width, H / im.height)
+    im = im.resize((max(W, round(im.width * escala)), max(H, round(im.height * escala))), Image.LANCZOS)
+    izq, arr = (im.width - W) // 2, (im.height - H) // 2
+    im = ImageOps.autocontrast(im.crop((izq, arr, izq + W, arr + H)), cutoff=1)
+    duo = ImageOps.colorize(im, black=COBALTO, white=HIELO).convert("RGBA")
+    velo = Image.new("RGBA", (W, H), _rgb(COBALTO) + (round(255 * VELO),))
+    duo.alpha_composite(velo)
+    return duo
+
+
+def fondo_trama(variante: int = 0) -> bytes:
+    """Respaldo sin IA: cobalto con el isotipo Lente del kit en blanco al 7 %, grande y saliendo del borde derecho."""
+    from PIL import Image
+
+    base = Image.new("RGBA", (W, H), _rgb(COBALTO) + (255,))
+    lente = _kit("tramas/lente_isotipo_blanco.png")
+    alto = 1300 if variante == 0 else 1150  # sale por el borde derecho y no cruza los textos (van a la izquierda)
+    lente = lente.resize((round(alto * lente.width / lente.height), alto), Image.LANCZOS)
+    lente.putalpha(lente.getchannel("A").point(lambda a: round(a * 0.07)))
+    x, y = (W - lente.width * 0.42, (H - alto) / 2) if variante == 0 else (W - lente.width * 0.4, -alto * 0.3)
+    base.alpha_composite(lente, (round(x), round(y)))
+    buf = io.BytesIO()
+    base.convert("RGB").save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 def _arcos(els: list, nombre: str) -> None:
     """Arcos (trazo cian + punto cobalto, salen del borde) y espectro abajo: solo sobre azul Ámbito."""
     els.append(imagen(0, 0, W, H, _trama(nombre)))
@@ -280,16 +343,30 @@ def _tarjeta_cliente(logo_cli, x, y, C, etiqueta_txt="PROPUESTA PARA"):
 # ---------------------------------------------------------------- láminas
 
 def construir(d: dict, clave_tema_: str, n: int, total: int, logo_cli: bytes | None = None,
-              etiqueta: bool = False) -> tuple[list[dict], list[str]]:
+              etiqueta: bool = False, enfoques: bool = False) -> tuple[list[dict], list[str]]:
     """Elementos de una lámina (lienzo 1920×1080, márgenes de 128) y avisos de legibilidad.
-    `etiqueta` queda por compatibilidad: las plantillas nuevas no llevan la etiqueta de contenido de marca."""
+    `etiqueta` queda por compatibilidad: las plantillas nuevas no llevan la etiqueta de contenido de marca.
+    `enfoques`: suma el logo de Enfoques junto al de Ámbito (portada, cierre y pie de las interiores).
+    Si la lámina trae `imagen_fondo` ("ia" o "trama"), su imagen va a sangre como fondo cobalto en vez de panel."""
     T = TEMAS[clave_tema(clave_tema_)]
     lay = d.get("layout") or "contenido_bullets"
     fondo = fondo_de(T, lay)
-    C = colores(fondo)
     avisos: list[str] = []
+    con_fondo = d.get("imagen_fondo") in ("ia", "trama") and bool(d.get("imagen")) and lay not in SIN_FOTO
+    if con_fondo:
+        fondo = "cobalto"  # foto con velo cobalto: se lee como cobalto (kit)
+    C = colores(fondo)
     els: list[dict] = [rect(0, 0, W, H, FONDO_COLOR[fondo])]
-    con_foto = bool(d.get("imagen")) and lay not in SIN_FOTO
+    if con_fondo:
+        try:
+            if d["imagen_fondo"] == "ia":
+                els.append(imagen(0, 0, W, H, fondo_editorial(d["imagen"])))
+            else:
+                from PIL import Image
+                els.append(imagen(0, 0, W, H, Image.open(io.BytesIO(d["imagen"])).convert("RGBA")))
+        except Exception:
+            avisos.append("El fondo no se pudo leer: la lámina va en cobalto liso.")
+    con_foto = bool(d.get("imagen")) and lay not in SIN_FOTO and not con_fondo
     panel_x = 1152
     if con_foto:  # sin fotos a color: duotono cobalto sobre fondos oscuros, blanco y negro sobre el gris
         try:
@@ -302,9 +379,9 @@ def construir(d: dict, clave_tema_: str, n: int, total: int, logo_cli: bytes | N
     w = x1 - x0
 
     if lay == "portada":
-        return _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli)
+        return _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli, enfoques)
     if lay == "cierre":
-        return _cierre(d, fondo, C, els, avisos, logo_cli)
+        return _cierre(d, fondo, C, els, avisos, logo_cli, enfoques)
 
     if fondo == "azul":
         _arcos(els, "arcos_proposito.png")
@@ -314,6 +391,8 @@ def construir(d: dict, clave_tema_: str, n: int, total: int, logo_cli: bytes | N
     lg, h_lg = logo_ambito(x1 - 150, 0, 150, C["oscuro"])
     lg["y"] = H - 60 - h_lg
     els.append(lg)
+    if enfoques:
+        _par_marcas(els, lg, h_lg, C, "izq", 22)
     num = f"{n:02d} / {total:02d}" if T.get("barra") else f"{n:02d}"
     els.append(texto(M, H - 60 - 30, 300, num, "lato_bold", 24, C["suave"], lead=1.25, track=0.1))
 
@@ -492,7 +571,7 @@ def _cita(d, fondo, C, els, avisos, x0, w):
     return els, avisos
 
 
-def _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli):
+def _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli, enfoques=False):
     w = x1 - x0
     if fondo == "gris" and not con_foto:  # sin foto: bloques cobalto del collage de portada
         for bx, by, bw, bh, color in ((1232, 128, 288, 336, COBALTO), (1520, 464, 272, 232, AZUL_AMB),
@@ -515,7 +594,12 @@ def _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli):
     x_fin = (W - M) if not con_foto else x1
     lg, h_lg = logo_ambito(x_fin - 200, 0, 200, C["oscuro"])
     lg["y"] = y_pie - h_lg / 2
-    els.append(rect(x0, y_pie, x_fin - 200 - 48 - x0, 2, C["filete"]))
+    fin_filete = x_fin - 200 - 48
+    if enfoques:
+        n0 = len(els)
+        _par_marcas(els, lg, h_lg, C, "izq", 28)
+        fin_filete = min(e["x"] for e in els[n0:]) - 48
+    els.append(rect(x0, y_pie, fin_filete - x0, 2, C["filete"]))
     els.append(lg)
     # título abajo a la izquierda, apoyado sobre el filete
     abajo, arriba = y_pie - 72, M + (230 if logo_cli else 90)
@@ -538,7 +622,7 @@ def _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli):
     return els, avisos
 
 
-def _cierre(d, fondo, C, els, avisos, logo_cli):
+def _cierre(d, fondo, C, els, avisos, logo_cli, enfoques=False):
     if fondo == "azul":
         _arcos(els, "arcos_cierre.png")
     ancho_t = 820 if fondo == "azul" else 1300  # sobre azul, el texto no cruza los arcos
@@ -557,6 +641,8 @@ def _cierre(d, fondo, C, els, avisos, logo_cli):
     lg, h_lg = logo_ambito(M, 0, 180, True)
     lg["y"] = H - M - h_lg
     els.append(lg)
+    if enfoques:
+        _par_marcas(els, lg, h_lg, C, "der", 26)
     if logo_cli:
         try:
             els += _tarjeta_cliente(logo_cli, W - M - 300, H - M - 184, C, "PARA")

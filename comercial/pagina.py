@@ -24,12 +24,13 @@ import streamlit as st
 
 import generador_presentaciones as gp
 from comercial import diapositivas as dz
+from comercial import fondos
 from services import ai_client
 
 ESTETICAS = list(dz.TEMAS)  # editorial, impacto, ejecutivo
 CAMPOS_TEXTO = ("layout", "volanta", "titulo", "enfasis", "texto", "puntos", "col1_titulo", "col1_texto",
                 "col2_titulo", "col2_texto", "cifra", "kpis", "cita", "autor", "bloque", "filas", "encabezados",
-                "etapas")
+                "etapas", "imagen_fondo")
 SIN_IMAGEN = dz.SIN_FOTO  # layouts que ocupan todo el ancho
 CAT = "pp_cat_"  # catálogo de activos: claves propias de session_state (no van en pp_deck)
 N_DEFECTO = 8
@@ -45,30 +46,30 @@ def _sin_imagen(d: dict) -> str:
 
 @st.cache_data(max_entries=300, show_spinner=False)
 def _vista(slide_json: str, imagen: bytes | None, tema: str, n: int, total: int, logo: bytes | None,
-           etiqueta: bool) -> tuple[bytes, list[str]]:
+           enfoques: bool) -> tuple[bytes, list[str]]:
     d = json.loads(slide_json)
     d["imagen"] = imagen
-    els, avisos = dz.construir(d, tema, n, total, logo, etiqueta)
+    els, avisos = dz.construir(d, tema, n, total, logo, False, enfoques)
     return dz.a_png(els, 0.5), avisos
 
 
-def _paginas(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, etiqueta: bool):
+def _paginas(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, enfoques: bool):
     deck = json.loads(deck_json)
     pags = []
     for i, (d, im) in enumerate(zip(deck, imagenes)):
         d["imagen"] = im
-        pags.append(dz.construir(d, tema, i + 1, len(deck), logo, etiqueta)[0])
+        pags.append(dz.construir(d, tema, i + 1, len(deck), logo, False, enfoques)[0])
     return pags
 
 
 @st.cache_data(max_entries=6, show_spinner=False)
-def _pptx(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, etiqueta: bool, titulo: str) -> bytes:
-    return dz.a_pptx(_paginas(deck_json, imagenes, tema, logo, etiqueta), titulo)
+def _pptx(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, enfoques: bool, titulo: str) -> bytes:
+    return dz.a_pptx(_paginas(deck_json, imagenes, tema, logo, enfoques), titulo)
 
 
 @st.cache_data(max_entries=6, show_spinner=False)
-def _pdf(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, etiqueta: bool, titulo: str) -> bytes:
-    return dz.a_pdf(_paginas(deck_json, imagenes, tema, logo, etiqueta), titulo)
+def _pdf(deck_json: str, imagenes: tuple, tema: str, logo: bytes | None, enfoques: bool, titulo: str) -> bytes:
+    return dz.a_pdf(_paginas(deck_json, imagenes, tema, logo, enfoques), titulo)
 
 
 @st.cache_data(max_entries=6, show_spinner=False)
@@ -110,7 +111,7 @@ def _agregar(i: int) -> None:
 
 
 def _quitar_imagen(d: dict) -> None:
-    d["imagen"] = None
+    d["imagen"], d["imagen_fondo"] = None, ""
     d["img_v"] = d.get("img_v", 0) + 1  # vacía el cargador de archivos
 
 
@@ -240,6 +241,7 @@ def _generar_con_progreso(brief: str, tema: str, n: int, integral: bool) -> str 
 
     res: dict = {}
     densidad = st.session_state.get("pp_densidad", "Estándar")
+    fondos_ia = bool(st.session_state.get("pp_fondos_ia"))
     catalogo = _catalogo()
 
     def trabajo() -> None:
@@ -251,6 +253,9 @@ def _generar_con_progreso(brief: str, tema: str, n: int, integral: bool) -> str 
                                          max_slides=n, on_espera=espera, on_etapa=etapa)
             else:
                 res["deck"], res["aviso"] = gp.generar_libre(brief, n, tema, on_espera=espera, on_etapa=etapa)
+            if fondos_ia:
+                res["fase"] = "fondos"
+                res["aviso_fondos"] = fondos.sumar(res["deck"], brief)
         except Exception as e:  # se informa abajo, en el hilo de la página
             res["error"] = e
 
@@ -264,6 +269,8 @@ def _generar_con_progreso(brief: str, tema: str, n: int, integral: bool) -> str 
         meta = 89 if res.get("etapa") else 1 + int(86 * (1 - math.exp(-t / 22)))  # nunca llega sola al 90 %
         pct = max(pct, min(meta, 89))
         etapa = next(txt for tope, txt in ETAPAS if pct <= tope)
+        if res.get("fase") == "fondos":
+            etapa = "Creando los fondos editoriales…"
         if res.get("espera"):
             etapa += " El motor principal está saturado: seguimos con el de respaldo."
         barra.progress(pct, text=f"{pct}% · {etapa}")
@@ -283,11 +290,42 @@ def _generar_con_progreso(brief: str, tema: str, n: int, integral: bool) -> str 
         barra.progress(pct, text=f"{pct}% · Dibujando la diapositiva {i + 1} de {len(deck)}…")
         try:
             _vista(_sin_imagen(d), d.get("imagen") if d.get("layout") not in SIN_IMAGEN else None, tema, i + 1,
-                   len(deck), logo, False)
+                   len(deck), logo, bool(st.session_state.get("pp_enfoques")))
         except Exception:  # la vista se vuelve a intentar al dibujar el editor
             logging.exception("Comercial: no se pudo adelantar la vista previa")
     barra.progress(100, text=f"100% · ¡Listo! {len(deck)} diapositivas en {time.time() - t0:.0f} s.")
+    st.session_state["pp_aviso_fondos"] = res.get("aviso_fondos")
     return res.get("aviso") or None
+
+
+def _cambio_fondos() -> None:
+    """Al apagar: saca los fondos ya puestos. Al prender con una presentación armada: los pide en la próxima pasada
+    (con su barra de espera), sin volver a generar el texto."""
+    s = st.session_state
+    if s.get("pp_fondos_ia"):
+        s["pp_fondos_pend"] = bool(_deck())
+    else:
+        fondos.quitar(_deck())
+        s["pp_fondos_pend"] = False
+        s["pp_aviso_fondos"] = None
+
+
+def _interruptores() -> None:
+    s = st.session_state
+    s.setdefault("pp_enfoques", False)
+    s.setdefault("pp_fondos_ia", False)
+    with st.container(key="pp_switches"):
+        c1, c2 = st.columns(2, gap="medium")
+        with c1, st.container(border=True, key="pp_sw_enf"):
+            st.toggle("¿Incluir logo de Enfoques?", key="pp_enfoques")
+            st.caption("Sí: va junto a «ámbito» en la portada, el cierre y el pie de cada diapositiva. "
+                       "No: solo la marca Ámbito, para presentaciones generales.")
+        with c2, st.container(border=True, key="pp_sw_ia"):
+            st.toggle("Sumar fondos/imágenes editoriales sutiles (IA)", key="pp_fondos_ia", on_change=_cambio_fondos)
+            st.caption("Dos fondos abstractos acordes al tema (portada y una diapositiva clave), en duotono cobalto "
+                       "con velo: el texto se sigue leyendo perfecto.")
+            if s.get("pp_aviso_fondos") and s.get("pp_fondos_ia"):
+                st.caption(f":material/info: {s['pp_aviso_fondos']}")
 
 
 def _formulario() -> None:
@@ -307,6 +345,7 @@ def _formulario() -> None:
         with c2:
             st.file_uploader("…o subí un .docx", type=["docx"], key="pp_docx")
         tema = _tarjetas()
+        _interruptores()
         with st.expander("Opciones avanzadas (opcional)", expanded=False):
             st.file_uploader("Logo del cliente", type=["png", "jpg", "jpeg", "webp"], key="pp_logo",
                              help="Va en la portada y en el cierre, sobre una tarjeta blanca. Mejor PNG sin fondo.")
@@ -324,6 +363,11 @@ def _formulario() -> None:
         blanco = b2.button("Empezar en blanco", width="stretch", key="pp_blanco")
     if blanco:
         s.pp_deck = gp.en_blanco()
+    if s.get("pp_fondos_pend") and _deck() and not generar:
+        s["pp_fondos_pend"] = False
+        with st.spinner("Creando los fondos editoriales…"):
+            s["pp_aviso_fondos"] = fondos.sumar(_deck(), s.get("pp_brief", ""))
+        st.rerun()
     if generar:
         brief = s.get("pp_brief", "")
         archivo = s.get("pp_docx")
@@ -461,12 +505,12 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
                     sub = st.file_uploader("Imagen de apoyo (opcional, va en blanco y negro o duotono)",
                                            type=["png", "jpg", "jpeg", "webp"], key=k + f"img{d.get('img_v', 0)}")
                     if sub is not None:
-                        d["imagen"] = sub.getvalue()
+                        d["imagen"], d["imagen_fondo"] = sub.getvalue(), ""  # la propia pisa el fondo
                     if d.get("imagen"):
                         st.button("Quitar imagen", key=k + "sinimg", on_click=_quitar_imagen, args=(d,))
         with izq:
             png, avisos = _vista(_sin_imagen(d), d.get("imagen") if d.get("layout") not in SIN_IMAGEN else None, tema,
-                                 i + 1, total, logo, False)
+                                 i + 1, total, logo, bool(st.session_state.get("pp_enfoques")))
             st.image(png, width="stretch")
             for a in avisos:
                 st.caption(f"⚠ {a}")
@@ -517,6 +561,7 @@ def mostrar() -> None:
     # descargas: se arman con lo que está en pantalla (las ediciones de arriba ya están aplicadas)
     deck = _deck()
     deck_json = json.dumps([{k: d.get(k) for k in CAMPOS_TEXTO} for d in deck], ensure_ascii=False)
+    enf = bool(st.session_state.get("pp_enfoques"))
     imagenes = tuple(d.get("imagen") for d in deck)
     titulo = next((d.get("titulo") for d in deck if d.get("layout") == "portada" and d.get("titulo")), "Presentación")
     nombre = _archivo(titulo)
@@ -526,8 +571,8 @@ def mostrar() -> None:
                     unsafe_allow_html=True)
         c1, c2, c3, _ = st.columns([1.3, 1, 1, 1])
         # se arman recién al tocar cada botón (en un hilo aparte): editar no rehace los tres archivos cada vez
-        pdf = lambda: _pdf(deck_json, imagenes, tema, logo, False, titulo)  # noqa: E731
-        pptx = lambda: _pptx(deck_json, imagenes, tema, logo, False, titulo)  # noqa: E731
+        pdf = lambda: _pdf(deck_json, imagenes, tema, logo, enf, titulo)  # noqa: E731
+        pptx = lambda: _pptx(deck_json, imagenes, tema, logo, enf, titulo)  # noqa: E731
         docx = lambda: _docx(deck_json, tema, logo, titulo)  # noqa: E731
         c1.download_button("Descargar PDF", pdf, f"{nombre}.pdf", type="primary", width="stretch",
                            mime="application/pdf", icon=":material/picture_as_pdf:", key="pp_dl_pdf")

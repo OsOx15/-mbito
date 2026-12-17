@@ -762,6 +762,8 @@ Reglas:
   · dato_destacado: una cifra que figure en el texto (cifra, corta, ej. «$4.800.000» o «73 %») y texto con qué
     significa (hasta 25 palabras).
   · datos: de 2 a 4 cifras del texto en kpis, cada una con su lectura (texto, hasta 10 palabras).
+    Cada cifra va entera en un solo kpi: «$18.500.000 + IVA» es UNA cifra (nunca separes «+ IVA», la moneda
+    o la unidad en otro kpi). Si el texto tiene una sola cifra, usá dato_destacado y no datos.
   · cita: solo si el texto trae una frase textual entre comillas: cita y autor (nombre y cargo si figuran).
   · tabla: cuando el texto tiene datos comparables: encabezados (2 columnas) y filas de 2 valores (hasta 7 filas).
 - Portada: volanta (el tipo de documento, ej. «Propuesta comercial» o «Reporte»), titulo, enfasis y bajada (hasta 20
