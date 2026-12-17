@@ -45,3 +45,6 @@ modelos/
 resultados/borradores_contenidos.json
 resultados/plantillas_config.json
 resultados/agenda_local.json
+
+# capturas y PDF de referencia del brand kit (solo consulta; la app usa brand_kit/assets)
+brand_kit/referencia/

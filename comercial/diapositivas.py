@@ -1,31 +1,33 @@
 """
-Diseño de las diapositivas 16:9 con las cinco estéticas de Ámbito (assets_esteticas/guias/).
+Diseño de las láminas 16:9 de Comercial con la identidad aprobada (brand_kit/: estetica.md y brand_tokens.json).
 
-Cada diapositiva se arma una sola vez como una lista de elementos (rectángulos, imágenes y textos ya
-cortados en líneas) sobre un lienzo de 1920×1080, y esa misma lista se dibuja tres veces:
-- vista previa (PIL), para editar en pantalla;
-- .pptx editable (python-pptx), cajas de texto reales;
-- .pdf 16:9 (ReportLab) con Lato y Source Serif 4 incrustadas.
+Cada lámina se arma una sola vez como una lista de elementos (rectángulos, imágenes y textos ya cortados en líneas)
+sobre un lienzo de 1920×1080, y esa misma lista se dibuja tres veces:
+- vista previa (PIL), para revisar y editar en pantalla;
+- .pptx editable (python-pptx), con cajas de texto reales;
+- .pdf apaisado de 297 × 167 mm (ReportLab), con Lato y Source Serif 4 incrustadas, fondos y links clicables.
 Así lo que se ve en la app es lo que se descarga.
 
-Reglas que se respetan acá (no las decide el modelo):
-- Solo la paleta vigente: #022AAA, #0088CD (principal), #55B3D8, #7FCDE5, #BFE6EF, blanco.
-- Margen 128 px, todo alineado a la izquierda (salvo el cierre, centrado).
-- Una sola marca de Ámbito por diapositiva. En Enfoques, Ámbito solo en portada y cierre.
-- Isologos de Conecta e Impulsa (PNG cuadrados sobre azul) en un contenedor redondeado.
+Tres plantillas (TEMAS): Editorial Institucional, Impacto Visual y Ejecutivo / Lectura Rápida. Reglas del kit que
+se respetan acá (no las decide el modelo):
+- Solo la paleta aprobada: cobalto #022AAA, azul Ámbito #0088CD, celeste, cian, hielo, blanco, gris de portada
+  #E5E5E5 y negro titular #050505. Sin blanco puro ni grises neutros como fondo.
+- Títulos en Source Serif 4 con la segunda parte en cursiva; cuerpo en Lato; volantas en mayúsculas espaciadas.
+- Margen de 128 px, títulos a la izquierda, filetes de 2 px arriba de columnas y celdas, esquinas rectas.
+- Logos reales del kit (brand_kit/assets/), «ámbito» una sola vez por lámina. Arcos y espectro solo sobre azul.
+- Texto mínimo de 24 px en el lienzo; si un texto no entra, se achica hasta ese mínimo y se avisa.
 """
 from __future__ import annotations
 
 import io
+import re
 from functools import lru_cache
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets_esteticas"
 FUENTES_DIR = ASSETS / "fuentes"
-LOGOS_DIR = ASSETS / "logos"
 
 W, H, M = 1920, 1080, 128
-AZUL_P, AZUL, CEL, CEL_C, HIELO, BLANCO = "#022AAA", "#0088CD", "#55B3D8", "#7FCDE5", "#BFE6EF", "#FFFFFF"
 ASC = 0.80  # posición de la línea de base dentro del renglón (igual en vista previa y PDF)
 
 FUENTES = {
@@ -41,63 +43,69 @@ FUENTES_PPTX = {
     "serif_it": ("Source Serif 4", False, True),
 }
 
-# ---------------------------------------------------------------- estéticas
+# ---------------------------------------------------------------- identidad (brand_kit/)
 
+# Paleta aprobada (brand_kit/brand_tokens.json). Sin grises neutros ni blanco puro como fondo de lámina: el único
+# fondo claro es el gris de portada #E5E5E5.
+COBALTO, AZUL_AMB, CELESTE, CIAN, HIELO, BLANCO, GRIS, NEGRO = (
+    "#022AAA", "#0088CD", "#55B3D8", "#7FCDE5", "#BFE6EF", "#FFFFFF", "#E5E5E5", "#050505")
+AZUL_P, AZUL, CEL, CEL_C = COBALTO, AZUL_AMB, CELESTE, CIAN  # nombres que siguen usando el .docx y la tabla
+KIT = Path(__file__).resolve().parent.parent / "brand_kit" / "assets"
+
+# fondos: cobalto (contenido y datos), azul Ámbito (láminas conceptuales, con arcos y espectro), gris (portada o base
+# clara). «interior» es el fondo de toda lámina que no figura en «fondos».
 TEMAS = {
-    "comercial": {
-        "nombre": "Ámbito / Comercial (Ámbito + IMPULSA)",
-        "fondos": {"portada": "profundo", "contenido_bullets": "blanco", "dos_columnas": "blanco",
-                   "dato_destacado": "profundo", "cita": "azul", "cierre": "profundo"},
-        "titulo": "serif_semi", "portada_mayus": False, "interior": "ambito+impulsa", "firma": "impulsa",
-        "gesto": "sube", "duotono": False, "etiqueta": True,
+    "editorial": {
+        "nombre": "Editorial Institucional",
+        "para": "Propuestas comerciales y reportes ejecutivos",
+        "desc": "Portada y cierre en cobalto pleno, interiores claros, títulos serif con cursiva y mucho aire.",
+        "fondos": {"portada": "cobalto", "cierre": "cobalto"}, "interior": "gris",
+        "titulo_tam": 72, "puntos": "lista",
     },
-    "ambito": {
-        "nombre": "Ámbito Financiero General",
-        "fondos": {"portada": "azul", "contenido_bullets": "blanco", "dos_columnas": "blanco",
-                   "dato_destacado": "blanco", "cita": "hielo", "cierre": "profundo"},
-        "titulo": "lato_black", "portada_mayus": True, "interior": "ambito", "firma": None,
-        "gesto": None, "duotono": False, "etiqueta": False,
+    "impacto": {
+        "nombre": "Impacto Visual",
+        "para": "Pitches rápidos y eventos",
+        "desc": "Casi todo en cobalto, cifras grandes, imágenes protagonistas y poco texto por lámina.",
+        "fondos": {"portada": "gris", "cita": "azul", "cierre": "azul"}, "interior": "cobalto",
+        "titulo_tam": 64, "puntos": "columnas",
     },
-    "conecta": {
-        "nombre": "Ámbito Conecta",
-        "fondos": {"portada": "azul", "contenido_bullets": "azul", "dos_columnas": "blanco",
-                   "dato_destacado": "profundo", "cita": "profundo", "cierre": "azul"},
-        "titulo": "serif_semi", "portada_mayus": False, "interior": "conecta", "firma": "conecta",
-        "gesto": "lineas", "duotono": True, "etiqueta": False,
-    },
-    "impulsa": {
-        "nombre": "Ámbito Impulsa",
-        "fondos": {"portada": "profundo", "contenido_bullets": "profundo", "dos_columnas": "blanco",
-                   "dato_destacado": "profundo", "cita": "azul", "cierre": "profundo"},
-        "titulo": "serif_semi", "portada_mayus": False, "interior": "impulsa", "firma": "impulsa",
-        "gesto": "sube", "duotono": False, "etiqueta": True,
-    },
-    "enfoques": {
-        "nombre": "Enfoques",
-        "fondos": {"portada": "sala", "contenido_bullets": "sala", "dos_columnas": "sala",
-                   "dato_destacado": "sala", "cita": "blanco", "cierre": "sala"},
-        "titulo": "lato_black", "portada_mayus": False, "interior": "enfoques", "firma": "enfoques",
-        "gesto": None, "duotono": True, "etiqueta": False,
+    "ejecutivo": {
+        "nombre": "Ejecutivo / Lectura Rápida",
+        "para": "Enviar por mail a clientes o directorios",
+        "desc": "Base clara, tablas limpias, grillas numeradas y barra de acento: se lee en 30 segundos.",
+        "fondos": {"portada": "cobalto", "cierre": "cobalto"}, "interior": "gris",
+        "titulo_tam": 56, "puntos": "grilla", "barra": True,
     },
 }
+TEMA_DEFECTO = "editorial"
+# estéticas anteriores (Julito, pedidos viejos): pasan a la más parecida de las nuevas
+EQUIVALENCIAS = {"comercial": "editorial", "ambito": "ejecutivo", "conecta": "impacto", "impulsa": "impacto",
+                 "enfoques": "impacto"}
+FONDO_COLOR = {"cobalto": COBALTO, "azul": AZUL_AMB, "gris": GRIS}
+SIN_FOTO = ("cierre", "tabla", "cronograma", "datos")  # layouts que ocupan todo el ancho
 
-FONDO_COLOR = {"azul": AZUL, "profundo": AZUL_P, "sala": AZUL_P, "blanco": BLANCO, "hielo": HIELO}
 
-for _t in TEMAS.values():  # cronograma y tabla llevan el mismo fondo que las dos columnas de cada estética
-    _t["fondos"].setdefault("cronograma", _t["fondos"]["dos_columnas"])
-    _t["fondos"].setdefault("tabla", _t["fondos"]["dos_columnas"])
+def clave_tema(clave: str | None) -> str:
+    if clave in TEMAS:
+        return clave
+    return EQUIVALENCIAS.get(clave or "", TEMA_DEFECTO)
+
+
+def fondo_de(T: dict, layout: str) -> str:
+    return T["fondos"].get(layout, T["interior"])
 
 
 def colores(fondo: str) -> dict:
-    if fondo == "azul":
-        return dict(titulo=BLANCO, cuerpo=BLANCO, volanta=BLANCO, acento=BLANCO, filete=BLANCO,
-                    linea=HIELO, oscuro=True)
-    if fondo in ("profundo", "sala"):
-        return dict(titulo=BLANCO, cuerpo=HIELO, volanta=CEL_C, acento=CEL_C, filete=CEL, linea=CEL, oscuro=True)
-    if fondo == "hielo":
-        return dict(titulo=AZUL_P, cuerpo=AZUL_P, volanta=AZUL_P, acento=AZUL_P, filete=AZUL, linea=AZUL,
-                    oscuro=False)
-    return dict(titulo=AZUL_P, cuerpo=AZUL_P, volanta=AZUL, acento=AZUL, filete=CEL, linea=HIELO, oscuro=False)
+    """Combinaciones permitidas por el kit (nada de cian, celeste ni hielo sobre azul Ámbito; nada de azul Ámbito
+    sobre cobalto)."""
+    if fondo == "cobalto":
+        return dict(titulo=BLANCO, enfasis=CIAN, cuerpo=HIELO, suave=HIELO, volanta=CIAN, acento=CIAN,
+                    filete=CELESTE, cifra=BLANCO, oscuro=True)
+    if fondo == "azul":  # blanco a 24 px o más; acentos cobalto solo en negrita o desde 32 px
+        return dict(titulo=BLANCO, enfasis=BLANCO, cuerpo=BLANCO, suave=BLANCO, volanta=BLANCO, acento=COBALTO,
+                    filete=COBALTO, cifra=BLANCO, oscuro=True)
+    return dict(titulo=NEGRO, enfasis=COBALTO, cuerpo=NEGRO, suave=NEGRO, volanta=COBALTO, acento=COBALTO,
+                filete=COBALTO, cifra=COBALTO, oscuro=False)
 
 
 # ---------------------------------------------------------------- texto
@@ -169,45 +177,9 @@ def imagen(x, y, w, h, im):
 
 # ---------------------------------------------------------------- imágenes
 
-@lru_cache(maxsize=64)
-def _logo(nombre: str):
-    """Logo del kit recortado a su contenido (sin aire transparente alrededor)."""
-    from PIL import Image
-
-    im = Image.open(LOGOS_DIR / nombre).convert("RGBA")
-    caja = im.getchannel("A").getbbox()
-    return im.crop(caja) if caja else im
-
-
-def _redondear(im, radio: float):
-    from PIL import Image, ImageDraw
-
-    im = im.convert("RGBA")
-    f = 3  # se dibuja la máscara más grande y se achica: bordes suaves
-    mascara = Image.new("L", (im.width * f, im.height * f), 0)
-    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, im.width * f - 1, im.height * f - 1), radius=radio * f, fill=255)
-    mascara = mascara.resize(im.size, Image.LANCZOS)
-    alfa = Image.composite(im.getchannel("A"), Image.new("L", im.size, 0), mascara)
-    im.putalpha(alfa)
-    return im
-
-
-@lru_cache(maxsize=16)
-def _isologo(nombre: str, lado: int):
-    """Isologo de Conecta o Impulsa (cuadrado sobre azul) en un contenedor redondeado."""
-    from PIL import Image
-
-    im = _logo(nombre).resize((lado * 2, lado * 2), Image.LANCZOS)
-    return _redondear(im, lado * 2 * 0.22).resize((lado, lado), Image.LANCZOS)
-
-
-def _hex(c: str) -> tuple[int, int, int]:
-    c = c.lstrip("#")
-    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def foto(datos: bytes, w: int, h: int, duotono: bool = False, fundido: str | None = None, radio: float = 0):
-    """Imagen de apoyo recortada al cuadro (cover); duotono azul profundo + blanco si la estética lo pide."""
+def foto(datos: bytes, w: int, h: int, modo: str = "bn"):
+    """Imagen de apoyo recortada al cuadro (cover). Nunca a color: «duotono» (cobalto a blanco, sobre fondos
+    oscuros) o «bn» (blanco y negro, sobre el gris)."""
     from PIL import Image, ImageOps
 
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(datos))).convert("RGB")
@@ -216,24 +188,14 @@ def foto(datos: bytes, w: int, h: int, duotono: bool = False, fundido: str | Non
     im = im.resize(nuevo, Image.LANCZOS)
     izq, arr = (im.width - w) // 2, int((im.height - h) * 0.35)
     im = im.crop((izq, arr, izq + w, arr + h))
-    if duotono:
-        im = ImageOps.colorize(ImageOps.autocontrast(im.convert("L"), cutoff=1), black=AZUL_P, white=BLANCO)
-    im = im.convert("RGBA")
-    if fundido:  # degradado desde el color del fondo, para que la foto entre sin corte
-        capa = Image.new("RGBA", (w, h), _hex(fundido) + (0,))
-        ancho_f = min(420, w // 2)
-        grad = Image.linear_gradient("L").rotate(90, expand=True).resize((ancho_f, h))
-        grad = grad.point(lambda v: 255 - v)
-        capa.putalpha(Image.new("L", (w, h), 0))
-        capa.paste(Image.new("RGBA", (ancho_f, h), _hex(fundido) + (255,)), (0, 0), grad)
-        im = Image.alpha_composite(im, capa)
-    if radio:
-        im = _redondear(im, radio)
-    return im
+    gris = ImageOps.autocontrast(im.convert("L"), cutoff=1)
+    if modo == "duotono":
+        return ImageOps.colorize(gris, black=COBALTO, white=BLANCO).convert("RGBA")
+    return gris.convert("RGBA")
 
 
 def logo_cliente(datos: bytes, w: int, h: int):
-    """Logo del cliente dentro de una tarjeta blanca redondeada (contain, con aire)."""
+    """Logo del cliente dentro de una tarjeta blanca de esquinas rectas (contain, con aire)."""
     from PIL import Image, ImageOps
 
     tarjeta = Image.new("RGBA", (w, h), (255, 255, 255, 255))
@@ -244,271 +206,365 @@ def logo_cliente(datos: bytes, w: int, h: int):
     pad = round(h * 0.18)
     lg.thumbnail((w - 2 * pad, h - 2 * pad), Image.LANCZOS)
     tarjeta.alpha_composite(lg, ((w - lg.width) // 2, (h - lg.height) // 2))
-    return _redondear(tarjeta, 16)
+    return tarjeta
 
 
-@lru_cache(maxsize=8)
-def _gesto(tipo: str, variante: str = ""):
-    """Gestos de marca como imagen transparente de 1920×1080: la línea que sube (Impulsa), las dos líneas
-    que se encuentran (Conecta) y la luz de la sala oscura (Enfoques)."""
-    from PIL import Image, ImageDraw, ImageFilter
+# ---------------------------------------------------------------- marcas y tramas del kit
 
-    if tipo == "sala":  # radial-gradient(90% 80% at 85% 0%, rgba(0,136,205,.45), transparent 65%)
-        f = 4
-        im = Image.new("RGBA", (W // f, H // f), (0, 0, 0, 0))
-        px = im.load()
-        cx, cy, rx, ry = 0.85 * W / f, 0, 0.9 * W / f, 0.8 * H / f
-        for yy in range(H // f):
-            for xx in range(W // f):
-                d = (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2) ** 0.5
-                a = max(0.0, 1 - d / 0.65) * 0.45
-                px[xx, yy] = (0, 136, 205, round(a * 255))
-        return im.resize((W, H), Image.BICUBIC).filter(ImageFilter.GaussianBlur(6))
-    f = 2
-    im = Image.new("RGBA", (W * f, H * f), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    if tipo == "sube":
-        if variante == "portada":
-            for gx in range(1056, W, 96):  # grilla de mercado, celeste suave
-                d.line([(gx * f, 0), (gx * f, H * f)], fill=_hex(CEL) + (46,), width=f)
-            for gy in range(0, H, 96):
-                d.line([(1056 * f, gy * f), (W * f, gy * f)], fill=_hex(CEL) + (46,), width=f)
-        pts = []
-        for i in range(81):  # base que avanza y despega
-            t = i / 80
-            x = 1000 + 920 * t
-            y = 880 - (560 * (max(0, t - 0.35) / 0.65) ** 2.2)
-            pts.append((x * f, y * f))
-        d.line(pts, fill=_hex(CEL_C) + (255,), width=6 * f, joint="curve")
-    elif tipo == "lineas":
-        if variante == "cierre":
-            p = (W / 2, 880)
-            d.line([(M * f, p[1] * f), (p[0] * f, p[1] * f)], fill=(255, 255, 255, 230), width=4 * f)
-            d.line([((W - M) * f, p[1] * f), (p[0] * f, p[1] * f)], fill=(255, 255, 255, 230), width=4 * f)
-        else:
-            p = (1560, 540)
-            d.line([(1150 * f, 0), (p[0] * f, p[1] * f)], fill=(255, 255, 255, 230), width=4 * f)
-            d.line([(1150 * f, H * f), (p[0] * f, p[1] * f)], fill=(255, 255, 255, 230), width=4 * f)
-        r = 16
-        d.ellipse([((p[0] - r) * f, (p[1] - r) * f), ((p[0] + r) * f, (p[1] + r) * f)], fill=(255, 255, 255, 255))
-    return im.resize((W, H), Image.LANCZOS)
+@lru_cache(maxsize=16)
+def _kit(nombre: str):
+    """PNG real del brand kit, recortado a su contenido (sin aire transparente alrededor)."""
+    from PIL import Image
+
+    im = Image.open(KIT / nombre).convert("RGBA")
+    caja = im.getchannel("A").getbbox()
+    return im.crop(caja) if caja else im
 
 
 @lru_cache(maxsize=4)
-def _linea_cifra():
-    """La línea que sube, corta, para subrayar una cifra."""
-    from PIL import Image, ImageDraw
+def _trama(nombre: str):
+    """Trama del kit a tamaño de lámina: arcos 1920×1080, espectro 1920×20."""
+    from PIL import Image
 
-    f, w, h = 2, 520, 90
-    im = Image.new("RGBA", (w * f, h * f), (0, 0, 0, 0))
-    pts = [((8 + 504 * t) * f, (80 - 70 * (max(0, t - 0.4) / 0.6) ** 2) * f) for t in [i / 60 for i in range(61)]]
-    ImageDraw.Draw(im).line(pts, fill=_hex(CEL_C) + (255,), width=6 * f, joint="curve")
-    return im.resize((w, h), Image.LANCZOS)
+    im = Image.open(KIT / "tramas" / nombre).convert("RGBA")
+    return im.resize((W, 20 if nombre.startswith("espectro") else H), Image.LANCZOS)
 
 
-# ---------------------------------------------------------------- marcas
-
-def logo_ambito(x, y, w, oscuro: bool, centrado=False):
-    im = _logo("ambito_financiero_blanco.png" if oscuro else "ambito_financiero_azul.png")
+def logo_ambito(x, y, w, oscuro: bool):
+    """«ámbito» del kit: blanco sobre cobalto o azul, azul sobre el gris. Va una sola vez por lámina."""
+    im = _kit("logo_ambito_blanco.png" if oscuro else "logo_ambito_azul.png")
     h = round(w * im.height / im.width)
-    return [imagen(x - w / 2 if centrado else x, y, w, h, im)], h
+    return imagen(x, y, w, h, im), h
 
 
-def firma(tipo: str, x, y, lado: int, fondo: str, centrado=False):
-    """Firma de vertical: isologo redondeado + barra + palabra espaciada (Conecta / Impulsa),
-    o la firma horizontal de Enfoques. Devuelve (elementos, ancho, alto)."""
-    oscuro = colores(fondo)["oscuro"]
-    if tipo == "enfoques":
-        im = _logo("enfoques_firma_horizontal_sobre_oscuro.png" if oscuro else "enfoques_firma_horizontal_sobre_blanco.png")
-        w = lado * 5
-        h = round(w * im.height / im.width)
-        x0 = x - w / 2 if centrado else x
-        return [imagen(x0, y, w, h, im)], w, h
-    nombre = "CONECTA" if tipo == "conecta" else "IMPULSA"
-    iso = _isologo("conecta_isologo_fondo_azul.png" if tipo == "conecta" else "impulsa_isologo_fondo_azul.png", lado)
-    if tipo == "impulsa":
-        color = CEL_C if fondo in ("profundo", "sala") else (BLANCO if oscuro else AZUL_P)
-    else:
-        color = CEL_C if fondo in ("profundo", "sala") else (BLANCO if oscuro else AZUL_P)
-    barra = (CEL_C if tipo == "impulsa" else BLANCO) if oscuro else AZUL_P
-    tam = lado * 0.39
-    sep = lado * 0.29
-    w_txt = ancho(nombre, "lato_light", tam, 0.42)
-    total = lado + sep + 2 + sep + w_txt
-    x0 = x - total / 2 if centrado else x
-    alto_barra = lado * 0.57
-    els = [imagen(x0, y, lado, lado, iso),
-           rect(x0 + lado + sep, y + (lado - alto_barra) / 2, 2, alto_barra, barra)]
-    t = texto(x0 + lado + 2 * sep + 2, y + (lado - tam * 1.2) / 2, w_txt + 10, nombre, "lato_light", tam, color,
-              lead=1.2, track=0.42)
-    els.append(t)
-    return els, total, lado
+def _arcos(els: list, nombre: str) -> None:
+    """Arcos (trazo cian + punto cobalto, salen del borde) y espectro abajo: solo sobre azul Ámbito."""
+    els.append(imagen(0, 0, W, H, _trama(nombre)))
+    els.append(imagen(0, H - 20, W, 20, _trama("espectro_5_azules.png")))
 
 
-def etiqueta_marca(x, y):
-    tam = 22
-    w = ancho("CONTENIDO DE MARCA", "lato_bold", tam, 0.16) + 40
-    return [rect(x, y, w, 44, HIELO, 4),
-            texto(x + 20, y + (44 - tam * 1.2) / 2, w, "CONTENIDO DE MARCA", "lato_bold", tam, AZUL_P, lead=1.2,
-                  track=0.16)], 44
+def _volanta(x, y, w, txt, C, avisos=None):
+    return texto(x, y, w, (txt or "").upper(), "lato_bold", 24, C["volanta"], lead=1.3, track=0.2, max_h=64,
+                 avisos=avisos, campo="volanta")
 
 
-# ---------------------------------------------------------------- diapositivas
+def _titulo(x, y, w, titulo, enfasis, C, tam, max_lineas, min_tam, avisos, align="left"):
+    """Título serif semibold y, en renglón propio, su segunda parte en cursiva con el mismo cuerpo. Achica los dos
+    juntos hasta que entran en `max_lineas`. Devuelve (elementos, alto)."""
+    titulo, enfasis = (titulo or "").strip(), (enfasis or "").strip()
+    if not titulo and not enfasis:
+        return [], 0
+    t = tam
+    while True:
+        n = len(cortar(titulo, "serif_semi", t, w)) + len(cortar(enfasis, "serif_it", t, w))
+        if n <= max_lineas or t <= min_tam:
+            break
+        t = max(min_tam, t * 0.94)
+    if n > max_lineas and avisos is not None:
+        avisos.append("El título es largo y no entra bien: conviene acortarlo.")
+    els, yy = [], y
+    for txt, fuente, color in ((titulo, "serif_semi", C["titulo"]), (enfasis, "serif_it", C["enfasis"])):
+        e = texto(x, yy, w, txt, fuente, t, color, lead=1.05, align=align)
+        if e:
+            els.append(e)
+            yy += e["h"]
+    return els, yy - y
 
-def construir(d: dict, clave_tema: str, n: int, total: int, logo_cli: bytes | None = None,
+
+def _tarjeta_cliente(logo_cli, x, y, C, etiqueta_txt="PROPUESTA PARA"):
+    w, h = 300, 140
+    return [texto(x, y, w, etiqueta_txt, "lato_bold", 24, C["volanta"], lead=1.3, track=0.2),
+            imagen(x, y + 44, w, h, logo_cliente(logo_cli, w, h))]
+
+
+# ---------------------------------------------------------------- láminas
+
+def construir(d: dict, clave_tema_: str, n: int, total: int, logo_cli: bytes | None = None,
               etiqueta: bool = False) -> tuple[list[dict], list[str]]:
-    """Elementos de una diapositiva (lienzo 1920×1080) y avisos de legibilidad."""
-    T = TEMAS[clave_tema]
-    lay = d.get("layout", "contenido_bullets")
-    fondo = T["fondos"].get(lay, "blanco")
+    """Elementos de una lámina (lienzo 1920×1080, márgenes de 128) y avisos de legibilidad.
+    `etiqueta` queda por compatibilidad: las plantillas nuevas no llevan la etiqueta de contenido de marca."""
+    T = TEMAS[clave_tema(clave_tema_)]
+    lay = d.get("layout") or "contenido_bullets"
+    fondo = fondo_de(T, lay)
     C = colores(fondo)
     avisos: list[str] = []
     els: list[dict] = [rect(0, 0, W, H, FONDO_COLOR[fondo])]
-    if fondo == "sala":
-        els.append(imagen(0, 0, W, H, _gesto("sala")))
-    etiqueta = etiqueta and T["etiqueta"]
-    tit_f = T["titulo"]
-    con_foto = bool(d.get("imagen")) and lay not in ("cierre", "tabla", "cronograma")  # esas ocupan todo el ancho
-
-    # columna de texto (si hay imagen de apoyo, la imagen ocupa la derecha)
+    con_foto = bool(d.get("imagen")) and lay not in SIN_FOTO
     panel_x = 1152
-    x0, x1 = M, (panel_x - 96 if con_foto else W - M)
-    ancho_txt = x1 - x0
-
-    if con_foto:
+    if con_foto:  # sin fotos a color: duotono cobalto sobre fondos oscuros, blanco y negro sobre el gris
         try:
-            fund = FONDO_COLOR[fondo] if lay == "portada" else None
             els.append(imagen(panel_x, 0, W - panel_x, H,
-                              foto(d["imagen"], W - panel_x, H, duotono=T["duotono"], fundido=fund)))
+                              foto(d["imagen"], W - panel_x, H, "duotono" if C["oscuro"] else "bn")))
         except Exception:
             avisos.append("La imagen de apoyo no se pudo leer (probá con JPG o PNG).")
             con_foto = False
+    x0, x1 = M, (panel_x - 96 if con_foto else W - M)
+    w = x1 - x0
 
     if lay == "portada":
-        return _portada(d, T, clave_tema, fondo, C, els, avisos, x0, ancho_txt, con_foto, logo_cli, etiqueta)
+        return _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli)
     if lay == "cierre":
-        return _cierre(d, T, clave_tema, fondo, C, els, avisos, logo_cli)
+        return _cierre(d, fondo, C, els, avisos, logo_cli)
 
-    # ---- encabezado de interiores: una sola marca
-    y_marca = 80
-    if T["interior"] in ("ambito", "ambito+impulsa"):
-        e, _ = logo_ambito(M, y_marca, 170, C["oscuro"])
-        els += e
-    elif T["interior"] in ("conecta", "impulsa"):
-        e, _, _ = firma(T["interior"], M, y_marca, 64, fondo)
-        els += e
-    elif T["interior"] == "enfoques":
-        e, _, _ = firma("enfoques", M, y_marca + 6, 60, fondo)
-        els += e
-    if T["interior"] == "ambito+impulsa":  # firma conjunta: Impulsa al pie
-        e, _, _ = firma("impulsa", M, H - 72 - 56, 56, fondo)
-        els += e
-    if not con_foto:
-        num = texto(W - M - 80, H - 72 - 28, 80, f"{n:02d}", "lato_bold", 22, C["acento"], lead=1.2, align="right")
-        els.append(num)
-
-    y = 228
-    if etiqueta:
-        e, h = etiqueta_marca(x0, y)
-        els += e
-        y += h + 28
-    vol = (d.get("volanta") or "").upper()
-    if lay == "cita" and not vol:
-        vol = (d.get("titulo") or "").upper()
-    if vol:
-        t = texto(x0, y, ancho_txt, vol, "lato_bold", 24, C["volanta"], lead=1.3, track=0.2, max_h=64,
-                  avisos=avisos, campo="volanta")
-        els.append(t)
-        y += t["h"] + 24
-    fondo_inferior = H - (200 if T["interior"] == "ambito+impulsa" else 128)
+    if fondo == "azul":
+        _arcos(els, "arcos_proposito.png")
+    if T.get("barra") and not C["oscuro"]:
+        els.append(rect(0, 0, W, 12, COBALTO))  # barra de acento de Ejecutivo
+    # pie: número de lámina a la izquierda y «ámbito» a la derecha, dentro del margen
+    lg, h_lg = logo_ambito(x1 - 150, 0, 150, C["oscuro"])
+    lg["y"] = H - 60 - h_lg
+    els.append(lg)
+    num = f"{n:02d} / {total:02d}" if T.get("barra") else f"{n:02d}"
+    els.append(texto(M, H - 60 - 30, 300, num, "lato_bold", 24, C["suave"], lead=1.25, track=0.1))
 
     if lay == "cita":
-        return _cita(d, T, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
+        return _cita(d, fondo, C, els, avisos, x0, w)
 
-    titulo_tam = 48 if lay == "dato_destacado" else 64
-    t = texto(x0, y, ancho_txt, d.get("titulo"), tit_f, titulo_tam, C["titulo"], lead=1.08,
-              max_h=titulo_tam * 1.08 * 3, min_tam=40, avisos=avisos, campo="título")
-    if t:
+    y = M
+    if (d.get("volanta") or "").strip():
+        t = _volanta(x0, y, w, d["volanta"], C, avisos)
         els.append(t)
-        y += t["h"] + 36
-    els.append(rect(x0, y, 56, 3, C["filete"]))
-    y += 3 + 44
-
+        y += t["h"] + 20
+    tam = T["titulo_tam"] - (8 if lay in ("dato_destacado", "datos", "tabla", "cronograma") else 0)
+    e, h = _titulo(x0, y, min(w, 1500), d.get("titulo"), d.get("enfasis"), C, tam, 3, 44, avisos)
+    els += e
+    y += h + (56 if h else 0)
+    y_max = H - M
     if lay == "contenido_bullets":
-        _puntos(d, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
+        _puntos(d, T, C, els, avisos, x0, y, w, y_max)
     elif lay == "dos_columnas":
-        _columnas(d, T, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
+        _columnas(d, C, els, avisos, x0, y, w, y_max)
     elif lay == "dato_destacado":
-        _dato(d, T, C, els, avisos, x0, y, ancho_txt, fondo_inferior)
+        _dato(d, C, els, avisos, x0, y, w, y_max)
+    elif lay == "datos":
+        _datos(d, C, els, avisos, x0, y, w, y_max)
     elif lay == "cronograma":
-        _cronograma(d, C, els, avisos, x0, y, ancho_txt, fondo_inferior, fondo)
+        _cronograma(d, C, els, avisos, x0, y, w, y_max)
     elif lay == "tabla":
-        _tabla(d, C, els, avisos, x0, y, ancho_txt, fondo_inferior, fondo)
+        _tabla(d, C, els, avisos, x0, y, w, y_max, fondo)
     return els, avisos
 
 
-def _puntos(d, C, els, avisos, x0, y, w, y_max):
+def _puntos(d, T, C, els, avisos, x0, y, w, y_max):
     intro = (d.get("texto") or "").strip()
-    puntos = [p for p in (d.get("puntos") or []) if p.strip()]
-    disponible = y_max - y
-    for tam in (32, 30, 28, 26, 24, 22):
-        lead, sep = 1.4, tam * 0.75
-        h_intro = len(cortar(intro, "lato", tam + 2, w)) * (tam + 2) * 1.45 + sep if intro else 0
-        h_p = sum(len(cortar(p, "lato", tam, w - 44)) * tam * lead + sep for p in puntos)
-        if h_intro + h_p <= disponible:
+    puntos = [p.strip() for p in (d.get("puntos") or []) if isinstance(p, str) and p.strip()]
+    if intro:
+        t = texto(x0, y, min(w, 1400), intro, "lato", 30, C["cuerpo"], lead=1.45,
+                  max_h=(y_max - y) * (0.4 if puntos else 1), min_tam=24, avisos=avisos, campo="texto")
+        els.append(t)
+        y += t["h"] + 36
+    if not puntos:
+        return
+    if T["puntos"] == "columnas" and 2 <= len(puntos) <= 4:  # Impacto: pocas ideas, una por columna
+        _celdas(puntos, C, els, avisos, x0, y, w, y_max, len(puntos), False, 30)
+    elif T["puntos"] == "grilla" and len(puntos) >= 2:  # Ejecutivo: grilla numerada
+        _celdas(puntos, C, els, avisos, x0, y, w, y_max, 3 if len(puntos) in (3, 5, 6, 9) else 2, True, 28)
+    else:
+        _lista(puntos, C, els, avisos, x0, y, min(w, 1400), y_max)
+
+
+def _lista(puntos, C, els, avisos, x0, y, w, y_max):
+    for tam in (30, 28, 26, 24):
+        lead, sep = 1.45, tam * 0.7
+        alto = sum(len(cortar(p, "lato", tam, w - 40)) * tam * lead + sep for p in puntos) - sep
+        if alto <= y_max - y:
             break
     else:
-        avisos.append("Hay demasiados puntos para una sola diapositiva: conviene dividirla en dos.")
-    if intro:
-        t = texto(x0, y, w, intro, "lato", tam + 2, C["cuerpo"], lead=1.45)
-        els.append(t)
-        y += t["h"] + sep
+        avisos.append("Hay demasiados puntos para una sola lámina: conviene dividirla en dos.")
     for p in puntos:
-        t = texto(x0 + 44, y, w - 44, p, "lato", tam, C["cuerpo"], lead=lead)
-        els.append(rect(x0, y + tam * lead / 2 - 6, 12, 12, C["acento"]))
+        t = texto(x0 + 40, y, w - 40, p, "lato", tam, C["cuerpo"], lead=lead)
+        els.append(rect(x0, y + tam * lead / 2 - 5, 10, 10, C["acento"]))
         els.append(t)
         y += t["h"] + sep
 
 
-def _columnas(d, T, C, els, avisos, x0, y, w, y_max):
-    gap = 72
+def _celdas(items, C, els, avisos, x0, y, w, y_max, cols, numerar, tam0):
+    """Celdas con filete de 2 px arriba (sin cajas ni esquinas redondeadas)."""
+    gap_x, gap_y = 56, 40
+    filas = -(-len(items) // cols)
+    cw = (w - gap_x * (cols - 1)) / cols
+    extra = 24 * 1.3 + 10 if numerar else 0
+    for tam in range(tam0, 23, -2):
+        alturas = [max(20 + extra + len(cortar(p, "lato", tam, cw)) * tam * 1.4 for p in items[f * cols:(f + 1) * cols])
+                   for f in range(filas)]
+        if sum(alturas) + gap_y * (filas - 1) <= y_max - y:
+            break
+    else:
+        avisos.append("Hay demasiado texto para la grilla: conviene acortar los puntos o dividir la lámina.")
+    yy = y
+    for f in range(filas):
+        for c, p in enumerate(items[f * cols:(f + 1) * cols]):
+            cx = x0 + c * (cw + gap_x)
+            els.append(rect(cx, yy, cw, 2, C["filete"]))
+            ty = yy + 20
+            if numerar:
+                els.append(texto(cx, ty, cw, f"{f * cols + c + 1:02d}", "lato_bold", 24, C["volanta"], lead=1.3,
+                                 track=0.1))
+                ty += extra
+            els.append(texto(cx, ty, cw, p, "lato", tam, C["cuerpo"], lead=1.4))
+        yy += alturas[f] + gap_y
+
+
+def _columnas(d, C, els, avisos, x0, y, w, y_max):
+    gap = 96
     cw = (w - gap) / 2
-    tf, tt = (T["titulo"], 40) if T["titulo"] == "serif_semi" else ("lato_black", 36)
     for i, (tit, txt) in enumerate(((d.get("col1_titulo"), d.get("col1_texto")),
                                     (d.get("col2_titulo"), d.get("col2_texto")))):
         cx = x0 + i * (cw + gap)
-        els.append(rect(cx, y, cw, 1 if C["oscuro"] else 2, C["linea"]))
-        yy = y + 28
-        t = texto(cx, yy, cw, tit, tf, tt, C["titulo"], lead=1.12, max_h=tt * 1.12 * 2, min_tam=28, avisos=avisos,
-                  campo=f"columna {i + 1}")
+        els.append(rect(cx, y, cw, 2, C["filete"]))
+        yy = y + 20
+        t = texto(cx, yy, cw, tit, "serif_semi", 36, C["titulo"], lead=1.1, max_h=36 * 1.1 * 2, min_tam=30,
+                  avisos=avisos, campo=f"columna {i + 1}")
         if t:
             els.append(t)
-            yy += t["h"] + 20
-        t = texto(cx, yy, cw, txt, "lato", 28, C["cuerpo"], lead=1.45, max_h=y_max - yy, min_tam=20,
+            yy += t["h"] + 16
+        t = texto(cx, yy, cw, txt, "lato", 28, C["cuerpo"], lead=1.45, max_h=y_max - yy, min_tam=24,
                   avisos=avisos, campo=f"columna {i + 1}")
         if t:
             els.append(t)
 
 
-def _dato(d, T, C, els, avisos, x0, y, w, y_max):
+def _dato(d, C, els, avisos, x0, y, w, y_max):
     cifra = (d.get("cifra") or "").strip()
     if cifra:
-        tam = 240
-        while ancho(cifra, "lato_black", tam, -0.02) > w and tam > 110:
+        tam = 132
+        while ancho(cifra, "lato_light", tam, -0.02) > w and tam > 72:
             tam *= 0.94
-        t = texto(x0 - tam * 0.04, y - tam * 0.12, w + tam, cifra, "lato_black", tam, C["acento"], lead=1.0,
-                  track=-0.02)
+        t = texto(x0 - tam * 0.03, y, w + tam, cifra, "lato_light", tam, C["cifra"], lead=1.0, track=-0.02)
         els.append(t)
-        y += tam * 0.95
-        if T["gesto"] == "sube" and C["oscuro"]:
-            els.append(imagen(x0, y, 520, 90, _linea_cifra()))
-            y += 90 + 24
-        else:
-            y += 32
-    t = texto(x0, y, min(w, 1180), d.get("texto"), "lato", 36, C["cuerpo"], lead=1.35, max_h=y_max - y,
-              min_tam=24, avisos=avisos, campo="texto")
+        y += t["h"] + 28
+        els.append(rect(x0, y, 120, 2, C["filete"]))
+        y += 2 + 28
+    t = texto(x0, y, min(w, 1200), d.get("texto"), "lato", 34, C["cuerpo"], lead=1.4, max_h=y_max - y, min_tam=24,
+              avisos=avisos, campo="texto")
     if t:
         els.append(t)
+
+
+def _datos(d, C, els, avisos, x0, y, w, y_max):
+    """De 2 a 4 cifras en grilla (Lato Light, tracking −0,02 em) con su lectura debajo."""
+    kpis = [k for k in (d.get("kpis") or []) if isinstance(k, dict) and _s(k.get("cifra"))][:4]
+    if not kpis:
+        return _dato(d, C, els, avisos, x0, y, w, y_max)
+    intro = (d.get("texto") or "").strip()
+    if intro:
+        t = texto(x0, y, min(w, 1400), intro, "lato", 30, C["cuerpo"], lead=1.45, max_h=30 * 1.45 * 2, min_tam=24,
+                  avisos=avisos, campo="texto")
+        els.append(t)
+        y += t["h"] + 40
+    n, gap = len(kpis), 64
+    cw = (w - gap * (n - 1)) / n
+    tam = {1: 132, 2: 120, 3: 104}.get(n, 96)
+    while max(ancho(_s(k["cifra"]), "lato_light", tam, -0.02) for k in kpis) > cw and tam > 56:
+        tam *= 0.94
+    if tam < 64:
+        avisos.append("Alguna cifra es muy larga para la grilla: conviene acortarla.")
+    for i, k in enumerate(kpis):
+        cx = x0 + i * (cw + gap)
+        els.append(rect(cx, y, cw, 2, C["filete"]))
+        els.append(texto(cx - tam * 0.03, y + 24, cw + tam, _s(k["cifra"]), "lato_light", tam, C["cifra"], lead=1.0,
+                         track=-0.02))
+        ty = y + 24 + tam + 20
+        t = texto(cx, ty, cw, _s(k.get("texto")), "lato", 26, C["cuerpo"], lead=1.4, max_h=y_max - ty, min_tam=24,
+                  avisos=avisos, campo="cifras")
+        if t:
+            els.append(t)
+
+
+def _cita(d, fondo, C, els, avisos, x0, w):
+    cita = (d.get("cita") or d.get("texto") or "").strip()
+    autor = (d.get("autor") or "").strip()
+    h_autor = 90 if autor else 0
+    if fondo == "azul":  # los arcos ocupan la mitad de arriba: la cita va abajo, sin cruzarlos
+        y, y_max, tam = 590, H - M, 56
+    else:
+        els.append(texto(x0 - 8, M - 40, 220, "“", "serif_semi", 220, C["enfasis"], lead=1.0))
+        y, y_max, tam = M + 170, H - M, 64
+    t = texto(x0, y, min(w, 1400), cita, "serif_it", tam, C["titulo"], lead=1.15, max_h=y_max - y - h_autor,
+              min_tam=36, avisos=avisos, campo="cita")
+    if t:
+        els.append(t)
+        y += t["h"] + 36
+    if autor:
+        els.append(rect(x0, y, 120, 2, C["filete"]))
+        els.append(texto(x0, y + 20, min(w, 1400), autor.upper(), "lato_bold", 24, C["volanta"], lead=1.35,
+                         track=0.2, max_h=70, avisos=avisos, campo="autor"))
+    return els, avisos
+
+
+def _portada(d, fondo, C, els, avisos, x0, x1, con_foto, logo_cli):
+    w = x1 - x0
+    if fondo == "gris" and not con_foto:  # sin foto: bloques cobalto del collage de portada
+        for bx, by, bw, bh, color in ((1232, 128, 288, 336, COBALTO), (1520, 464, 272, 232, AZUL_AMB),
+                                      (1232, 464, 288, 232, HIELO), (1520, 696, 272, 160, COBALTO)):
+            els.append(rect(bx, by, bw, bh, color))
+        x1 = 1232 - 96
+        w = x1 - x0
+    ancho_vol = w
+    if logo_cli:
+        try:
+            els += _tarjeta_cliente(logo_cli, x1 - 300, M, C)
+            ancho_vol = w - 340
+        except Exception:
+            avisos.append("El logo del cliente no se pudo leer (probá con PNG o JPG).")
+            logo_cli = None
+    if (d.get("volanta") or "").strip():
+        els.append(_volanta(x0, M, ancho_vol, d["volanta"], C, avisos))
+    # pie: filete de 2 px y «ámbito» a la derecha (la única marca de la lámina)
+    y_pie = H - 96
+    x_fin = (W - M) if not con_foto else x1
+    lg, h_lg = logo_ambito(x_fin - 200, 0, 200, C["oscuro"])
+    lg["y"] = y_pie - h_lg / 2
+    els.append(rect(x0, y_pie, x_fin - 200 - 48 - x0, 2, C["filete"]))
+    els.append(lg)
+    # título abajo a la izquierda, apoyado sobre el filete
+    abajo, arriba = y_pie - 72, M + (230 if logo_cli else 90)
+    ancho_t = min(w, 1300)
+    bajada = (d.get("texto") or "").strip()
+    tb = texto(x0, 0, min(ancho_t, 1100), bajada, "lato", 30, C["suave"], lead=1.4, max_h=30 * 1.4 * 3, min_tam=24,
+               avisos=avisos, campo="bajada") if bajada else None
+    h_bajada = tb["h"] + 36 if tb else 0
+    max_lin = max(2, min(4, int((abajo - arriba - h_bajada) // (88 * 1.05))))
+    e, h = _titulo(x0, 0, ancho_t, d.get("titulo"), d.get("enfasis"), C, 88, max_lin, 56, avisos)
+    y = max(arriba, abajo - h_bajada - h)
+    for el in e:
+        el["y"] += y
+    els += e
+    if tb:
+        tb["y"] = y + h + 36
+        els.append(tb)
+    if y + h + h_bajada > abajo + 8:
+        avisos.append("La portada tiene mucho texto: acortá el título o la bajada.")
+    return els, avisos
+
+
+def _cierre(d, fondo, C, els, avisos, logo_cli):
+    if fondo == "azul":
+        _arcos(els, "arcos_cierre.png")
+    ancho_t = 820 if fondo == "azul" else 1300  # sobre azul, el texto no cruza los arcos
+    cuerpo = (d.get("texto") or "").strip()
+    tb = texto(M, 0, min(ancho_t, 1000), cuerpo, "lato", 30, C["suave"], lead=1.4, max_h=30 * 1.4 * 4, min_tam=24,
+               avisos=avisos, campo="texto") if cuerpo else None
+    e, h = _titulo(M, 0, ancho_t, d.get("titulo"), d.get("enfasis"), C, 88, 4, 56, avisos)
+    alto = h + (tb["h"] + 40 if tb else 0)
+    y = max(M + 80, (H - alto) / 2 - 60)
+    for el in e:
+        el["y"] += y
+    els += e
+    if tb:
+        tb["y"] = y + h + 40
+        els.append(tb)
+    lg, h_lg = logo_ambito(M, 0, 180, True)
+    lg["y"] = H - M - h_lg
+    els.append(lg)
+    if logo_cli:
+        try:
+            els += _tarjeta_cliente(logo_cli, W - M - 300, H - M - 184, C, "PARA")
+        except Exception:
+            pass
+    if y + alto > H - M - h_lg - 40:
+        avisos.append("El cierre tiene mucho texto: acortalo.")
+    return els, avisos
 
 
 def _s(v) -> str:
@@ -525,262 +581,99 @@ def _solo_dibujo(el):
 PAD_TABLA = 20
 
 
-def _colores_tabla(fondo, C):
-    if C["oscuro"]:
-        if fondo == "azul":
-            return dict(enc=BLANCO, enc_txt=AZUL_P, fila=AZUL_P, txt=BLANCO)
-        return dict(enc=CEL_C, enc_txt=AZUL_P, fila=AZUL, txt=BLANCO)
-    return dict(enc=AZUL_P, enc_txt=BLANCO, fila=HIELO, txt=AZUL_P)
-
-
 def _tabla(d, C, els, avisos, x0, y, w, y_max, fondo):
-    """Tabla Formato | Cantidad: encabezado con color, filas alternadas, cantidad a la derecha. Si no entra, achica la
-    letra y el alto de fila hasta un mínimo legible y, si igual no entra, la parte en dos tablas lado a lado."""
+    """Tabla de dos columnas al estilo del kit: encabezado en volanta, filete de 2 px y renglones separados por filetes
+    finos, sin cajas. Si no entra achica la letra (hasta 24 px) y, si igual no entra, la parte en dos tablas."""
     filas = [(_s(f[0]), _s(f[1])) for f in (d.get("filas") or [])
              if isinstance(f, (list, tuple)) and len(f) >= 2 and _s(f[0])]
     if not filas:
         return
-    col = _colores_tabla(fondo, C)
-    disp = y_max - y
-    gap = 64
+    enc = [_s(e) for e in (d.get("encabezados") or [])][:2]
+    if len(enc) < 2 or not any(enc):
+        enc = ["Formato", "Cantidad"]
+    disp, gap = y_max - y, 72
+    alto_enc = 24 * 1.3 + 22
     elegido = None
     for ncol in (1, 2):
         cw = w if ncol == 1 else (w - gap) / 2
-        cant_w = 150 if ncol == 1 else 130
         por = -(-len(filas) // ncol)
         trozos = [t for t in (filas[i * por:(i + 1) * por] for i in range(ncol)) if t]
-        for tam, alto in ((28, 56), (26, 52), (24, 48), (22, 44), (20, 40)):
-            alturas = [[max(alto, len(cortar(f, "lato", tam, cw - cant_w - 2 * PAD_TABLA)) * tam * 1.2 + 20)
+        for tam in (30, 28, 26, 24):
+            val_w = min(max(180, max(ancho(c, "lato_bold", tam) for _f, c in filas) + 2 * PAD_TABLA), cw * 0.45)
+            alturas = [[max(tam * 1.3 + 26, len(cortar(f, "lato", tam, cw - val_w - PAD_TABLA)) * tam * 1.3 + 26)
                         for f, _c in t] for t in trozos]
-            elegido = (cw, cant_w, trozos, tam, alto, alturas)
-            if max(alto + sum(a) for a in alturas) <= disp:
+            elegido = (cw, val_w, trozos, tam, alturas)
+            if max(alto_enc + sum(a) for a in alturas) <= disp:
                 break
         else:
-            continue  # con esta cantidad de tablas no entra: se prueba con dos
+            continue  # con una sola tabla no entra: se prueba con dos
         break
     else:
-        avisos.append("La tabla tiene demasiadas filas para una sola diapositiva: conviene dividirla.")
-    cw, cant_w, trozos, tam, alto, alturas = elegido
+        avisos.append("La tabla tiene demasiadas filas para una sola lámina: conviene dividirla.")
+    cw, val_w, trozos, tam, alturas = elegido
+    fondo_hex = FONDO_COLOR[fondo]
     tablas, dib = [], []
     for i, t in enumerate(trozos):
         tx, yy = x0 + i * (cw + gap), y
-        dib.append(rect(tx, yy, cw, alto, col["enc"]))
-        dib.append(texto(tx + PAD_TABLA, yy + (alto - tam * 1.2) / 2, cw - cant_w - PAD_TABLA, "Formato", "lato_bold",
-                         tam - 2, col["enc_txt"], lead=1.2))
-        dib.append(texto(tx + cw - cant_w, yy + (alto - tam * 1.2) / 2, cant_w - PAD_TABLA, "Cantidad", "lato_bold",
-                         tam - 2, col["enc_txt"], lead=1.2, align="right"))
-        yy += alto
+        dib.append(texto(tx, yy, cw - val_w, enc[0].upper(), "lato_bold", 24, C["volanta"], lead=1.3, track=0.12))
+        dib.append(texto(tx + cw - val_w, yy, val_w, enc[1].upper(), "lato_bold", 24, C["volanta"], lead=1.3,
+                         track=0.12, align="right"))
+        dib.append(rect(tx, yy + alto_enc - 2, cw, 2, C["filete"]))
+        yy += alto_enc
         for j, (f, c) in enumerate(t):
             h = alturas[i][j]
-            if j % 2 == 0:
-                dib.append(rect(tx, yy, cw, h, col["fila"]))
-            dib.append(rect(tx, yy + h - 1, cw, 1, C["linea"]))
-            n_lin = len(cortar(f, "lato", tam, cw - cant_w - 2 * PAD_TABLA))
-            dib.append(texto(tx + PAD_TABLA, yy + (h - n_lin * tam * 1.2) / 2, cw - cant_w - 2 * PAD_TABLA, f, "lato",
-                             tam, col["txt"], lead=1.2))
-            dib.append(texto(tx + cw - cant_w, yy + (h - tam * 1.2) / 2, cant_w - PAD_TABLA, c, "lato_bold", tam,
-                             col["txt"], lead=1.2, align="right"))
+            n_lin = len(cortar(f, "lato", tam, cw - val_w - PAD_TABLA))
+            dib.append(texto(tx, yy + (h - n_lin * tam * 1.3) / 2, cw - val_w - PAD_TABLA, f, "lato", tam,
+                             C["cuerpo"], lead=1.3))
+            dib.append(texto(tx + cw - val_w, yy + (h - tam * 1.3) / 2, val_w, c, "lato_bold", tam, C["titulo"],
+                             lead=1.3, align="right"))
+            if j < len(t) - 1:
+                dib.append(rect(tx, yy + h - 1, cw, 1, C["filete"]))
             yy += h
-        tablas.append({"x": tx, "y": y, "w": cw, "cant_w": cant_w, "alto_enc": alto, "alturas": alturas[i],
-                       "filas": t, "tam": tam, "enc": col["enc"], "enc_txt": col["enc_txt"], "fila": col["fila"],
-                       "fondo": FONDO_COLOR[fondo], "txt": col["txt"], "linea": C["linea"]})
+        tablas.append({"x": tx, "y": y, "w": cw, "cant_w": val_w, "alto_enc": alto_enc, "alturas": alturas[i],
+                       "filas": t, "tam": tam, "enc": fondo_hex, "enc_txt": C["volanta"], "fila": fondo_hex,
+                       "fondo": fondo_hex, "txt": C["cuerpo"], "linea": C["filete"], "encabezados": enc})
     els += [_solo_dibujo(e) for e in dib if e]
-    alto_total = max(t["alto_enc"] + sum(t["alturas"]) for t in tablas)
+    alto_total = max(alto_enc + sum(t["alturas"]) for t in tablas)
     els.append({"t": "tabla", "x": x0, "y": y, "w": w, "h": alto_total, "tablas": tablas})
 
 
-def _cronograma(d, C, els, avisos, x0, y, w, y_max, fondo):
-    """De una a tres columnas iguales, una por etapa: nombre, período y entregables. La letra se achica hasta que entra."""
+def _cronograma(d, C, els, avisos, x0, y, w, y_max):
+    """De una a tres columnas, una por etapa (filete arriba): nombre, período y entregables."""
     etapas = [e for e in (d.get("etapas") or []) if isinstance(e, dict)][:3]
     if not etapas:
         return
-    n, gap, pad = len(etapas), 40, 32
+    n, gap = len(etapas), 64
     cw = (w - gap * (n - 1)) / n
-    iw = cw - 2 * pad
-    disp = y_max - y
 
     def columna(e, cx, tam):
-        sal, yy = [], y + pad
-        t = texto(cx + pad, yy, iw, _s(e.get("nombre")), "lato_black", 34, C["titulo"], lead=1.12, max_h=34 * 1.12 * 3,
-                  min_tam=26)
+        sal, yy = [rect(cx, y, cw, 2, C["filete"])], y + 20
+        t = texto(cx, yy, cw, _s(e.get("nombre")), "serif_semi", 36, C["titulo"], lead=1.1, max_h=36 * 1.1 * 2,
+                  min_tam=30)
         if t:
             sal.append(t)
-            yy += t["h"] + 10
-        t = texto(cx + pad, yy, iw, _s(e.get("periodo")), "lato", 24, C["volanta"], lead=1.3, max_h=24 * 1.3 * 2,
-                  min_tam=18)
+            yy += t["h"] + 8
+        t = texto(cx, yy, cw, _s(e.get("periodo")), "lato", 24, C["volanta"], lead=1.3, max_h=24 * 1.3 * 2, min_tam=24)
         if t:
             sal.append(t)
-            yy += t["h"] + 18
-        sal.append(rect(cx + pad, yy, 56, 3, C["filete"]))
-        yy += 3 + 22
+            yy += t["h"] + 20
         for p in e.get("entregables") or []:
-            t = texto(cx + pad + 30, yy, iw - 30, _s(p), "lato", tam, C["cuerpo"], lead=1.35)
+            t = texto(cx + 28, yy, cw - 28, _s(p), "lato", tam, C["cuerpo"], lead=1.4)
             if not t:
                 continue
-            sal.append(rect(cx + pad, yy + tam * 1.35 / 2 - 5, 10, 10, C["acento"]))
+            sal.append(rect(cx, yy + tam * 1.4 / 2 - 5, 10, 10, C["acento"]))
             sal.append(t)
-            yy += t["h"] + tam * 0.55
-        return sal, yy - y + pad - tam * 0.55
+            yy += t["h"] + tam * 0.5
+        return sal, yy - y
 
-    for tam in (26, 24, 22, 20):
+    for tam in (28, 26, 24):
         cols = [columna(e, x0 + i * (cw + gap), tam) for i, e in enumerate(etapas)]
-        alto = max(h for _s_, h in cols)
-        if alto <= disp:
+        if max(h for _x, h in cols) <= y_max - y:
             break
     else:
-        avisos.append("Hay demasiado texto en las etapas para una sola diapositiva: conviene acortar los entregables.")
-    alto = min(alto, disp)
-    for i, (sal, _h) in enumerate(cols):
-        cx = x0 + i * (cw + gap)
-        els.append(rect(cx, y, cw, alto, C["filete"], 14))
-        els.append(rect(cx + 2, y + 2, cw - 4, alto - 4, FONDO_COLOR[fondo], 12))
+        avisos.append("Hay demasiado texto en las etapas para una sola lámina: conviene acortar los entregables.")
+    for sal, _h in cols:
         els += sal
-
-
-def _cita(d, T, C, els, avisos, x0, y, w, y_max):
-    comilla_color = C["acento"] if C["oscuro"] else AZUL
-    els.append(texto(x0 - 6, y - 30, 200, "“", "serif_semi", 200, comilla_color, lead=1.0))
-    y += 130
-    autor = (d.get("autor") or "").strip()
-    h_autor = 90 if autor else 0
-    t = texto(x0, y, min(w, 1500), d.get("cita") or d.get("texto"), "serif_semi", 64, C["titulo"], lead=1.15,
-              max_h=y_max - y - h_autor, min_tam=36, avisos=avisos, campo="cita")
-    if t:
-        els.append(t)
-        y += t["h"] + 40
-    if autor:
-        els.append(rect(x0, y, 56, 3, C["filete"]))
-        els.append(texto(x0, y + 22, w, autor.upper(), "lato_bold", 24, C["volanta"], lead=1.35, track=0.16,
-                         max_h=70, avisos=avisos, campo="autor"))
-    return els, avisos
-
-
-def _tarjeta_cliente(logo_cli, x, y, C, etiqueta_txt="PROPUESTA PARA"):
-    w, h = 360, 170
-    els = [texto(x, y, w, etiqueta_txt, "lato_bold", 20, C["volanta"], lead=1.2, track=0.16),
-           imagen(x, y + 40, w, h, logo_cliente(logo_cli, w, h))]
-    return els
-
-
-def _portada(d, T, clave, fondo, C, els, avisos, x0, w, con_foto, logo_cli, etiqueta):
-    if not con_foto:
-        if T["gesto"] == "sube":
-            els.append(imagen(0, 0, W, H, _gesto("sube", "portada")))
-        elif T["gesto"] == "lineas":
-            els.append(imagen(0, 0, W, H, _gesto("lineas")))
-    # marca madre arriba a la izquierda (en todas: es la apertura)
-    e, h_logo = logo_ambito(M, 112, 300 if clave == "ambito" else 260, True)
-    els += e
-    if logo_cli:
-        try:
-            els += _tarjeta_cliente(logo_cli, W - M - 360, 100, C)
-        except Exception:
-            avisos.append("El logo del cliente no se pudo leer (probá con PNG o JPG).")
-    ancho_t = min(w, 1240 if not con_foto else w)
-    if T["gesto"] and not con_foto:
-        ancho_t = min(ancho_t, 1000 if T["gesto"] == "lineas" else 900)
-    sub = T["firma"]
-    y_abajo = H - M - (112 if sub in ("conecta", "impulsa") else 60 if sub == "enfoques" else 0)
-    arriba, abajo = 112 + h_logo + 72, y_abajo - 56  # entre la marca de arriba y la firma de abajo
-    antes, despues = [], []
-    if etiqueta:
-        e, _ = etiqueta_marca(x0, 0)
-        antes.append((e, 44 + 28))
-    vol = (d.get("volanta") or "").upper()
-    if vol:
-        t = texto(x0, 0, ancho_t, vol, "lato_bold", 24, C["volanta"], lead=1.3, track=0.2, max_h=64, avisos=avisos,
-                  campo="volanta")
-        antes.append(([t], t["h"] + 32))
-    t = texto(x0, 0, min(ancho_t, 1100), d.get("texto"), "lato", 34, C["cuerpo"], lead=1.32, max_h=34 * 1.32 * 3,
-              min_tam=26, avisos=avisos, campo="bajada")
-    if t:
-        despues.append(([t], t["h"]))
-    # el título usa el lugar que queda (hasta 4 renglones) y se achica si hace falta
-    libre = abajo - arriba - sum(h for _, h in antes + despues) - 40
-    tit = d.get("titulo") or ""
-    if T["portada_mayus"]:
-        t = texto(x0, 0, ancho_t, tit.upper(), "lato_black", 96, C["titulo"], lead=0.98,
-                  max_h=min(96 * 0.98 * 4, libre), min_tam=52, avisos=avisos, campo="título")
-    else:
-        t = texto(x0, 0, ancho_t, tit, T["titulo"], 96, C["titulo"], lead=1.04, max_h=min(96 * 1.04 * 4, libre),
-                  min_tam=52, avisos=avisos, campo="título")
-    bloque = antes + ([([t], t["h"] + 40)] if t else []) + despues
-    alto = sum(h for _, h in bloque)
-    y = max(arriba, min((arriba + abajo) / 2 - alto / 2, abajo - alto))
-    for grupo, h in bloque:
-        for el in grupo:
-            el["y"] += y
-        els += grupo
-        y += h
-    if y > abajo + 8:
-        avisos.append("La portada tiene mucho texto: acortá el título o la bajada.")
-    if sub in ("conecta", "impulsa"):
-        e, _, _ = firma(sub, M, H - M - 112, 112, fondo)
-        els += e
-    elif sub == "enfoques":
-        e, wf, hf = firma("enfoques", M, H - M - 100, 72, fondo)
-        els += e
-        els.append(texto(M, H - M - 100 + hf + 14, 800, "Un encuentro de Ámbito Conecta", "serif_it", 28,
-                         C["cuerpo"], lead=1.2))
-    return els, avisos
-
-
-def _cierre(d, T, clave, fondo, C, els, avisos, logo_cli):
-    if T["gesto"] == "sube":
-        els.append(imagen(0, 0, W, H, _gesto("sube")))
-    elif T["gesto"] == "lineas":
-        els.append(imagen(0, 0, W, H, _gesto("lineas", "cierre")))
-    cx = W / 2
-    y = 200
-    if clave == "enfoques":
-        lente = _logo("enfoques_lente_sobre_oscuro.png")
-        els.append(imagen(cx - 70, y, 140, 140, lente))
-        y += 140 + 28
-        els.append(texto(cx - 600, y, 1200, "ENFOQUES", "lato_light", 56, BLANCO, lead=1.2, track=0.42,
-                         align="center"))
-        y += 56 * 1.2 + 10
-        els.append(texto(cx - 600, y, 1200, "Un encuentro de Ámbito Conecta", "serif_it", 30, C["cuerpo"],
-                         lead=1.2, align="center"))
-        y += 30 * 1.2 + 70
-    else:
-        e, h_logo = logo_ambito(cx, y, 560 if clave == "ambito" else 420, True, centrado=True)
-        els += e
-        y += h_logo + 80
-    tit = d.get("titulo") or ""
-    if T["portada_mayus"]:
-        t = texto(M, y, W - 2 * M, tit.upper(), "lato_black", 96, C["titulo"], lead=0.98, align="center",
-                  max_h=96 * 0.98 * 2, min_tam=56, avisos=avisos, campo="título")
-    else:
-        t = texto(M, y, W - 2 * M, tit, T["titulo"], 88, C["titulo"], lead=1.06, align="center",
-                  max_h=88 * 1.06 * 2, min_tam=52, avisos=avisos, campo="título")
-    if t:
-        els.append(t)
-        y += t["h"] + 32
-    t = texto(M + 160, y, W - 2 * M - 320, d.get("texto"), "lato", 32, C["cuerpo"], lead=1.4, align="center",
-              max_h=32 * 1.4 * 3, min_tam=24, avisos=avisos, campo="texto")
-    if t:
-        els.append(t)
-        y += t["h"] + 24
-    if clave == "ambito":
-        els.append(texto(M, H - M - 40, W - 2 * M, "El valor de la información", "lato", 30, CEL_C, lead=1.2,
-                         align="center"))
-    sub = T["firma"]
-    if sub in ("conecta", "impulsa"):
-        y_f = H - M - 96 if T["gesto"] != "lineas" else 900 + 48
-        y_f = min(y_f, H - 72 - 96)
-        e, _, _ = firma(sub, cx, y_f, 96, fondo, centrado=True)
-        els += e
-    elif sub == "enfoques":
-        e, h = logo_ambito(cx, H - M - 70, 200, True, centrado=True)
-        els += e
-    if logo_cli:
-        try:
-            els += _tarjeta_cliente(logo_cli, W - M - 360, H - 72 - 210, C, "PARA")
-        except Exception:
-            pass
-    if y > H - 200:
-        avisos.append("El cierre tiene mucho texto: acortalo.")
-    return els, avisos
 
 
 # ---------------------------------------------------------------- dibujo: vista previa
@@ -852,18 +745,49 @@ def _registrar_pdf():
     _REGISTRADAS = True
 
 
+# URLs, «www.», correos y dominios escritos a mano (solo ASCII: «ámbito.com» no se toma como link)
+_LINK = re.compile(r"https?://[^\s<>\"]+|www\.[^\s<>\"]+|[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
+                   r"|(?<![\w@.])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|ar|org|net|io|gob)(?:\.ar)?(?:/[^\s<>\"]*)?")
+PDF_ANCHO_MM = 297  # A4 apaisado de ancho; el alto sale del 16:9 (167 mm)
+
+
+def _destino(txt: str) -> str:
+    if "@" in txt and not txt.lower().startswith(("http", "www.")):
+        return "mailto:" + txt
+    return txt if txt.lower().startswith("http") else "https://" + txt
+
+
+def _links_pdf(c, e) -> None:
+    """Hace clicables las direcciones de una caja de texto (rectángulo del tamaño de cada link)."""
+    for i, linea in enumerate(e["lineas"]):
+        for m in _LINK.finditer(linea):
+            txt = m.group(0).rstrip(".,;:)»”")
+            if not txt:
+                continue
+            x = _x_linea(e, linea) + ancho(linea[:m.start()], e["fuente"], e["tam"], e["track"])
+            x += e["track"] * e["tam"] if m.start() else 0
+            w = ancho(txt, e["fuente"], e["tam"], e["track"])
+            base = H - _base(e, i)
+            c.linkURL(_destino(txt), (x, base - e["tam"] * 0.22, x + w, base + e["tam"] * 0.8), relative=1,
+                      thickness=0)
+
+
 def a_pdf(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
+    """PDF apaisado de 297 × 167 mm (16:9), con fondos, tramas e imágenes dibujados y los links clicables."""
     from reportlab.lib.colors import HexColor
+    from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas
 
     _registrar_pdf()
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(W / 2, H / 2))
+    pag_w = PDF_ANCHO_MM * mm
+    escala = pag_w / W
+    c = canvas.Canvas(buf, pagesize=(pag_w, H * escala))
     c.setTitle(titulo)
     c.setAuthor("Ámbito")
     for els in paginas:
-        c.scale(0.5, 0.5)
+        c.scale(escala, escala)
         for e in els:
             if e["t"] == "rect":
                 c.setFillColor(HexColor(e["color"]))
@@ -883,6 +807,7 @@ def a_pdf(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
                 c.setFont(f"amb_{e['fuente']}", e["tam"])
                 for i, linea in enumerate(e["lineas"]):
                     c.drawString(_x_linea(e, linea), H - _base(e, i), linea, charSpace=e["track"] * e["tam"])
+                _links_pdf(c, e)
         c.showPage()
     c.save()
     return buf.getvalue()
@@ -891,7 +816,7 @@ def a_pdf(paginas: list[list[dict]], titulo: str = "Propuesta") -> bytes:
 # ---------------------------------------------------------------- dibujo: PowerPoint
 
 def _tabla_pptx(sl, tb: dict, EMU: int, rgb) -> None:
-    """Tabla real y editable de PowerPoint (Formato | Cantidad) con los colores y la letra de la diapositiva."""
+    """Tabla real y editable de PowerPoint (dos columnas) con los colores y la letra de la lámina."""
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     from pptx.oxml.ns import qn
     from pptx.util import Emu, Pt
@@ -927,8 +852,9 @@ def _tabla_pptx(sl, tb: dict, EMU: int, rgb) -> None:
         r.font.size = Pt(round((tb["tam"] - (2 if i == 0 else 0)) * 0.5 * 2) / 2)
         r.font.color.rgb = rgb(color)
 
-    celda(0, 0, "Formato", True, tb["enc"], tb["enc_txt"], PP_ALIGN.LEFT)
-    celda(0, 1, "Cantidad", True, tb["enc"], tb["enc_txt"], PP_ALIGN.RIGHT)
+    enc = tb.get("encabezados") or ["Formato", "Cantidad"]
+    celda(0, 0, enc[0], True, tb["enc"], tb["enc_txt"], PP_ALIGN.LEFT)
+    celda(0, 1, enc[1], True, tb["enc"], tb["enc_txt"], PP_ALIGN.RIGHT)
     for i, (f, n) in enumerate(filas):
         relleno = tb["fila"] if i % 2 == 0 else tb["fondo"]
         celda(i + 1, 0, f, False, relleno, tb["txt"], PP_ALIGN.LEFT)

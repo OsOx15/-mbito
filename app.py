@@ -1078,7 +1078,7 @@ INCISOS = {
     "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
     "cerebro": "Qué notas están rindiendo hoy en la web y cómo mejorar cada pieza antes o después de publicar.",
     "agenda": "Eventos clave en cuatro calendarios, con radar automático a las 12 y a las 0 y envío a Google Calendar.",
-    "comercial": "Del brief a la presentación 16:9 con la estética de Ámbito, lista para editar y descargar.",
+    "comercial": "Pegá un texto, elegí cuántas diapositivas y el estilo, y descargá la presentación en PDF.",
     "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
 }
 

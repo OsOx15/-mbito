@@ -1,16 +1,19 @@
 """
-Pestaña Comercial · Propuestas: del brief a una presentación 16:9 con la estética de Ámbito.
+Pestaña Comercial · Presentaciones: del texto en bruto a una presentación 16:9 con la identidad aprobada (brand_kit/).
 
-1. Brief (texto o .docx) + estética + densidad → generador_presentaciones.py (Gemini) arma la estructura.
-2. Cada diapositiva se ve y se edita acá (textos, layout, imagen de apoyo, orden, agregar/eliminar).
-3. Descarga inmediata en .pptx editable, .pdf 16:9 y .docx (comercial/diapositivas.py).
+Pensada para gente sin experiencia técnica, en tres pasos:
+1. Pegar el texto (o subir un .docx), elegir cuántas diapositivas (5, 8, 10 o 12) y una de las tres plantillas
+   (Editorial Institucional, Impacto Visual, Ejecutivo / Lectura Rápida), con vista previa real en cada tarjeta.
+2. «Generar Presentación»: generador_presentaciones.generar_libre (IA por services/ai_client.py, perfil «comercial»)
+   reparte el texto en exactamente esa cantidad de láminas; si ningún motor responde, arma un reparto local en orden.
+3. Revisar cada lámina (vista previa y edición opcional) y descargar el PDF apaisado de 297 × 167 mm, el .pptx
+   editable o el .docx (comercial/diapositivas.py).
 
-La propuesta sigue una estructura fija de 10 bloques (más el cierre): cada diapositiva lleva su número de bloque.
-El catálogo de activos de Ámbito fija qué se propone y en qué cantidad; la tabla de entregables se calcula con esas
-cantidades (generador_presentaciones.entregables) y no la escribe la IA.
+La propuesta integral de 10 bloques con el catálogo de activos sigue disponible en «Opciones avanzadas».
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -23,11 +26,13 @@ import generador_presentaciones as gp
 from comercial import diapositivas as dz
 from services import ai_client
 
-ESTETICAS = ["comercial", "ambito", "conecta", "impulsa", "enfoques"]
-CAMPOS_TEXTO = ("layout", "volanta", "titulo", "texto", "puntos", "col1_titulo", "col1_texto", "col2_titulo",
-                "col2_texto", "cifra", "cita", "autor", "bloque", "filas", "etapas")
-SIN_IMAGEN = ("cierre", "tabla", "cronograma")  # layouts que ocupan todo el ancho
+ESTETICAS = list(dz.TEMAS)  # editorial, impacto, ejecutivo
+CAMPOS_TEXTO = ("layout", "volanta", "titulo", "enfasis", "texto", "puntos", "col1_titulo", "col1_texto",
+                "col2_titulo", "col2_texto", "cifra", "kpis", "cita", "autor", "bloque", "filas", "encabezados",
+                "etapas")
+SIN_IMAGEN = dz.SIN_FOTO  # layouts que ocupan todo el ancho
 CAT = "pp_cat_"  # catálogo de activos: claves propias de session_state (no van en pp_deck)
+N_DEFECTO = 8
 
 
 def _deck() -> list[dict]:
@@ -72,9 +77,9 @@ def _docx(deck_json: str, tema: str, logo: bytes | None, titulo: str) -> bytes:
 
 
 def _archivo(titulo: str) -> str:
-    base = unicodedata.normalize("NFKD", titulo or "propuesta").encode("ascii", "ignore").decode()
+    base = unicodedata.normalize("NFKD", titulo or "presentacion").encode("ascii", "ignore").decode()
     base = re.sub(r"[^A-Za-z0-9]+", "_", base).strip("_").lower()[:60]
-    return f"propuesta_{base or 'ambito'}"
+    return f"presentacion_{base or 'ambito'}"
 
 
 # ---------------------------------------------------------------- acciones (callbacks: un solo rerun)
@@ -139,7 +144,8 @@ def _catalogo_activos() -> None:
     for k, v in (("historias_n", 6), ("jueves_n", 1), ("redes_lista", list(gp.REDES)),
                  ("presencial_tipo", gp.ACCIONES[0]), ("etapas", 2)):
         s.setdefault(CAT + k, v)
-    with st.expander("Catálogo de activos Ámbito (opcional)", expanded=False):
+    st.markdown("**Catálogo de activos Ámbito (opcional)**")
+    if True:  # va dentro de «Opciones avanzadas»: sin otro desplegable adentro
         a, b, c = st.columns(3, gap="medium")
         with a:
             st.checkbox("Historias que Inspiran · Branded Content", key=CAT + "historias")
@@ -160,34 +166,95 @@ def _catalogo_activos() -> None:
         st.caption("Si no marcás nada, la propuesta elige los activos según el brief.")
 
 
+# ---------------------------------------------------------------- tarjetas de plantilla (vista previa real)
+
+_MUESTRA = {
+    "portada": dict(layout="portada", volanta="Propuesta comercial", titulo="Una conversación", enfasis="que llega lejos."),
+    "editorial": dict(layout="contenido_bullets", volanta="Objetivo", titulo="Posicionar la marca",
+                      enfasis="frente a quienes deciden.", puntos=["Contenido de valor para decisores",
+                                                                    "Presencia en la agenda económica",
+                                                                    "Informes mensuales de resultados"]),
+    "impacto": dict(layout="datos", volanta="Audiencia", titulo="La comunidad", enfasis="en números.",
+                    kpis=[{"cifra": "8,4 M", "texto": "usuarios únicos"}, {"cifra": "73 M", "texto": "páginas vistas"}]),
+    "ejecutivo": dict(layout="contenido_bullets", volanta="Resumen", titulo="En 30 segundos",
+                      puntos=["Objetivo claro", "Formatos y alcance", "Cronograma", "Inversión"]),
+    "cierre": dict(layout="cierre", titulo="Gracias.", enfasis="Conversemos."),
+}
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _miniaturas(tema: str) -> tuple[str, str, str]:
+    """Tres láminas de muestra dibujadas con el mismo motor que la descarga (logos y tramas reales del kit), en JPEG
+    livianos para la tarjeta."""
+    import io
+
+    from PIL import Image
+
+    sal = []
+    for clave, escala in (("portada", 0.17), (tema, 0.1), ("cierre", 0.1)):
+        els, _ = dz.construir(dict(_MUESTRA[clave]), tema, 1, 3)
+        im = Image.open(io.BytesIO(dz.a_png(els, escala))).convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=84, optimize=True)
+        sal.append("data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode())
+    return tuple(sal)
+
+
+def _elegir_tema(clave: str) -> None:
+    st.session_state["pp_estetica"] = clave
+
+
+def _tarjetas() -> str:
+    s = st.session_state
+    s["pp_estetica"] = dz.clave_tema(s.get("pp_estetica"))  # pedidos viejos o de Julito con otra estética
+    elegido = s["pp_estetica"]
+    st.markdown('<div class="amb-pp-paso"><span>2</span>Elegí el estilo</div>', unsafe_allow_html=True)
+    for col, (clave, T) in zip(st.columns(3, gap="medium"), dz.TEMAS.items()):
+        a, b, c = _miniaturas(clave)
+        activo = clave == elegido
+        with col.container(key=f"pp_tpl_{clave}"):
+            st.markdown(
+                f'<div class="amb-pp-tpl{" on" if activo else ""}">'
+                f'<div class="amb-pp-tiras"><img src="{a}" alt=""><img src="{b}" alt=""><img src="{c}" alt=""></div>'
+                f'<div class="amb-pp-tpl-cab"><b>{T["nombre"]}</b><span class="amb-pp-check">'
+                f'{"Elegida" if activo else "Elegir"}</span></div>'
+                f'<p>{T["desc"]}</p><span class="amb-pp-para">Ideal para: {T["para"].lower()}</span></div>',
+                unsafe_allow_html=True)
+            st.button(T["nombre"], key=f"pp_tpl_btn_{clave}", on_click=_elegir_tema, args=(clave,), width="stretch")
+    return elegido
+
+
 # ---------------------------------------------------------------- pantalla
 
-ETAPAS = ((10, "Leyendo requerimientos…"), (35, "Redactando propuesta comercial…"),
-          (65, "Componiendo diapositivas…"), (89, "Ajustando textos y cifras…"))
+ETAPAS = ((10, "Leyendo el texto…"), (35, "Ordenando las ideas…"), (65, "Repartiendo en diapositivas…"),
+          (89, "Aplicando la plantilla…"))
 
 
-def _generar_con_progreso(brief: str, tema: str) -> str | None:
-    """Genera la propuesta mostrando una barra 1 % → 100 %. La IA corre en un hilo aparte (sin tocar Streamlit)
-    y la barra avanza mientras espera; al volver, arma y deja calientes las vistas previas (etapa real del 90 %).
-    Devuelve el aviso para la persona si algo falló."""
+def _generar_con_progreso(brief: str, tema: str, n: int, integral: bool) -> str | None:
+    """Genera la presentación mostrando una barra 1 % → 100 %. La IA corre en un hilo aparte (sin tocar Streamlit)
+    y la barra avanza mientras espera; al volver, deja calientes las vistas previas (etapa real del 90 %).
+    Devuelve el aviso para la persona si algo falló o salió distinto de lo pedido."""
     import math
     import threading
     import time
 
     res: dict = {}
     densidad = st.session_state.get("pp_densidad", "Estándar")
-    max_slides = st.session_state.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
     catalogo = _catalogo()
 
     def trabajo() -> None:
+        espera = lambda: res.__setitem__("espera", True)  # noqa: E731
+        etapa = lambda e: res.__setitem__("etapa", e)  # noqa: E731
         try:
-            res["deck"] = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], catalogo=catalogo,
-                                     max_slides=max_slides, on_espera=lambda: res.__setitem__("espera", True),
-                                     on_etapa=lambda e: res.__setitem__("etapa", e))
+            if integral:
+                res["deck"] = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], catalogo=catalogo,
+                                         max_slides=n, on_espera=espera, on_etapa=etapa)
+            else:
+                res["deck"], res["aviso"] = gp.generar_libre(brief, n, tema, on_espera=espera, on_etapa=etapa)
         except Exception as e:  # se informa abajo, en el hilo de la página
             res["error"] = e
 
-    barra = st.progress(1, text="1% · Leyendo requerimientos…")
+    barra = st.progress(1, text="1% · Leyendo el texto…")
     hilo = threading.Thread(target=trabajo, daemon=True)
     hilo.start()
     t0, pct = time.time(), 1
@@ -203,64 +270,63 @@ def _generar_con_progreso(brief: str, tema: str) -> str | None:
     if "error" in res:
         barra.empty()
         e = res["error"]
-        if isinstance(e, gp.ErrorGenerador):  # el brief es muy corto: el mensaje es para la persona
+        if isinstance(e, gp.ErrorGenerador):  # el texto es muy corto: el mensaje es para la persona
             return str(e)
-        logging.error("Comercial: no se pudo generar la propuesta", exc_info=e)
+        logging.error("Comercial: no se pudo generar la presentación", exc_info=e)
         return ai_client.MENSAJE_FALLA
     deck = res["deck"]
     st.session_state.pp_deck = deck
-    # 90 % → 99 %: se dibujan ya las vistas previas (quedan en caché y la página aparece de inmediato)
-    etiqueta = bool(st.session_state.get("pp_etiqueta")) and dz.TEMAS[tema]["etiqueta"]
     archivo_logo = st.session_state.get("pp_logo")
     logo = archivo_logo.getvalue() if archivo_logo is not None else None
-    for i, d in enumerate(deck):
-        barra.progress(90 + int(9 * i / max(len(deck), 1)),
-                       text=f"{90 + int(9 * i / max(len(deck), 1))}% · Renderizando diapositiva {i + 1} de {len(deck)}…")
+    for i, d in enumerate(deck):  # 90 % → 99 %: las vistas previas quedan en caché y la página aparece de inmediato
+        pct = 90 + int(9 * i / max(len(deck), 1))
+        barra.progress(pct, text=f"{pct}% · Dibujando la diapositiva {i + 1} de {len(deck)}…")
         try:
             _vista(_sin_imagen(d), d.get("imagen") if d.get("layout") not in SIN_IMAGEN else None, tema, i + 1,
-                   len(deck), logo, etiqueta)
+                   len(deck), logo, False)
         except Exception:  # la vista se vuelve a intentar al dibujar el editor
             logging.exception("Comercial: no se pudo adelantar la vista previa")
     barra.progress(100, text=f"100% · ¡Listo! {len(deck)} diapositivas en {time.time() - t0:.0f} s.")
-    return None
+    return res.get("aviso") or None
 
 
 def _formulario() -> None:
-    with st.container(border=True):
-        st.markdown('<div class="amb-paso">Nueva propuesta</div>', unsafe_allow_html=True)
-        if st.session_state.get("pp_estetica") not in ESTETICAS:  # Julito la puede prellenar
-            st.session_state["pp_estetica"] = "comercial"
-        with st.container(key="pp_esteticas"):
-            st.radio("Estética", ESTETICAS, format_func=lambda k: dz.TEMAS[k]["nombre"], key="pp_estetica",
-                     horizontal=True)
-        st.session_state.setdefault("pp_densidad", "Estándar")  # sin index: Julito también la puede elegir
-        st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad",
-                 help="Esto marca cuánto detalle va en cada diapositiva.")
-        st.session_state.setdefault("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
-        st.number_input("Máximo de slides", min_value=6, max_value=20, step=1, key="pp_max_slides",
-                        help="Contando portada y cierre. Por defecto 6: subilo solo si el cliente pide una propuesta más larga.")
-        st.text_area("Brief o texto de la propuesta", key="pp_brief", height=180,
-                     placeholder="Cliente, objetivo, qué se propone, cifras, plazos, inversión, contacto…")
-        c3, c4 = st.columns(2)
-        with c3:
+    s = st.session_state
+    with st.container(border=True, key="pp_form"):
+        st.markdown('<div class="amb-pp-paso"><span>1</span>Pegá el texto</div>', unsafe_allow_html=True)
+        st.text_area("Pegá acá el texto en bruto o la info de la propuesta/reporte", key="pp_brief", height=240,
+                     placeholder="Por ejemplo: cliente, objetivo, qué se propone, cifras, plazos, inversión y "
+                                 "contacto. No hace falta ordenarlo: la presentación lo reparte sola.")
+        c1, c2 = st.columns([1.1, 1], gap="large")
+        with c1:
+            if s.get("pp_n_slides") not in gp.CANTIDADES:
+                s["pp_n_slides"] = N_DEFECTO
+            st.segmented_control("¿Cuántas diapositivas?", list(gp.CANTIDADES), key="pp_n_slides",
+                                 format_func=lambda n: f"{n} diapositivas",
+                                 help="Cuenta la portada y el cierre. El texto se reparte justo en esa cantidad.")
+        with c2:
             st.file_uploader("…o subí un .docx", type=["docx"], key="pp_docx")
-        with c4:
-            st.file_uploader("Logo del cliente (opcional)", type=["png", "jpg", "jpeg", "webp"], key="pp_logo",
-                             help="Va en la portada y en el cierre, en una tarjeta blanca. Mejor PNG sin fondo.")
-        _catalogo_activos()
-        tema = st.session_state.get("pp_estetica", "comercial")
-        if dz.TEMAS[tema]["etiqueta"]:
-            with st.expander("Opciones avanzadas", expanded=False):
-                st.checkbox("Etiqueta «Contenido de marca» (notas patrocinadas, cápsulas y campañas)",
-                            key="pp_etiqueta", help="Las propuestas y el media kit no la llevan.")
-        b1, b2, _ = st.columns([1, 1, 2])
-        generar = b1.button("Generar propuesta", type="primary", width="stretch")
-        blanco = b2.button("Empezar en blanco", width="stretch")
+        tema = _tarjetas()
+        with st.expander("Opciones avanzadas (opcional)", expanded=False):
+            st.file_uploader("Logo del cliente", type=["png", "jpg", "jpeg", "webp"], key="pp_logo",
+                             help="Va en la portada y en el cierre, sobre una tarjeta blanca. Mejor PNG sin fondo.")
+            st.checkbox("Armar como propuesta integral de Ámbito (10 bloques con el catálogo de activos)",
+                        key="pp_integral", help="Objetivo, concepto, contenidos, público, cronograma, roles, medición, "
+                                                "valor y tabla de entregables calculada con el catálogo. Mínimo 6 "
+                                                "diapositivas.")
+            if s.get("pp_integral"):
+                s.setdefault("pp_densidad", "Estándar")
+                st.radio("Densidad", list(gp.DENSIDADES), horizontal=True, key="pp_densidad")
+                _catalogo_activos()
+        b1, b2, _ = st.columns([1.3, 1, 2])
+        generar = b1.button("Generar Presentación", type="primary", width="stretch", key="pp_generar",
+                            icon=":material/auto_awesome:")
+        blanco = b2.button("Empezar en blanco", width="stretch", key="pp_blanco")
     if blanco:
-        st.session_state.pp_deck = gp.en_blanco()
+        s.pp_deck = gp.en_blanco()
     if generar:
-        brief = st.session_state.get("pp_brief", "")
-        archivo = st.session_state.get("pp_docx")
+        brief = s.get("pp_brief", "")
+        archivo = s.get("pp_docx")
         if archivo is not None:
             try:
                 brief = (brief + "\n\n" + gp.texto_de_docx(archivo.getvalue())).strip()
@@ -268,34 +334,49 @@ def _formulario() -> None:
                 logging.exception("Comercial: no se pudo leer el .docx")
                 st.warning("No pudimos leer ese .docx. Probá guardarlo de nuevo en Word o pegá el texto.")
                 return
-        aviso = _generar_con_progreso(brief, tema)
+        n = s.get("pp_n_slides") if s.get("pp_n_slides") in gp.CANTIDADES else N_DEFECTO
+        aviso = _generar_con_progreso(brief, tema, n, bool(s.get("pp_integral")))
         if aviso:
             st.warning(aviso)
 
 
 def _editor_tabla(d: dict, k: str) -> None:
-    """Tabla de entregables: Formato (texto) y Cantidad (entero ≥ 0)."""
+    """Tabla de dos columnas: encabezados y filas editables (texto libre en las dos)."""
+    enc = list(d.get("encabezados") or []) + ["", ""]
+    c1, c2 = st.columns(2)
+    e1 = c1.text_input("Encabezado 1", enc[0] or "Formato", key=k + "enc1")
+    e2 = c2.text_input("Encabezado 2", enc[1] or "Cantidad", key=k + "enc2")
+    d["encabezados"] = [e1.strip(), e2.strip()]
     v = d.get("filas_v", 0)
-    datos = [{"Formato": str(f[0]), "Cantidad": int(f[1]) if str(f[1]).lstrip("-").isdigit() else 0}
+    datos = [{"Columna 1": str(f[0]), "Columna 2": str(f[1])}
              for f in (d.get("filas") or []) if isinstance(f, (list, tuple)) and len(f) >= 2]
-    editado = st.data_editor(
-        datos, key=k + f"tabla{v}", num_rows="dynamic", hide_index=True, width="stretch",
-        column_config={"Formato": st.column_config.TextColumn("Formato", required=True),
-                       "Cantidad": st.column_config.NumberColumn("Cantidad", min_value=0, step=1, format="%d",
-                                                                 default=1, required=True)})
+    editado = st.data_editor(datos, key=k + f"tabla{v}", num_rows="dynamic", hide_index=True, width="stretch",
+                             column_config={"Columna 1": st.column_config.TextColumn(e1 or "Columna 1", required=True),
+                                            "Columna 2": st.column_config.TextColumn(e2 or "Columna 2")})
     registros = editado.to_dict("records") if hasattr(editado, "to_dict") else list(editado)
     filas = []
     for r in registros:
-        formato = str(r.get("Formato") or "").strip()
-        cantidad = r.get("Cantidad")
-        if formato and formato.lower() != "nan":
-            filas.append([formato, int(cantidad) if cantidad == cantidad and cantidad is not None else 0])
+        a, b = str(r.get("Columna 1") or "").strip(), str(r.get("Columna 2") or "").strip()
+        if a and a.lower() != "nan":
+            filas.append([a, "" if b.lower() == "nan" else b])
     d["filas"] = filas
-    st.caption("Calculado desde el catálogo de activos.")
-    st.button("Recalcular desde el catálogo", key=k + "recalcula", on_click=_recalcular)
-    aviso = st.session_state.pop("pp_aviso_calculo", None)
-    if aviso:
-        st.caption(aviso)
+    if d.get("bloque") == 9:  # tabla de entregables de la propuesta integral
+        st.button("Recalcular desde el catálogo", key=k + "recalcula", on_click=_recalcular)
+        aviso = st.session_state.pop("pp_aviso_calculo", None)
+        if aviso:
+            st.caption(aviso)
+
+
+def _editor_kpis(d: dict, k: str) -> None:
+    actual = "\n".join(f"{x.get('cifra', '')} | {x.get('texto', '')}" for x in d.get("kpis") or [] if isinstance(x, dict))
+    txt = st.text_area("Cifras (una por renglón: cifra | qué significa)", actual, key=k + "kpis", height=120,
+                       help="Hasta 4. Ejemplo: 8,4 M | usuarios únicos por mes")
+    kpis = []
+    for linea in txt.split("\n"):
+        if linea.strip():
+            cifra, _, lectura = linea.partition("|")
+            kpis.append({"cifra": cifra.strip(), "texto": lectura.strip()})
+    d["kpis"] = kpis[:4]
 
 
 def _editor_cronograma(d: dict, k: str) -> None:
@@ -312,15 +393,13 @@ def _editor_cronograma(d: dict, k: str) -> None:
     d["etapas"] = etapas
 
 
-def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None, etiqueta: bool) -> None:
+def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
     k = f"pp_{d['id']}_"
-    with st.container(border=True):
-        izq, der = st.columns([1.25, 1], gap="medium")
+    with st.container(border=True, key=f"pp_lam_{d['id']}"):
+        izq, der = st.columns([1.5, 1], gap="medium")
         with der:
-            cab = st.columns([2.2, 1, 1, 1, 1])
-            cab[0].markdown(f"**Diapositiva {i + 1}**")
-            if d.get("bloque") in gp.NOMBRES_BLOQUE:
-                st.caption(f"Bloque {d['bloque']} · {gp.NOMBRES_BLOQUE[d['bloque']]}")
+            cab = st.columns([2.4, 1, 1, 1, 1])
+            cab[0].markdown(f'<div class="amb-pp-num">Diapositiva {i + 1} de {total}</div>', unsafe_allow_html=True)
             cab[1].button("↑", key=k + "sube", on_click=_mover, args=(i, -1), disabled=i == 0, help="Subir",
                           width="stretch")
             cab[2].button("↓", key=k + "baja", on_click=_mover, args=(i, 1), disabled=i == total - 1, help="Bajar",
@@ -332,48 +411,62 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None, etiqueta
                           disabled=total == 1, width="stretch",
                           help="Tocá de nuevo para confirmar: es parte de la estructura de la propuesta" if armado
                           else "Eliminar esta diapositiva")
-            d["layout"] = st.selectbox("Layout", gp.LAYOUTS, index=gp.LAYOUTS.index(d["layout"]),
-                                       format_func=gp.NOMBRES_LAYOUT.get, key=k + "layout")
-            lay = d["layout"]
-            d["volanta"] = st.text_input("Volanta", d.get("volanta", ""), key=k + "volanta")
-            if lay != "cita":
-                d["titulo"] = st.text_area("Título", d.get("titulo", ""), key=k + "titulo", height=68)
-            if lay == "portada":
-                d["texto"] = st.text_area("Bajada", d.get("texto", ""), key=k + "texto", height=80)
-            elif lay == "contenido_bullets":
-                d["texto"] = st.text_area("Introducción (opcional)", d.get("texto", ""), key=k + "texto", height=68)
-                puntos = st.text_area("Puntos (uno por renglón)", "\n".join(d.get("puntos") or []), key=k + "puntos",
-                                      height=140)
-                d["puntos"] = [p.strip() for p in puntos.split("\n") if p.strip()]
-            elif lay == "dos_columnas":
-                c1, c2 = st.columns(2)
-                d["col1_titulo"] = c1.text_input("Columna 1 · título", d.get("col1_titulo", ""), key=k + "c1t")
-                d["col1_texto"] = c1.text_area("Columna 1 · texto", d.get("col1_texto", ""), key=k + "c1x", height=120)
-                d["col2_titulo"] = c2.text_input("Columna 2 · título", d.get("col2_titulo", ""), key=k + "c2t")
-                d["col2_texto"] = c2.text_area("Columna 2 · texto", d.get("col2_texto", ""), key=k + "c2x", height=120)
-            elif lay == "dato_destacado":
-                d["cifra"] = st.text_input("Cifra", d.get("cifra", ""), key=k + "cifra")
-                d["texto"] = st.text_area("Qué significa", d.get("texto", ""), key=k + "texto", height=80)
-            elif lay == "cita":
-                d["cita"] = st.text_area("Cita (textual)", d.get("cita", ""), key=k + "cita", height=100)
-                d["autor"] = st.text_input("Autor (nombre y cargo)", d.get("autor", ""), key=k + "autor")
-            elif lay == "cierre":
-                d["texto"] = st.text_area("Texto (contacto o próximo paso)", d.get("texto", ""), key=k + "texto",
-                                          height=80)
-            elif lay == "tabla":
-                _editor_tabla(d, k)
-            elif lay == "cronograma":
-                _editor_cronograma(d, k)
-            if lay not in SIN_IMAGEN:
-                sub = st.file_uploader("Imagen de apoyo (opcional)", type=["png", "jpg", "jpeg", "webp"],
-                                       key=k + f"img{d.get('img_v', 0)}")
-                if sub is not None:
-                    d["imagen"] = sub.getvalue()
-                if d.get("imagen"):
-                    st.button("Quitar imagen", key=k + "sinimg", on_click=_quitar_imagen, args=(d,))
+            if d.get("bloque") in gp.NOMBRES_BLOQUE:
+                st.caption(f"Bloque {d['bloque']} · {gp.NOMBRES_BLOQUE[d['bloque']]}")
+            st.caption(gp.NOMBRES_LAYOUT.get(d.get("layout"), ""))
+            with st.expander("Editar esta diapositiva", expanded=False):
+                lay = d["layout"] if d.get("layout") in gp.LAYOUTS else "contenido_bullets"
+                d["layout"] = st.selectbox("Diseño", gp.LAYOUTS, index=gp.LAYOUTS.index(lay),
+                                           format_func=gp.NOMBRES_LAYOUT.get, key=k + "layout")
+                lay = d["layout"]
+                d["volanta"] = st.text_input("Volanta", d.get("volanta", ""), key=k + "volanta")
+                if lay != "cita":
+                    d["titulo"] = st.text_area("Título", d.get("titulo", ""), key=k + "titulo", height=68)
+                    d["enfasis"] = st.text_input("Segunda parte del título (en cursiva)", d.get("enfasis", ""),
+                                                 key=k + "enfasis")
+                if lay == "portada":
+                    d["texto"] = st.text_area("Bajada", d.get("texto", ""), key=k + "texto", height=80)
+                elif lay == "contenido_bullets":
+                    d["texto"] = st.text_area("Introducción (opcional)", d.get("texto", ""), key=k + "texto",
+                                              height=68)
+                    puntos = st.text_area("Puntos (uno por renglón)", "\n".join(d.get("puntos") or []),
+                                          key=k + "puntos", height=140)
+                    d["puntos"] = [p.strip() for p in puntos.split("\n") if p.strip()]
+                elif lay == "dos_columnas":
+                    c1, c2 = st.columns(2)
+                    d["col1_titulo"] = c1.text_input("Columna 1 · título", d.get("col1_titulo", ""), key=k + "c1t")
+                    d["col1_texto"] = c1.text_area("Columna 1 · texto", d.get("col1_texto", ""), key=k + "c1x",
+                                                   height=120)
+                    d["col2_titulo"] = c2.text_input("Columna 2 · título", d.get("col2_titulo", ""), key=k + "c2t")
+                    d["col2_texto"] = c2.text_area("Columna 2 · texto", d.get("col2_texto", ""), key=k + "c2x",
+                                                   height=120)
+                elif lay == "dato_destacado":
+                    d["cifra"] = st.text_input("Cifra", d.get("cifra", ""), key=k + "cifra")
+                    d["texto"] = st.text_area("Qué significa", d.get("texto", ""), key=k + "texto", height=80)
+                elif lay == "datos":
+                    d["texto"] = st.text_area("Introducción (opcional)", d.get("texto", ""), key=k + "texto",
+                                              height=68)
+                    _editor_kpis(d, k)
+                elif lay == "cita":
+                    d["cita"] = st.text_area("Cita (textual)", d.get("cita", ""), key=k + "cita", height=100)
+                    d["autor"] = st.text_input("Autor (nombre y cargo)", d.get("autor", ""), key=k + "autor")
+                elif lay == "cierre":
+                    d["texto"] = st.text_area("Texto (contacto o próximo paso)", d.get("texto", ""), key=k + "texto",
+                                              height=80)
+                elif lay == "tabla":
+                    _editor_tabla(d, k)
+                elif lay == "cronograma":
+                    _editor_cronograma(d, k)
+                if lay not in SIN_IMAGEN:
+                    sub = st.file_uploader("Imagen de apoyo (opcional, va en blanco y negro o duotono)",
+                                           type=["png", "jpg", "jpeg", "webp"], key=k + f"img{d.get('img_v', 0)}")
+                    if sub is not None:
+                        d["imagen"] = sub.getvalue()
+                    if d.get("imagen"):
+                        st.button("Quitar imagen", key=k + "sinimg", on_click=_quitar_imagen, args=(d,))
         with izq:
-            png, avisos = _vista(_sin_imagen(d), d.get("imagen") if lay not in SIN_IMAGEN else None, tema, i + 1, total,
-                                 logo, etiqueta)
+            png, avisos = _vista(_sin_imagen(d), d.get("imagen") if d.get("layout") not in SIN_IMAGEN else None, tema,
+                                 i + 1, total, logo, False)
             st.image(png, width="stretch")
             for a in avisos:
                 st.caption(f"⚠ {a}")
@@ -382,50 +475,52 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None, etiqueta
 def mostrar() -> None:
     import iconos
 
-    st.markdown(iconos.barra("Comercial · Propuestas", "Presentaciones 16:9", "comercial"),
-                unsafe_allow_html=True)
+    st.markdown(iconos.barra("Comercial · Presentaciones", "Pegá el texto, elegí el estilo y descargá el PDF",
+                             "comercial"), unsafe_allow_html=True)
     _formulario()
     deck = _deck()
     if not deck:
         st.markdown(
             '<div class="amb-vacio-bloque"><div class="ico" aria-hidden="true">16:9</div><div>'
             '<h4>Todavía no hay una presentación</h4>'
-            '<p>Pegá el brief o subí el .docx y tocá <b>Generar propuesta</b>. También podés armarla a mano con '
-            '<b>Empezar en blanco</b>.</p><ol><li>La propuesta se arma en 10 bloques fijos; el catálogo de activos define las cantidades.</li>'
-            '<li>Revisás y editás cada diapositiva en pantalla.</li><li>Descargás en .pptx editable, .pdf o .docx.</li></ol>'
-            '</div></div>', unsafe_allow_html=True)
+            '<p>Pegá el texto, elegí cuántas diapositivas y el estilo, y tocá <b>Generar Presentación</b>.</p>'
+            '<ol><li>El texto se reparte solo en la cantidad elegida, sin cortes ni desbordes.</li>'
+            '<li>Revisás cada diapositiva en pantalla y, si querés, la editás.</li>'
+            '<li>Descargás el PDF listo para imprimir o mandar por mail.</li></ol></div></div>',
+            unsafe_allow_html=True)
         return
 
-    tema = st.session_state.get("pp_estetica", "comercial")
-    etiqueta = bool(st.session_state.get("pp_etiqueta")) and dz.TEMAS[tema]["etiqueta"]
+    tema = dz.clave_tema(st.session_state.get("pp_estetica"))
     archivo_logo = st.session_state.get("pp_logo")
     logo = archivo_logo.getvalue() if archivo_logo is not None else None
 
     zona_descargas = st.container()
-    st.markdown(f'<div class="amb-paso" style="margin-top:6px">{len(deck)} diapositivas · '
+    st.markdown(f'<div class="amb-pp-paso"><span>3</span>Revisá la presentación · {len(deck)} diapositivas · '
                 f'{dz.TEMAS[tema]["nombre"]}</div>', unsafe_allow_html=True)
     for i, d in enumerate(list(deck)):
-        _editor(i, d, len(deck), tema, logo, etiqueta)
+        _editor(i, d, len(deck), tema, logo)
 
     # descargas: se arman con lo que está en pantalla (las ediciones de arriba ya están aplicadas)
     deck = _deck()
     deck_json = json.dumps([{k: d.get(k) for k in CAMPOS_TEXTO} for d in deck], ensure_ascii=False)
     imagenes = tuple(d.get("imagen") for d in deck)
-    titulo = next((d.get("titulo") for d in deck if d.get("layout") == "portada" and d.get("titulo")), "Propuesta")
+    titulo = next((d.get("titulo") for d in deck if d.get("layout") == "portada" and d.get("titulo")), "Presentación")
     nombre = _archivo(titulo)
-    with zona_descargas.container(border=True):
-        st.markdown('<div class="amb-paso">Exportar</div>', unsafe_allow_html=True)
-        c1, c2, c3, _ = st.columns([1, 1, 1, 1])
-        # se arman recién al tocar cada botón (en un hilo aparte): editar ya no rehace los tres archivos cada vez
-        pptx = lambda: _pptx(deck_json, imagenes, tema, logo, etiqueta, titulo)  # noqa: E731
-        pdf = lambda: _pdf(deck_json, imagenes, tema, logo, etiqueta, titulo)  # noqa: E731
+    with zona_descargas.container(border=True, key="pp_descargas"):
+        st.markdown('<div class="amb-pp-listo"><b>Tu presentación está lista</b><span>PDF apaisado 16:9 de 297 × 167 mm, '
+                    'con fondos y links clicables. También en PowerPoint editable o Word.</span></div>',
+                    unsafe_allow_html=True)
+        c1, c2, c3, _ = st.columns([1.3, 1, 1, 1])
+        # se arman recién al tocar cada botón (en un hilo aparte): editar no rehace los tres archivos cada vez
+        pdf = lambda: _pdf(deck_json, imagenes, tema, logo, False, titulo)  # noqa: E731
+        pptx = lambda: _pptx(deck_json, imagenes, tema, logo, False, titulo)  # noqa: E731
         docx = lambda: _docx(deck_json, tema, logo, titulo)  # noqa: E731
-        c1.download_button("Descargar .pptx", pptx, f"{nombre}.pptx", type="primary", width="stretch",
+        c1.download_button("Descargar PDF", pdf, f"{nombre}.pdf", type="primary", width="stretch",
+                           mime="application/pdf", icon=":material/picture_as_pdf:", key="pp_dl_pdf")
+        c2.download_button("PowerPoint (.pptx)", pptx, f"{nombre}.pptx", width="stretch", key="pp_dl_pptx",
                            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation")
-        c2.download_button("Descargar .pdf", pdf, f"{nombre}.pdf", width="stretch", mime="application/pdf")
-        c3.download_button("Descargar .docx", docx, f"{nombre}.docx", width="stretch",
+        c3.download_button("Word (.docx)", docx, f"{nombre}.docx", width="stretch", key="pp_dl_docx",
                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-        for a in gp.consistencia(json.loads(deck_json), corregir=False)[:3]:  # edición manual que desalineó la prosa
-            st.caption(f"⚠ {a}")
-        st.caption("El .pptx se abre y se edita en PowerPoint y Google Slides. Si la computadora no tiene Lato y "
-                   "Source Serif 4 instaladas, el programa las reemplaza; el .pdf ya las trae.")
+        if any(d.get("bloque") is not None for d in deck):  # propuesta integral: números de la prosa vs. tabla
+            for a in gp.consistencia(json.loads(deck_json), corregir=False)[:3]:
+                st.caption(f"⚠ {a}")

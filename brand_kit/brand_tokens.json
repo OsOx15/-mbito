@@ -1,0 +1,95 @@
+{
+  "nombre": "Enfoques 2027 · Identidad aprobada (presentación para empresas)",
+  "version": "2026-12-16",
+  "lienzo_base": { "ancho": 1920, "alto": 1080, "unidad": "px" },
+
+  "color": {
+    "cobalto":      { "hex": "#022AAA", "rgb": [2, 42, 170],    "rol": "Color principal de Enfoques. Fondo de casi todas las láminas, logos en positivo, punto de los arcos, filetes sobre azul ámbito." },
+    "azul_ambito":  { "hex": "#0088CD", "rgb": [0, 136, 205],   "rol": "Azul institucional de Ámbito. Fondo de las láminas conceptuales (propósito, estrategia, cierre). Relleno del ojo del Lente." },
+    "celeste":      { "hex": "#55B3D8", "rgb": [85, 179, 216],  "rol": "Filetes de 2px sobre fondo cobalto (columnas, tarjetas, agenda)." },
+    "cian_acento":  { "hex": "#7FCDE5", "rgb": [127, 205, 229], "rol": "Acento: volantas (eyebrows) y cursivas destacadas sobre cobalto, trazo de los arcos de fondo." },
+    "hielo":        { "hex": "#BFE6EF", "rgb": [191, 230, 239], "rol": "Texto secundario y fechas sobre cobalto." },
+    "blanco":       { "hex": "#FFFFFF", "rgb": [255, 255, 255], "rol": "Títulos y texto principal sobre cobalto y azul ámbito. Logos en negativo." },
+    "gris_portada": { "hex": "#E5E5E5", "rgb": [229, 229, 229], "rol": "Único fondo claro aprobado (portada con collage). Admite textura suave de #DCDCDC a #EAEAEA." },
+    "negro_titular":{ "hex": "#050505", "rgb": [5, 5, 5],       "rol": "Título y logos sobre el fondo claro de portada." }
+  },
+
+  "grises": {
+    "nota": "La identidad aprobada no usa grises neutros para texto ni para líneas. El texto secundario es hielo #BFE6EF sobre cobalto. Sobre fondo claro se usa negro #050505 y el acento en cobalto #022AAA.",
+    "linea_sobre_cobalto": "#55B3D8",
+    "linea_sobre_azul_ambito": "#022AAA o #7FCDE5",
+    "linea_sobre_claro": "#022AAA"
+  },
+
+  "fondos_permitidos": [
+    { "fondo": "#022AAA", "texto": ["#FFFFFF", "#BFE6EF", "#7FCDE5"], "filetes": "#55B3D8", "uso": "Contenido, datos, propuesta comercial, agenda" },
+    { "fondo": "#0088CD", "texto": ["#FFFFFF"], "acentos": ["#022AAA (solo 32px o más, o en negrita)"], "graficos": "arcos #7FCDE5 + punto #022AAA + espectro abajo", "uso": "Láminas conceptuales: propósito, estrategia, cierre" },
+    { "fondo": "#E5E5E5", "texto": ["#050505"], "acento": "#022AAA (cursiva del titular, filete)", "uso": "Solo portada o hero" },
+    { "fondo": "foto duotono cobalto (#022AAA a blanco) con velo cobalto 85-98%", "texto": ["#FFFFFF", "#BFE6EF"], "uso": "Experiencia en sala" },
+    { "fondo": "foto en blanco y negro", "uso": "Solo para el pasado (Ámbito Debate)" }
+  ],
+
+  "contraste_medido": {
+    "blanco_sobre_cobalto": 10.97,
+    "hielo_sobre_cobalto": 8.24,
+    "cian_sobre_cobalto": 6.15,
+    "celeste_sobre_cobalto": 4.61,
+    "blanco_sobre_azul_ambito": 3.89,
+    "cobalto_sobre_azul_ambito": 2.82,
+    "negro_sobre_gris_portada": 16.18,
+    "cobalto_sobre_gris_portada": 8.71
+  },
+
+  "combinaciones_prohibidas": [
+    "Texto #0088CD sobre #022AAA (contraste 2.8)",
+    "Texto #7FCDE5, #55B3D8 o #BFE6EF sobre #0088CD (contraste menor a 3)",
+    "Texto blanco sobre celeste, cian o hielo",
+    "Texto blanco de menos de 24px sobre #0088CD (3.89): para texto denso usar fondo cobalto",
+    "Cualquier color fuera de la paleta: verdes y degradés de Ámbito Debate, amarillo, plateado #DED2C9, negro como fondo",
+    "Degradés de color decorativos (solo se admite el velo cobalto sobre fotos)",
+    "Fotos a color sin tratar"
+  ],
+
+  "tipografia": {
+    "google_fonts_css": "https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400;1,600&display=swap",
+    "familias": {
+      "serif": "'Source Serif 4', Georgia, serif",
+      "sans": "Lato, Arial, sans-serif"
+    },
+    "estilos": {
+      "titulo":          { "familia": "serif", "peso": 600, "estilo": "normal", "tamano_px": [64, 72, 88], "interlineado": 1.05, "tracking": "0" },
+      "titulo_enfasis":  { "familia": "serif", "peso": 400, "estilo": "italic", "nota": "Segunda parte del título, dentro del mismo renglón o en uno nuevo. Mismo color que el título, o #7FCDE5 sobre cobalto y #022AAA sobre claro." },
+      "subtitulo_h3":    { "familia": "serif", "peso": 600, "tamano_px": [32, 40], "interlineado": 1.1 },
+      "cuerpo":          { "familia": "sans", "peso": 400, "tamano_px": [24, 30], "interlineado": 1.45 },
+      "volanta_eyebrow": { "familia": "sans", "peso": 700, "tamano_px": 24, "tracking": "0.2em", "mayusculas": true },
+      "dato_kpi":        { "familia": "sans", "peso": 300, "tamano_px": [96, 132], "interlineado": 1.0, "tracking": "-0.02em" },
+      "dato_kpi_unidad": { "familia": "sans", "peso": 400, "tamano_px": 34 },
+      "fecha_rotulo":    { "familia": "sans", "peso": 400, "tamano_px": 24, "color_sobre_cobalto": "#7FCDE5" },
+      "wordmark_enfoques": { "familia": "sans", "peso": 300, "mayusculas": true, "tracking": "0.42em", "nota": "Usar el logo en SVG; no componerlo con texto vivo." },
+      "frase_ambito":    { "familia": "sans", "peso": 300, "texto": "Ámbito conecta. Ámbito impulsa. / Conecta e Impulsa (la 'e' en cursiva)", "mayusculas": false }
+    },
+    "minimo_px_en_lienzo_1920": 24,
+    "minimo_px_en_interfaz_web": 14
+  },
+
+  "layout": {
+    "margen_px": 128,
+    "area_util_px": [1664, 824],
+    "separacion_bloques_px": [22, 32],
+    "separacion_columnas_px": [40, 96],
+    "filete": { "grosor_px": 2, "uso": "border-top de columnas y tarjetas, con padding-top 14-20px" },
+    "esquinas": "rectas (radio 0)",
+    "sombra_permitida": "0 28px 60px rgba(2,42,170,.45), solo en piezas de video o mockups",
+    "logo_ambito": "una sola vez por pantalla, preferentemente abajo a la derecha o en el cierre",
+    "arcos": { "trazo_px": 3, "color": "#7FCDE5", "punto": "#022AAA radio 20-22px", "regla": "salen del borde de la pantalla; nunca cruzan el texto" },
+    "espectro": { "alto_px": 20, "colores": ["#022AAA", "#0088CD", "#55B3D8", "#7FCDE5", "#BFE6EF"], "uso": "borde inferior de láminas sobre #0088CD" }
+  },
+
+  "assets": {
+    "logo_ambito_azul": "assets/logo_ambito_azul.png (#0088CD, transparente, 2000px)",
+    "logo_ambito_blanco": "assets/logo_ambito_blanco.png (transparente, 2000px)",
+    "logo_enfoques_azul": "assets/logo_enfoques_azul.svg / .png (#022AAA)",
+    "logo_enfoques_blanco": "assets/logo_enfoques_blanco.svg / .png",
+    "tramas": "assets/tramas/ (arcos, espectro, isotipo Lente en SVG y PNG)"
+  }
+}

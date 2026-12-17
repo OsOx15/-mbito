@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><circle cx="72" cy="-8" r="560" fill="none" stroke="#7FCDE5" stroke-width="3"/>
+<circle cx="692" cy="-308" r="720" fill="none" stroke="#7FCDE5" stroke-width="3"/>
+<defs><path id="lc" d="M484.4 370.9 A560 560 0 0 0 599.4 180.4"/><path id="li" d="M504.4 387.1 A720 720 0 0 0 732.5 410.9"/></defs>
+<text font-family="Lato, Arial, sans-serif" font-weight="300" font-size="34" letter-spacing="6" fill="#FFFFFF" dy="-16"><textPath href="#lc" startOffset="8%">IMPULSA</textPath></text>
+<text font-family="Lato, Arial, sans-serif" font-weight="300" font-size="34" letter-spacing="6" fill="#FFFFFF" dy="-16"><textPath href="#li" startOffset="12%">CONECTA</textPath></text>
+<circle cx="476.7" cy="379.1" r="20" fill="#022AAA"/></svg>

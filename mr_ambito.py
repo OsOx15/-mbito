@@ -2,7 +2,7 @@
 Julito: el asistente flotante de la app (abajo a la derecha, en las cinco pestañas).
 
 Responde en español rioplatense y, cuando el pedido lo amerita, actúa sobre la interfaz:
-- crear_presentacion_completa: va a Comercial, elige la estética, arma un brief estructurado si la
+- crear_presentacion_completa: va a Comercial, elige la plantilla, arma un brief estructurado si la
   consigna fue corta, genera la presentación con generador_presentaciones.py y la deja en pantalla.
 - editar_slides_actuales: cambia títulos y textos, suma, borra o mueve diapositivas de la presentación en curso
   (con «Deshacer» para volver atrás el último cambio).
@@ -30,14 +30,14 @@ from services import ai_client  # liviano: el SDK y requests se cargan recién a
 PESTANAS = {"guionado": "Analista Audio", "analista-editorial": "Analista Editorial", "contenidos": "Contenidos",
             "planilla": "Planilla", "agenda": "Agenda", "cerebro": "Cerebro Editorial",
             "comercial": "Comercial"}
-# estética pedida → clave interna de comercial/diapositivas.py
-ESTETICAS = {"ambito_general": "ambito", "comercial": "comercial", "conecta": "conecta", "impulsa": "impulsa",
-             "enfoques": "enfoques"}
+# plantilla pedida → clave interna de comercial/diapositivas.py (las tres de la identidad aprobada)
+ESTETICAS = {"editorial": "editorial", "impacto": "impacto", "ejecutivo": "ejecutivo"}
 DENSIDADES = ["Ejecutivo / Conciso", "Estándar", "Detallado"]
 HERRAMIENTAS = ["General redes (piloto)", "Jueves de CEOs"]
-LAYOUTS = ["portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre", "cronograma", "tabla"]
-CAMPOS_SLIDE = ("volanta", "titulo", "texto", "col1_titulo", "col1_texto", "col2_titulo", "col2_texto", "cifra",
-                "cita", "autor")
+LAYOUTS = ["portada", "contenido_bullets", "dos_columnas", "dato_destacado", "datos", "cita", "cierre", "cronograma",
+           "tabla"]
+CAMPOS_SLIDE = ("volanta", "titulo", "enfasis", "texto", "col1_titulo", "col1_texto", "col2_titulo", "col2_texto",
+                "cifra", "cita", "autor")
 
 # tres accesos rápidos por pestaña, siempre a mano encima de la caja de texto
 SUGERENCIAS = {
@@ -159,21 +159,20 @@ ESTA PLATAFORMA (pestañas; la persona ve solo las que tiene habilitadas)
   pieza y Devolver a edición. Publicado: se archiva con el botón «Archivar»; «⋯» solo tiene Reabrir. Frenado: se escribe el motivo del freno
   y se reactiva o archiva). Archivo guarda lo publicado o descartado. Las vistas viejas En curso, Por estado y Por
   persona ya no existen.
-- comercial = "Comercial": del brief a una propuesta 16:9 con las cinco estéticas, editable y descargable en
-  .pptx, .pdf y .docx. La propuesta tiene una estructura fija de 10 bloques (0 portada, 1 objetivo, 2 concepto
-  creativo, 3 propuesta de contenidos, 4 público objetivo, 5 cronograma, 6 producción y coordinación, 7 medición,
-  8 propuesta de valor, 9 resumen de entregables, 10 acción adicional opcional) y un catálogo de activos de Ámbito
-  que fija qué se propone y en qué cantidad. La tabla de entregables (bloque 9) la calcula el sistema desde ese
-  catálogo: no la edites ni inventes cantidades; si piden cambiarla, decí que se recalcula con el botón «Recalcular
-  desde el catálogo» en Comercial. Los layouts «cronograma» y «tabla» no los armes a mano.
+- comercial = "Comercial": se pega un texto en bruto, se elige cuántas diapositivas (5, 8, 10 o 12) y una de tres
+  plantillas con la identidad aprobada (Editorial Institucional, Impacto Visual, Ejecutivo / Lectura Rápida) y sale
+  una presentación 16:9 que se revisa en pantalla y se descarga en PDF (297 × 167 mm), .pptx o .docx. En «Opciones
+  avanzadas» sigue la propuesta integral de 10 bloques con el catálogo de activos; ahí la tabla de entregables la
+  calcula el sistema: no la edites ni inventes cantidades (se recalcula con «Recalcular desde el catálogo»).
 
 ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
-- crear_presentacion_completa: piden armar una propuesta o presentación SOBRE UN TEMA concreto. Estética: la
-  pedida; si no la dicen, "comercial" para anunciantes y "ambito_general" para lo institucional. "brief" es
+- crear_presentacion_completa: piden armar una propuesta o presentación SOBRE UN TEMA concreto. Estética
+  (plantilla): la pedida; si no la dicen, "editorial" para propuestas y reportes, "impacto" para pitches y
+  eventos, "ejecutivo" para algo breve que se manda por mail. "brief" es
   OBLIGATORIO y completo (150 a 300 palabras, texto plano): Cliente, Objetivo, Contexto, Qué proponemos,
   Formatos y entregables, Próximos pasos. Sin inventar cifras, precios, fechas, nombres ni contactos ("a
   confirmar"). Si no dicen de qué trata, no actúes: preguntá tema y cliente. "slides": solo si la persona pide
-  EXPLÍCITAMENTE una cantidad de diapositivas (ej. «en 10 slides»); si no, 0 (el tope por defecto es 6).
+  EXPLÍCITAMENTE una cantidad de diapositivas (ej. «en 10 slides»); si no, 0 (se usan 8).
 - editar_slides_actuales: cambios a la presentación en curso, con el número de diapositiva (desde 1).
   "modificar": solo los campos que cambian. "agregar": va DESPUÉS de "indice" (0 = al principio) con layout y
   textos. "borrar". "mover": a "nueva_posicion".
@@ -243,7 +242,7 @@ def _contexto(pagina: str, extra: dict) -> str:
     partes = [f"Pestaña actual: {pagina} ({PESTANAS.get(pagina, '')})."]
     deck = _deck()
     if deck:
-        estetica = next((k for k, v in ESTETICAS.items() if v == s.get("pp_estetica")), "comercial")
+        estetica = next((k for k, v in ESTETICAS.items() if v == s.get("pp_estetica")), "editorial")
         partes.append(f"Presentación en curso ({len(deck)} diapositivas, estética {estetica}):\n{_resumen_deck(deck)}")
     else:
         partes.append("No hay una presentación en curso.")
@@ -314,21 +313,20 @@ def _crear(a: dict, aviso: list, pedido: str = "", on_espera=None) -> str:
     previa = s.get("mr_ultima_creacion") or {}
     if previa.get("huella") == huella and time.time() - previa.get("hora", 0) < 120:
         return "Esa presentación ya está armada en Comercial."  # doble clic o pedido repetido: no se genera dos veces
-    tema = ESTETICAS.get(a.get("estetica") or "comercial", "comercial")
+    tema = ESTETICAS.get(a.get("estetica") or "editorial", "editorial")
     densidad = a.get("densidad") if a.get("densidad") in DENSIDADES else "Estándar"
     brief = (a.get("brief") or "").strip()
     if len(brief) < 200:  # consigna corta: primero se arma un brief estructurado
         brief = _expandir_brief(f"{pedido}\n{brief}".strip(), on_espera) or f"{pedido}\n{brief}".strip()
-    catalogo = {k: s.get("pp_cat_" + k) for k in ("historias", "historias_n", "jueves", "jueves_n", "especial", "redes",
-                                                  "redes_lista", "presencial", "presencial_tipo", "etapas")}
     pedidas = a.get("slides") if isinstance(a.get("slides"), int) and a.get("slides") > 0 else 0
-    max_slides = min(max(pedidas, 6), 20) if pedidas else s.get("pp_max_slides", gp.MAX_SLIDES_DEFECTO)
-    deck = gp.generar(brief, densidad, dz.TEMAS[tema]["nombre"], on_espera, catalogo=catalogo, max_slides=max_slides)
+    # la pantalla ofrece 5, 8, 10 o 12: se toma la opción más cercana a lo pedido
+    n = min(gp.CANTIDADES, key=lambda c: abs(c - pedidas)) if pedidas else s.get("pp_n_slides") or 8
+    deck, _aviso = gp.generar_libre(brief, n, tema, on_espera=on_espera)
     if _deck():
         s.mr_deshacer = copy.deepcopy(_deck())
     s.pp_deck = deck
     s.mr_ultima_creacion = {"huella": huella, "hora": time.time()}
-    s.mr_prellenar = {"pp_estetica": tema, "pp_densidad": densidad, "pp_brief": brief}
+    s.mr_prellenar = {"pp_estetica": tema, "pp_densidad": densidad, "pp_brief": brief, "pp_n_slides": n}
     aviso.append(("comercial", f"Julito armó esta presentación: {len(deck)} diapositivas con la estética "
                                f"{dz.TEMAS[tema]['nombre']}. Revisala y editala abajo."))
     return f"Listo: {len(deck)} diapositivas en Comercial, estética {dz.TEMAS[tema]['nombre']}."

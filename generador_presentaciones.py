@@ -17,16 +17,18 @@ import io
 import re
 import uuid
 
-LAYOUTS = ("portada", "contenido_bullets", "dos_columnas", "dato_destacado", "cita", "cierre", "cronograma", "tabla")
+LAYOUTS = ("portada", "contenido_bullets", "dos_columnas", "dato_destacado", "datos", "cita", "cierre", "cronograma",
+           "tabla")
 NOMBRES_LAYOUT = {
     "portada": "Portada",
     "contenido_bullets": "Contenido con puntos",
     "dos_columnas": "Dos columnas",
     "dato_destacado": "Dato destacado",
+    "datos": "Cifras en grilla",
     "cita": "Cita",
     "cierre": "Cierre",
     "cronograma": "Cronograma por etapas",
-    "tabla": "Tabla de entregables",
+    "tabla": "Tabla",
 }
 NOMBRES_BLOQUE = {
     0: "Portada", 1: "Objetivo", 2: "Concepto creativo", 3: "Propuesta de contenidos", 4: "Público objetivo",
@@ -278,9 +280,9 @@ def texto_de_docx(datos: bytes) -> str:
 
 def nueva_diapositiva(layout: str = "contenido_bullets", **campos) -> dict:
     d = {"id": uuid.uuid4().hex[:10], "layout": layout if layout in LAYOUTS else "contenido_bullets",
-         "volanta": "", "titulo": "", "texto": "", "puntos": [], "col1_titulo": "", "col1_texto": "",
-         "col2_titulo": "", "col2_texto": "", "cifra": "", "cita": "", "autor": "", "bloque": None,
-         "filas": [], "etapas": [], "imagen": None}
+         "volanta": "", "titulo": "", "enfasis": "", "texto": "", "puntos": [], "col1_titulo": "", "col1_texto": "",
+         "col2_titulo": "", "col2_texto": "", "cifra": "", "kpis": [], "cita": "", "autor": "", "bloque": None,
+         "filas": [], "encabezados": [], "etapas": [], "imagen": None}
     for k, v in campos.items():
         if k in d and k not in ("id", "imagen"):
             d[k] = copy.deepcopy(v)
@@ -726,8 +728,208 @@ def generar(brief: str, densidad: str = "Estándar", estetica: str = "", on_espe
     return normalizar({"titulo_presentacion": titulo, "diapositivas": slides})
 
 
+# ---------------------------------------------------------------- texto libre → N láminas (pantalla simple de Comercial)
+
+CANTIDADES = (5, 8, 10, 12)  # opciones de la pantalla: con portada y cierre
+INTERIORES = ("contenido_bullets", "dos_columnas", "dato_destacado", "datos", "cita", "tabla")
+GUIAS_PLANTILLA = {
+    "editorial": "Editorial Institucional: narrativa ordenada y con aire. Preferí contenido_bullets (hasta 4 puntos de "
+                 "hasta 18 palabras) y dos_columnas; cita solo si hay una frase textual; como máximo un dato_destacado.",
+    "impacto": "Impacto Visual: poco texto por lámina y protagonismo de los números. Cada vez que el texto tenga cifras, "
+               "usá dato_destacado o datos; contenido_bullets con 2 a 3 puntos de hasta 12 palabras; sin párrafos.",
+    "ejecutivo": "Ejecutivo / Lectura Rápida: se tiene que leer en 30 segundos. La primera interior es un resumen "
+                 "ejecutivo (contenido_bullets con 3 o 4 puntos clave, volanta «Resumen»). Preferí datos, tabla y "
+                 "contenido_bullets con puntos de hasta 14 palabras; sin introducciones largas.",
+}
+INSTRUCCIONES_LIBRE = """Sos editor de presentaciones de Ámbito (diario argentino de economía, política, finanzas y
+negocios). Te pasan un texto en bruto (una propuesta, un reporte o notas sueltas) y lo distribuís en una presentación de
+EXACTAMENTE {n} láminas: la portada, {interiores} láminas interiores y el cierre. El diseño lo pone la app: vos
+escribís los textos y elegís el layout de cada interior.
+
+Plantilla elegida: {guia}
+
+Reglas:
+- Usá solo la información del texto. No inventes cifras, nombres, fechas, precios, contactos ni resultados. Si el texto
+  no tiene cifras, no uses dato_destacado ni datos.
+- «diapositivas» tiene EXACTAMENTE {interiores} elementos. Repartí todo lo importante del texto entre ellas, en su orden
+  lógico, sin repetir ideas entre láminas.
+- Cada lámina: volanta (la sección, de 1 a 3 palabras), titulo (hasta 8 palabras) y enfasis (la segunda parte del
+  título, en cursiva: una frase corta de hasta 6 palabras que remata la idea; puede quedar vacía). El énfasis no
+  promete resultados: nada de «garantizado», «asegurado» ni superlativos.
+- Layouts:
+  · contenido_bullets: texto opcional (hasta 30 palabras) y de 2 a 5 puntos, sin punto final.
+  · dos_columnas: col1_titulo y col2_titulo (hasta 4 palabras) con col1_texto y col2_texto (hasta 40 palabras cada uno).
+  · dato_destacado: una cifra que figure en el texto (cifra, corta, ej. «$4.800.000» o «73 %») y texto con qué
+    significa (hasta 25 palabras).
+  · datos: de 2 a 4 cifras del texto en kpis, cada una con su lectura (texto, hasta 10 palabras).
+  · cita: solo si el texto trae una frase textual entre comillas: cita y autor (nombre y cargo si figuran).
+  · tabla: cuando el texto tiene datos comparables: encabezados (2 columnas) y filas de 2 valores (hasta 7 filas).
+- Portada: volanta (el tipo de documento, ej. «Propuesta comercial» o «Reporte»), titulo, enfasis y bajada (hasta 20
+  palabras).
+- Cierre: titulo corto (ej. «Gracias» o el próximo paso), enfasis opcional y texto con el contacto o el próximo paso
+  solo si figuran en el texto.
+- Español de Argentina, tono institucional, claro y sobrio. Sin emojis ni exclamaciones. No menciones inteligencia
+  artificial ni quién armó la presentación."""
+
+
+def esquema_libre() -> dict:
+    kpi = _obj({"cifra": _S, "texto": _S}, ["cifra", "texto"])
+    lamina = _obj({
+        "layout": {"type": "STRING", "enum": list(INTERIORES)}, "volanta": _S, "titulo": _S, "enfasis": _S,
+        "texto": _S, "puntos": _LISTA, "col1_titulo": _S, "col1_texto": _S, "col2_titulo": _S, "col2_texto": _S,
+        "cifra": _S, "kpis": {"type": "ARRAY", "items": kpi}, "cita": _S, "autor": _S, "encabezados": _LISTA,
+        "filas": {"type": "ARRAY", "items": _LISTA},
+    }, ["layout", "volanta", "titulo"])
+    return _obj({
+        "portada": _obj({"volanta": _S, "titulo": _S, "enfasis": _S, "bajada": _S}, ["volanta", "titulo"]),
+        "diapositivas": {"type": "ARRAY", "items": lamina},
+        "cierre": _obj({"titulo": _S, "enfasis": _S, "texto": _S}, ["titulo"]),
+    }, ["portada", "diapositivas", "cierre"])
+
+
+def _lamina_valida(d: dict) -> dict | None:
+    """Corrige el layout cuando le falta lo esencial (sin inventar nada) y descarta las láminas vacías."""
+    lay = d.get("layout")
+    kpis = [k for k in d.get("kpis") or [] if isinstance(k, dict) and _t(k.get("cifra"))]
+    d["kpis"] = [{"cifra": _t(k.get("cifra")), "texto": _t(k.get("texto"))} for k in kpis][:4]
+    d["filas"] = [[_t(f[0]), _t(f[1])] for f in d.get("filas") or [] if isinstance(f, list) and len(f) >= 2
+                  and _t(f[0])][:10]
+    d["encabezados"] = [_t(e) for e in d.get("encabezados") or []][:2]
+    if lay == "datos" and len(d["kpis"]) < 2:
+        if d["kpis"]:
+            d["cifra"], d["texto"] = d["kpis"][0]["cifra"], d.get("texto") or d["kpis"][0]["texto"]
+        lay = "dato_destacado"
+    if lay == "dato_destacado" and not _t(d.get("cifra")):
+        lay = "contenido_bullets"
+    if lay == "cita" and not _t(d.get("cita")):
+        lay = "contenido_bullets"
+    if lay == "tabla" and not d["filas"]:
+        lay = "contenido_bullets"
+    if lay == "dos_columnas" and not (_t(d.get("col1_texto")) or _t(d.get("col2_texto"))):
+        lay = "contenido_bullets"
+    d["layout"] = lay if lay in INTERIORES else "contenido_bullets"
+    tiene = any(_t(d.get(k)) for k in ("texto", "cifra", "cita", "col1_texto", "col2_texto")) or d.get("puntos") \
+        or d["kpis"] or d["filas"]
+    return d if (tiene or _t(d.get("titulo"))) else None
+
+
+def _partir(sl: list[dict]) -> bool:
+    """Divide en dos la lámina que más texto tiene (puntos, filas de tabla o dos columnas). True si pudo."""
+    candidatas = []
+    for i, d in enumerate(sl):
+        if d["layout"] == "contenido_bullets" and len(d.get("puntos") or []) >= 4:
+            candidatas.append((len(d["puntos"]), i))
+        elif d["layout"] == "tabla" and len(d.get("filas") or []) >= 6:
+            candidatas.append((len(d["filas"]) / 2, i))
+        elif d["layout"] == "dos_columnas":
+            candidatas.append((1, i))
+    if not candidatas:
+        return False
+    _n, i = max(candidatas)
+    d = sl[i]
+    a, b = copy.deepcopy(d), copy.deepcopy(d)
+    b["id"], b["enfasis"] = uuid.uuid4().hex[:10], ""
+    if d["layout"] == "contenido_bullets":
+        mitad = (len(d["puntos"]) + 1) // 2
+        a["puntos"], b["puntos"], b["texto"] = d["puntos"][:mitad], d["puntos"][mitad:], ""
+    elif d["layout"] == "tabla":
+        mitad = (len(d["filas"]) + 1) // 2
+        a["filas"], b["filas"] = d["filas"][:mitad], d["filas"][mitad:]
+    else:  # cada columna pasa a ser su propia lámina
+        a.update(layout="contenido_bullets", titulo=d.get("col1_titulo") or d.get("titulo"), texto=d.get("col1_texto"))
+        b.update(layout="contenido_bullets", titulo=d.get("col2_titulo") or d.get("titulo"), texto=d.get("col2_texto"))
+    sl[i:i + 1] = [a, b]
+    return True
+
+
+def ajustar_cantidad(interiores: list[dict], objetivo: int) -> list[dict]:
+    """Deja exactamente `objetivo` láminas interiores: si sobran, se suman a la anterior del mismo tipo o se quitan
+    las últimas; si faltan, se dividen las que más texto tienen."""
+    sl = list(interiores)
+    while len(sl) > objetivo:
+        ult = sl.pop()
+        prev = sl[-1] if sl else None
+        if prev is not None and prev["layout"] == ult["layout"] == "contenido_bullets":
+            prev["puntos"] = (prev.get("puntos") or []) + (ult.get("puntos") or [])
+    while len(sl) < objetivo and _partir(sl):
+        pass
+    return sl
+
+
+def _oraciones(texto: str) -> list[str]:
+    partes = re.split(r"(?<=[.!?])\s+|\n+", texto or "")
+    return [p.strip(" -•·*\t").rstrip(".") for p in partes if len(p.strip(" -•·*\t")) > 2]
+
+
+def _palabras(t: str, n: int) -> str:
+    pal = (t or "").split()
+    return " ".join(pal[:n]) + ("…" if len(pal) > n else "")
+
+
+def reparto_local(texto: str, n: int) -> list[dict]:
+    """Respaldo sin IA: el primer renglón es el título y el resto se reparte en partes parejas, en orden."""
+    lineas = [l.strip() for l in (texto or "").splitlines() if l.strip()]
+    titulo = _palabras(lineas[0].rstrip("."), 12) if lineas else "Presentación"
+    resto = _oraciones("\n".join(lineas[1:])) or _oraciones(texto)
+    k, total = max(1, n - 2), len(resto)
+    grupos = [g for g in (resto[round(i * total / k):round((i + 1) * total / k)] for i in range(k)) if g] or [[titulo]]
+    sl = [nueva_diapositiva("portada", volanta="Presentación", titulo=titulo)]
+    for g in grupos:
+        sl.append(nueva_diapositiva("contenido_bullets", titulo=_palabras(g[0], 8),
+                                    puntos=[_palabras(p, 24) for p in g[1:]] or [_palabras(g[0], 24)]))
+    sl.append(nueva_diapositiva("cierre", titulo="Gracias"))
+    return sl
+
+
+def generar_libre(texto: str, n: int, plantilla: str = "editorial", on_espera=None, on_etapa=None) -> tuple[list[dict], str]:
+    """Distribuye un texto en bruto en exactamente `n` láminas (portada + interiores + cierre) pensadas para la
+    plantilla elegida. Devuelve (láminas, aviso para la persona o «»). Si ningún motor de IA responde, arma un
+    reparto local en orden, para no dejar a nadie sin presentación."""
+    from services import ai_client  # recién acá: no pesa en el arranque
+
+    texto = (texto or "").strip()
+    if len(texto) < 20:
+        raise ErrorGenerador("El texto es muy corto: pegá la información de la propuesta o del reporte (o subí el .docx).")
+    n = max(3, min(int(n or 8), MAX_DIAPOSITIVAS))
+    interiores = n - 2
+    sistema = INSTRUCCIONES_LIBRE.format(n=n, interiores=interiores,
+                                         guia=GUIAS_PLANTILLA.get(plantilla, GUIAS_PLANTILLA["editorial"]))
+    try:
+        datos, _ = ai_client.pedir_json(sistema, f"TEXTO:\n{texto[:60000]}", esquema_libre(), perfil="comercial",
+                                        temperatura=0.4, on_espera=on_espera)
+    except ai_client.MotorNoDisponible:
+        sl = reparto_local(texto, n)
+        return sl, ("El motor de redacción no respondió: armamos un reparto automático en orden. Revisá los títulos "
+                    "antes de descargar.")
+    if on_etapa:
+        on_etapa("armando")
+    por = datos.get("portada") or {}
+    cie = datos.get("cierre") or {}
+    sl = []
+    for crudo in datos.get("diapositivas") or []:
+        if not isinstance(crudo, dict):
+            continue
+        campos = {k: (v.strip() if isinstance(v, str) else v) for k, v in crudo.items()}
+        campos["puntos"] = [str(p).strip().rstrip(".") for p in crudo.get("puntos") or [] if str(p).strip()][:6]
+        lay = campos.pop("layout", "contenido_bullets")
+        d = _lamina_valida(nueva_diapositiva(lay, **campos) | {"kpis": campos.get("kpis") or []})
+        if d:
+            sl.append(d)
+    sl = ajustar_cantidad(sl, interiores)
+    aviso = ""
+    if len(sl) < interiores:
+        aviso = (f"El texto alcanzó para {len(sl) + 2} láminas (pediste {n}): sumá más información o agregá láminas "
+                 "a mano.")
+    portada = nueva_diapositiva("portada", volanta=_t(por.get("volanta")), titulo=_t(por.get("titulo")) or "Presentación",
+                                enfasis=_t(por.get("enfasis")), texto=_t(por.get("bajada")))
+    cierre = nueva_diapositiva("cierre", titulo=_t(cie.get("titulo")) or "Gracias", enfasis=_t(cie.get("enfasis")),
+                               texto=_t(cie.get("texto")))
+    return [portada] + sl + [cierre], aviso
+
+
 def en_blanco() -> list[dict]:
-    return [nueva_diapositiva("portada", titulo="Título de la propuesta", texto="Bajada"),
-            nueva_diapositiva("contenido_bullets", volanta="TEMA", titulo="Título de la sección",
+    return [nueva_diapositiva("portada", volanta="Propuesta comercial", titulo="Título de la presentación",
+                              enfasis="Segunda parte en cursiva.", texto="Bajada"),
+            nueva_diapositiva("contenido_bullets", volanta="Tema", titulo="Título de la sección",
                               puntos=["Primer punto", "Segundo punto"]),
-            nueva_diapositiva("cierre", titulo="Gracias")]
+            nueva_diapositiva("cierre", titulo="Gracias.", enfasis="Conversemos.")]
