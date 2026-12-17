@@ -1076,6 +1076,27 @@ html[data-modo="dark"]:root body .st-key-adm_mf_probar button:hover { background
 :root[data-modo=dark] .amb-lp { border-color:rgba(96,165,250,.32); box-shadow:0 0 0 1px rgba(96,165,250,.10), 0 14px 40px rgba(2,42,170,.35); }
 @media (max-width:1100px) { .amb-lp-grid { grid-template-columns:1fr; } .amb-lp-acciones { grid-template-columns:auto auto; justify-content:start; align-items:center; } .amb-lp-nota { text-align:left; } }
 @media (max-width:700px) { .amb-lp { padding:22px 20px; } .amb-lp-chips { flex-wrap:wrap; } .amb-lp-acciones { grid-template-columns:1fr; min-width:0; } .amb-lp-curvas { width:90%; right:-40%; opacity:.6; } }
+/* tarjeta hermana del Launchpad: piloto editorial (CMS y publicidad) */
+.amb-lp.amb-lp-piloto { margin-top:0; padding:20px 32px; background:linear-gradient(115deg,#0F1B3D 0%,#13203C 60%,#0B1326 100%);
+  border-color:rgba(127,205,229,.22); box-shadow:0 8px 24px rgba(15,23,42,.18); }
+.amb-lp-volanta { display:block; font:700 12px/1.2 'Lato', sans-serif; letter-spacing:.18em; text-transform:uppercase; color:#7FCDE5; }
+.amb-lp-piloto .amb-lp-tit { margin-top:8px !important; font-size:clamp(19px,1.5vw,23px) !important; }
+.amb-lp-bajada { margin:8px 0 0 !important; max-width:60ch; font:400 15px/1.45 'Lato', sans-serif !important; color:#BFE6EF !important; }
+.amb-lp-par { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.amb-lp-piloto .amb-lp-btn { min-height:40px; font-size:14px; padding:0 14px; }
+.amb-lp-piloto .amb-lp-acciones { min-width:330px; }
+/* mini maqueta de la portada: header, nota, columna y avisos punteados */
+.amb-lp-wire { position:absolute; right:380px; top:50%; width:150px; height:92px; transform:translateY(-50%); pointer-events:none; opacity:.5; transition:opacity .4s; }
+.amb-lp-wire i { position:absolute; display:block; box-sizing:border-box; }
+.amb-lp-wire .cab { left:0; top:0; width:100%; height:12px; background:#022AAA; border:1px solid rgba(127,205,229,.5); }
+.amb-lp-wire .ad { left:20%; top:17px; width:60%; height:9px; border:1px dashed #F59E0B; }
+.amb-lp-wire .nota { left:0; top:31px; width:62%; height:61px; background:rgba(255,255,255,.12); }
+.amb-lp-wire .lat { left:67%; top:31px; width:33%; height:26px; background:rgba(255,255,255,.08); }
+.amb-lp-wire .ad2 { left:67%; top:61px; width:33%; height:31px; border:1px dashed #F59E0B; }
+.amb-lp-piloto:hover .amb-lp-wire { opacity:.85; }
+@media (max-width:1250px) { .amb-lp-wire { display:none; } }
+@media (max-width:1100px) { .amb-lp-piloto .amb-lp-acciones { grid-template-columns:1fr; min-width:0; max-width:480px; } }
+@media (max-width:700px) { .amb-lp.amb-lp-piloto { padding:20px; } .amb-lp-par { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .amb-lp *, #amb-toast-copia { transition:none !important; } }
 
 /* ---------- Campos de fecha legibles en los dos temas (Streamlit dibuja día/mes/año como segmentos) ---------- */

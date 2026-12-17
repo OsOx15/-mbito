@@ -517,6 +517,7 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
 
 
 LANDING_RUTA = "/ambito/enfoques-2027"
+PILOTO_RUTA = "/ambito/enfoques-piloto/"
 
 # copiar el link desde la tarjeta: un solo manejador en la página (la tarjeta va en el DOM de la app, sin iframe)
 COPIAR_JS = """<script>(function(){const P=window.parent,D=P.document;if(D.getElementById('amb-copiar-js'))return;
@@ -557,6 +558,26 @@ def _landing_enfoques() -> None:
       <button type="button" class="amb-lp-btn sec" data-amb-copiar="{a}"
         title="Las consultas todavía no tienen formulario: el botón «Consultar» de la landing le arma al empresario un mensaje para su ejecutivo de cuenta.">Copiar link para compartir</button>
       <span class="amb-lp-nota">Se abre sin iniciar sesión, en celular o notebook.</span>
+    </div>
+  </div>
+</div>""")
+    # tarjeta hermana: el piloto periodístico (CMS y publicidad) para revisar con Sistemas
+    pu = h.escape(f"{_base_url()}{PILOTO_RUTA}", quote=True)
+    feed = h.escape(f"{_base_url()}{PILOTO_RUTA}enfoques_cms_mock.json", quote=True)
+    st.html(f"""<div class="amb-lp amb-lp-piloto">
+  <div class="amb-lp-wire" aria-hidden="true"><i class="cab"></i><i class="nota"></i><i class="lat"></i><i class="ad"></i><i class="ad2"></i></div>
+  <div class="amb-lp-grid">
+    <div class="amb-lp-texto">
+      <span class="amb-lp-volanta">Piloto editorial · Sistemas &amp; CMS</span>
+      <p class="amb-lp-tit">La sección <span class="brand-enfoque">Enfoques</span> dentro de ambito.com</p>
+      <p class="amb-lp-bajada">Vista previa periodística con los espacios de publicidad y los campos del CMS marcados, para revisar con Sistemas.</p>
+    </div>
+    <div class="amb-lp-acciones">
+      <a class="amb-lp-btn pri" href="{pu}" target="_blank" rel="noopener">Abrir Piloto Editorial <span aria-hidden="true">↗</span></a>
+      <div class="amb-lp-par">
+        <button type="button" class="amb-lp-btn sec" data-amb-copiar="{pu}">Copiar link del piloto</button>
+        <a class="amb-lp-btn sec" href="{feed}" target="_blank" rel="noopener">Ver feed JSON (CMS)</a>
+      </div>
     </div>
   </div>
 </div>""")
