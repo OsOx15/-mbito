@@ -167,9 +167,14 @@ def _marfeel(yo: dict) -> None:
     """Conexión Marfeel Compass para el Cerebro Editorial. Las variables de Render ganan sobre lo guardado acá."""
     from services import marfeel
 
+    from services import marfeel_client as mc
+
     c = marfeel.conexion()
     st.markdown("#### :material/monitoring: Conexión Marfeel Compass")
     st.markdown(f"**{marfeel.estado()}** · Cerebro Editorial")
+    if mc.hay_credenciales():  # lo que se usa hoy: usuario de la API en Render, token automático
+        _marfeel_render(yo, c)
+        return
     with st.form("adm_marfeel", border=True):
         st.caption("Con MARFEEL_API_EMAIL y MARFEEL_API_PASSWORD en Render la conexión es automática (el token se pide y "
                    "se renueva solo) y los campos de token, cuenta y URL no hacen falta. Marfeel deja 1 consulta por "
@@ -207,6 +212,58 @@ def _marfeel(yo: dict) -> None:
             except marfeel.ErrorMarfeel as e:
                 st.error(str(e))
     _benchmark_marfeel(yo)
+
+
+def _marfeel_render(yo: dict, c: dict) -> None:
+    """Vista limpia con MARFEEL_API_EMAIL / MARFEEL_API_PASSWORD en Render: estado, benchmark y dos botones.
+    Los campos viejos (token, cuenta, URL y JSON) no se muestran, pero lo guardado en la base no se toca."""
+    from services import marfeel
+    from services import marfeel_client as mc
+
+    autor = str(yo.get("nombre") or yo.get("email") or "")
+    with st.container(border=True, key="adm_mf_card"):
+        st.caption("El token se pide y se renueva solo. Marfeel permite 1 consulta por minuto para toda la cuenta.")
+        b = mc.benchmark()
+        if b.get("pv"):
+            st.markdown(f"**Benchmark editorial (30 días)** · actualizado {b.get('fecha', '')}"
+                        + (" · actualizando…" if mc.actualizando() else ""))
+            k = st.columns(4)
+            k[0].metric("Usuarios únicos", mc._miles(b.get("usuarios")))
+            k[1].metric("Páginas vistas", mc._miles(b.get("pv")))
+            k[2].metric("Páginas por usuario", str(b.get("pv_por_usuario") or "—").replace(".", ","))
+            k[3].metric("Nota típica del ranking", f"{mc._miles(b.get('p50'))} pv" if b.get("p50") else "—",
+                        help="Mediana de las notas editoriales más leídas de Argentina (sin Home, dólar ni cotizaciones).")
+            with st.expander("Ver el resumen completo"):
+                texto = mc.texto_benchmark(b, mejores=5)
+                st.caption(texto.replace("\n- ", "  \n· ").replace("\n", "  \n"))
+        else:
+            st.info("Todavía no se generó el benchmark de 30 días. Tocá «Actualizar benchmark ahora»: tarda unos "
+                    "2 minutos y después se renueva solo cada 12 horas." if not mc.actualizando()
+                    else "Generando el benchmark en segundo plano: en unos 2 minutos recargá el panel.",
+                    icon=":material/info:")
+        x, y, _ = st.columns([1.3, 1, 1.7])
+        if x.button("Actualizar benchmark ahora", icon=":material/sync:", key="adm_mf_bench", type="primary",
+                    width="stretch", help="Hace 3 consultas a Marfeel (1 por minuto): tarda unos 2 minutos y corre en "
+                                          "segundo plano."):
+            if mc.actualizar_en_segundo_plano(forzar=True, autor=autor):
+                st.info("Actualizando en segundo plano: en unos 2 minutos recargá el panel.")
+            else:
+                st.info("Ya hay una actualización en curso.")
+        if y.button("Probar conexión", icon=":material/cable:", key="adm_mf_probar", width="stretch"):
+            with st.spinner("Probando la conexión con Marfeel…"):
+                try:
+                    st.success(marfeel.probar())
+                except marfeel.ErrorMarfeel as e:
+                    st.error(str(e))
+    with st.expander("Opciones avanzadas (opcional)", icon=":material/tune:"):
+        with st.form("adm_mf_avanzado", border=False):
+            metrica = st.text_input("ID de la métrica de Engagement Time", c.get("metrica_et", ""), key="adm_mf_et",
+                                    placeholder="El id que muestra Compass → Explore → «Get JSON API»",
+                                    help="Con este id el Radar, el benchmark y el Oráculo suman el tiempo de lectura "
+                                         "real. MARFEEL_METRICA_ET en Render tiene prioridad.")
+            if st.form_submit_button("Guardar", icon=":material/save:"):
+                marfeel.guardar_metrica_et(metrica, autor)
+                st.success("Guardado.")
 
 
 def _benchmark_marfeel(yo: dict) -> None:

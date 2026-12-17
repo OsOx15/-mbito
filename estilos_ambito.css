@@ -1069,3 +1069,8 @@ html[data-modo="dark"] [class*="st-key-cer_t_"] .stButton button:hover { backgro
 html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button { background:#13203C !important; border:1px solid #2A3F66 !important; color:#E2E8F0 !important; }
 html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button :is(p, span, svg, div) { color:#E2E8F0 !important; }
 html[data-modo="dark"] [class*="st-key-cer_t_"] [data-testid="stPopover"] button:hover { background:#1B2D52 !important; border-color:#38BDF8 !important; box-shadow:0 3px 12px rgba(56,189,248,.18); }
+
+/* Panel Admin · Marfeel: botón secundario legible en oscuro */
+html[data-modo="dark"]:root body .st-key-adm_mf_probar button { background:#13203C !important; border:1px solid #2A3F66 !important; color:#E2E8F0 !important; }
+html[data-modo="dark"]:root body .st-key-adm_mf_probar button :is(p, span, svg) { color:#E2E8F0 !important; }
+html[data-modo="dark"]:root body .st-key-adm_mf_probar button:hover { background:#1B2D52 !important; border-color:#38BDF8 !important; }

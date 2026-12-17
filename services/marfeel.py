@@ -114,6 +114,13 @@ def guardar_conexion(token: str, cuenta: str, endpoint: str, cuerpo: str, autor:
              autor)
 
 
+def guardar_metrica_et(metrica_et: str, autor: str) -> None:
+    """Cambia solo el id de la métrica de engagement time: el resto de la configuración guardada queda igual."""
+    previo = dict(_leer(CLAVE_CONEXION) or {})
+    previo["metrica_et"] = (metrica_et or "").strip()
+    _guardar(CLAVE_CONEXION, previo, autor)
+
+
 def estado() -> str:
     c = conexion()
     if _cliente().hay_credenciales():
