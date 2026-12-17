@@ -446,3 +446,31 @@ tr.pz.pz-mov td:last-child{box-shadow:inset -3px 2px 0 var(--c),inset 0 -2px 0 v
 :root:root[data-modo=dark] .salto{background:#0B1326;border-color:rgba(96,165,250,.2)}
 :root:root[data-modo=dark] .salto.s1{--c:#38BDF8}:root:root[data-modo=dark] .salto.s2{--c:#FBBF24}:root:root[data-modo=dark] .salto.s3{--c:#34D399}
 @media(max-width:700px){.saltos{margin-left:0}}
+
+/* ---------- Producción: bloque de fechas propio al lado de «Revisión» (entrega de material y publicación) ---------- */
+.pl5.pl3 col.k2{width:33%}.pl5.pl3 col.k4{width:30%}.pl5.pl3 col.k6{width:16%}.pl5.pl3 col.k5{width:21%}
+.pl5.pl3 td.c6{vertical-align:middle}
+.fqk{display:grid;gap:4px;min-width:0}
+.fq{display:flex!important;width:100%}
+.fqb{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;
+  padding:3px 8px;border-radius:6px;border-left:3px solid currentColor;background:var(--sb);line-height:1.25;transition:background .12s}
+.fqb:hover,.fqb[aria-expanded=true]{background:var(--hv)}
+.fqb:focus-visible{outline:2px solid #0088cd;outline-offset:1px}
+.fql{display:inline-flex;align-items:center;gap:4px;font:700 10px/1.2 var(--ui);letter-spacing:.07em;text-transform:uppercase;opacity:.9;white-space:nowrap}
+.fqv{font:600 12px/1.2 var(--ui);color:var(--tx2);white-space:nowrap}
+.fqv b{font-size:14.5px;font-weight:800;color:var(--tx)}
+.fqb.fm{color:#8a5a00}.fqb.fp{color:var(--at,#022aaa)}
+.fqb.vac{color:var(--mu)}.fqb.vac .fqv{font-style:italic;font-weight:500;color:var(--mu)}
+.fqb.venc{color:#c81e1e}.fqb.venc .fqv b{color:#c81e1e}
+.fqb.hoy{color:#0b7a4b}.fqb.hoy .fqv{color:#0b7a4b;font-weight:800}
+:root[data-modo=dark] .fqb.fm{color:#f3c969}:root[data-modo=dark] .fqb.fp{color:#9fc3ff}
+:root[data-modo=dark] .fqb.vac{color:var(--mu)}:root[data-modo=dark] .fqb.venc,:root[data-modo=dark] .fqb.venc .fqv b{color:#ff8a8a}
+:root[data-modo=dark] .fqb.hoy,:root[data-modo=dark] .fqb.hoy .fqv{color:#5fd6a0}
+.fq .mxp.fpp{left:0;right:auto;min-width:210px;display:grid;gap:8px;padding:10px 12px;font-size:13px}
+.fq .mxp.fpp[hidden]{display:none}
+.fq .mxp.fpp input[type=date]{width:100%!important;height:34px;margin-top:4px}
+.fq .mxp.fpp .nx{justify-self:start;min-height:30px!important;height:30px!important;padding:0 10px!important;font-size:12.5px!important}
+@media(max-width:1200px){.pl5.pl3 col.k2{width:30%}.pl5.pl3 col.k4{width:32%}.pl5.pl3 col.k6{width:17%}.pl5.pl3 col.k5{width:21%}}
+@media(min-width:761px) and (max-width:1000px){.pl5.pl3 col.k2{width:30%}.pl5.pl3 col.k4{width:30%}.pl5.pl3 col.k6{width:18%}.pl5.pl3 col.k5{width:22%}
+  .fql{font-size:9px}.fqv b{font-size:13px}}
+@media(max-width:760px){.fqk{grid-template-columns:1fr 1fr}}

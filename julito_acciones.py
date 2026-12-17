@@ -59,7 +59,7 @@ de hoy del contexto (si un día de la semana ya pasó, es el de la semana que vi
 - agenda_radar: actualizar el radar de eventos ahora.
 - agenda_eliminar: borrar un evento ("buscar"). Usala apenas lo pidan, sin preguntar vos «¿confirmás?»: el sistema
   muestra el evento con un botón «Confirmar eliminación» y no borra nada hasta que lo toquen.
-- pieza_crear: una pieza nueva en la Planilla. "titulo", "formato" en MAYÚSCULAS (PLACA, CARRUSEL, REEL, WEB,
+- pieza_crear: una pieza nueva en la Planilla. "titulo", "formato" en MAYÚSCULAS (PLACA, CARRUSEL, REEL, WEB, CARPETA,
   YOUTUBE, DOCUMENTAL, HISTORIA…), "responsable" en MAYÚSCULAS como figura en el equipo, "fecha_entrega" (entrega de
   material) y "fecha_publicacion" si las dicen, "area" si la dicen.
 - pieza_actualizar: cambiar "estado", "responsable", "fecha_entrega" o "fecha_publicacion" de una pieza ("buscar").
