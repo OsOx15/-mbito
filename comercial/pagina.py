@@ -516,20 +516,43 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
                 st.caption(f"⚠ {a}")
 
 
+def _landing_enfoques() -> None:
+    """La landing pública de Enfoques 2027 (servidor.py la sirve en /ambito/enfoques-2027, sin login)."""
+    from agenda_editorial.pagina import _base_url
+
+    url = f"{_base_url()}/ambito/enfoques-2027"
+    c1, c2 = st.columns([1, 2], vertical_alignment="center")
+    with c1:
+        st.link_button("Abrir la landing", url, type="primary", icon=":material/open_in_new:", use_container_width=True)
+    with c2:
+        st.caption("Link para compartir (se abre sin iniciar sesión):")
+        st.code(url, language=None)
+    st.caption("Las consultas todavía no tienen formulario: el panel «Consultar» le propone al empresario un mensaje "
+               "para enviarle a su ejecutivo de cuenta.")
+    import streamlit.components.v1 as components
+
+    components.iframe("/ambito/enfoques-2027", height=720, scrolling=True)
+
+
 def mostrar() -> None:
     import iconos
 
-    modos = ["Presentación", "Documento Oficial (Word)"]
+    modos = ["Presentación", "Documento Oficial (Word)", "Landing Enfoques 2027"]
     if st.session_state.get("com_modo") not in modos:
         st.session_state["com_modo"] = modos[0]
     doc = st.session_state["com_modo"] == modos[1]
-    st.markdown(iconos.barra("Comercial · " + ("Documento oficial" if doc else "Presentaciones"),
-                             "Pegá el texto y descargá el Word membretado" if doc
-                             else "Pegá el texto, elegí el estilo y descargá el PDF", "comercial"),
-                unsafe_allow_html=True)
+    landing = st.session_state["com_modo"] == modos[2]
+    titulo, ayuda = (("Landing Enfoques 2027", "Mostrala en una reunión o compartí el link con la empresa") if landing
+                     else ("Documento oficial", "Pegá el texto y descargá el Word membretado") if doc
+                     else ("Presentaciones", "Pegá el texto, elegí el estilo y descargá el PDF"))
+    st.markdown(iconos.barra("Comercial · " + titulo, ayuda, "comercial"), unsafe_allow_html=True)
     st.segmented_control("¿Qué querés armar?", modos, key="com_modo", label_visibility="collapsed",
                          format_func=lambda m: {"Presentación": ":material/slideshow: Presentación",
-                                                "Documento Oficial (Word)": ":material/description: Documento Oficial (Word)"}[m])
+                                                "Documento Oficial (Word)": ":material/description: Documento Oficial (Word)",
+                                                "Landing Enfoques 2027": ":material/language: Landing Enfoques 2027"}[m])
+    if landing:
+        _landing_enfoques()
+        return
     if doc:
         from comercial import documento
 

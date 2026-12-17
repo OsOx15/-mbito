@@ -1,0 +1,300 @@
+/* Enfoques 2027 · interactividad de la landing comercial (sin dependencias). */
+(function () {
+  'use strict';
+
+  /* Contacto comercial: hoy no hay formulario (se arma más adelante en un Google Forms).
+     Cuando exista, pegar acá su dirección; si el formulario tiene un campo para el encuentro,
+     poner su id (entry.123456) en campoEncuentro y llega precargado. */
+  var CONTACTO = { formUrl: '', campoEncuentro: '' };
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var quieto = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- 1. Tres instancias ---------- */
+  var ETAPAS = {
+    antes: {
+      tit: 'La conversación empieza <em>antes del encuentro.</em>',
+      des: 'Instalamos el tema en la audiencia de negocios de Ámbito y presentamos a los participantes como voces de referencia del sector.',
+      items: [
+        ['Anuncio en ámbito.com', 'Nota de presentación del encuentro con textuales de los participantes.'],
+        ['Redes sociales', 'Dos posteos en los canales de Ámbito para convocar y anticipar la agenda.'],
+        ['Newsletter', 'Dos envíos a la base de suscriptores de negocios.']
+      ]
+    },
+    durante: {
+      tit: 'Presencia institucional <em>con rigor periodístico.</em>',
+      des: 'El panel presencial se amplifica en tiempo real con la transmisión y la cobertura del equipo especializado de Ámbito.',
+      items: [
+        ['Streaming en vivo', 'El encuentro completo, con la identidad audiovisual del ciclo.'],
+        ['Cobertura de cada panel', 'Seguimiento periodístico de cada intervención y de cada eje temático.'],
+        ['Entrevista uno a uno', 'Realizada por periodistas del staff de Negocios, con presencia de marca en placa.']
+      ]
+    },
+    despues: {
+      tit: 'Contenidos que <em>siguen circulando.</em>',
+      des: 'El encuentro se convierte en piezas que viven en el ecosistema de Ámbito y que la empresa puede sumar a sus propios canales.',
+      items: [
+        ['Edición especial', 'Publicación destacada en la home de Ámbito y nota de cada speaker.'],
+        ['Cápsulas audiovisuales', 'Los momentos clave de cada intervención, para YouTube y reels.'],
+        ['Sección ECOS de Enfoques', 'Contenidos con amplificación en redes sociales.']
+      ]
+    }
+  };
+
+  function mostrarEtapa(clave, foco) {
+    var d = ETAPAS[clave];
+    $$('.etapa').forEach(function (b) {
+      var si = b.dataset.etapa === clave;
+      b.setAttribute('aria-selected', si);
+      b.tabIndex = si ? 0 : -1;
+      if (si && foco) b.focus();
+    });
+    var p = $('#panel-etapa');
+    p.setAttribute('aria-labelledby', 't-' + clave);
+    p.classList.remove('entra');
+    p.innerHTML = '<div><p class="tit">' + d.tit + '</p><p class="des">' + d.des + '</p></div>' +
+      '<ul class="items">' + d.items.map(function (it) { return '<li><b>' + it[0] + '</b><span>' + it[1] + '</span></li>'; }).join('') + '</ul>';
+    void p.offsetWidth;
+    p.classList.add('entra');
+  }
+
+  /* ---------- 2. Previsualizador multiplataforma ---------- */
+  var IMG = 'enfoques-2027/';
+  var MOCKS = {
+    web: '<div class="mock"><div class="barra"><i></i><i></i><i></i><span class="url">ambito.com/ecos-de-enfoques</span></div>' +
+      '<div class="pag"><div class="seccion"><span>ECOS · Enfoques 2027</span><img src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
+      '<p class="tit-nota">“Lo que se decide en esta mesa llega a toda la cadena de valor”</p>' +
+      '<p class="baj">Entrevista uno a uno tras el panel central de Enfoques 2027: inversión, financiamiento y horizonte del sector.</p>' +
+      '<div class="foto" role="img" aria-label="Foto del encuentro en duotono cobalto"></div>' +
+      '<div class="firma"><span>Por <b>Staff de Negocios</b></span><span>·</span><span>Publicado en ámbito.com y newsletter</span></div></div></div>' +
+      '<p class="mock-pie">Así se publica la nota de cada speaker.</p>',
+    streaming: '<div class="mock"><div class="video"><span class="vivo"><i></i>EN VIVO</span>' +
+      '<div class="zocalo"><div class="z1"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div><div class="z2">ENFOQUES 2027</div></div>' +
+      '<div class="linea-t"><i></i></div></div></div>' +
+      '<p class="mock-pie">El panel en vivo, con los zócalos del ciclo.</p>',
+    youtube: '<div class="mock"><div class="video"><span class="play" aria-hidden="true"></span><div class="linea-t"><i style="width:12%"></i></div></div>' +
+      '<div class="yt-info"><b>Enfoques 2027 · Finanzas &amp; Inversiones: el panel completo</b>' +
+      '<div class="canal"><i aria-hidden="true"></i><span><b>Ámbito</b><br>Canal oficial</span></div>' +
+      '<div class="yt-caps"><span>Panel completo</span><span>Cápsula 1</span><span>Cápsula 2</span><span>Entrevista</span></div></div></div>' +
+      '<p class="mock-pie">El panel completo y las cápsulas con los momentos clave.</p>',
+    redes: '<div class="mock cel"><div class="pantalla"><div class="post-top"><i aria-hidden="true"></i><b>ambito</b></div>' +
+      '<div class="placa"><img src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques">' +
+      '<q>Los grandes desafíos ya no admiten una sola mirada.</q>' +
+      '<div class="quien"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div></div>' +
+      '<p class="post-pie"><b>ambito</b> Una de las frases que dejó el panel de Energía &amp; Minería en Enfoques 2027.</p></div></div>' +
+      '<p class="mock-pie">Placa de perspectiva para Instagram y LinkedIn.</p>',
+    newsletter: '<div class="mock mail"><div class="cab"><b>De:</b> Ámbito · Negocios<br><b>Para:</b> suscriptores<span class="asunto">Enfoques 2027: lo que dejó el panel de Real Estate</span></div>' +
+      '<div class="banda"><img src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques"><p>Un mismo desafío. <em>Múltiples perspectivas.</em></p></div>' +
+      '<div class="cuerpo-mail">Los protagonistas del sector analizaron crédito, costos y nuevas demandas. Leé las entrevistas y mirá las cápsulas del encuentro.<br><a href="#ecosistema" tabindex="-1">Leer en ámbito.com</a></div></div>' +
+      '<p class="mock-pie">Envío a la base de suscriptores de negocios.</p>'
+  };
+
+  function mostrarPlataforma(clave, foco) {
+    $$('.plat').forEach(function (b) {
+      var si = b.dataset.plat === clave;
+      b.setAttribute('aria-selected', si);
+      b.tabIndex = si ? 0 : -1;
+      if (si && foco) b.focus();
+    });
+    var e = $('#escenario');
+    e.innerHTML = '<div class="entra" style="width:100%;display:grid;justify-items:center">' + MOCKS[clave] + '</div>';
+  }
+
+  /* navegación con flechas entre pestañas */
+  function flechas(selector, atributo, fn) {
+    $$(selector).forEach(function (b, i, todos) {
+      b.addEventListener('click', function () { fn(b.dataset[atributo]); });
+      b.addEventListener('keydown', function (ev) {
+        var d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+        if (!d) return;
+        ev.preventDefault();
+        var sig = todos[(i + d + todos.length) % todos.length];
+        fn(sig.dataset[atributo], true);
+      });
+    });
+  }
+
+  /* ---------- 3. Agenda 2027 (fechas y nombres de la presentación aprobada) ---------- */
+  var EJES = { negocios: 'Estrategia y negocios', futuro: 'Sostenibilidad y futuro' };
+  var MESES = ['abril', 'mayo', 'junio', 'agosto', 'septiembre', 'noviembre'];
+  var INCLUYE = [
+    'Panel presencial moderado por periodistas del staff de Negocios.',
+    'Streaming en vivo y presencia de marca en placa.',
+    'Entrevista uno a uno para la sección ECOS de Enfoques.',
+    'Nota del speaker, cápsulas audiovisuales y placas para redes.'
+  ];
+  var AGENDA = [
+    { d: 15, mes: 'abril', nombre: 'Futuro Sostenible', eje: 'futuro', des: 'Estrategias ESG, descarbonización, economía circular y nuevos estándares para acceder a financiamiento verde.', aud: 'Directores de sustentabilidad, asuntos corporativos y finanzas; inversores de impacto y referentes institucionales.' },
+    { d: 22, mes: 'abril', nombre: 'CannaB2B', eje: 'negocios', des: 'Marco regulatorio, desarrollo productivo, biotecnología y oportunidades de exportación de una industria en expansión.', aud: 'Empresas de la cadena productiva, laboratorios, inversores, especialistas regulatorios y funcionarios del sector.' },
+    { d: 5, mes: 'mayo', nombre: 'Finanzas & Inversiones', eje: 'negocios', des: 'Mercado de capitales, crédito corporativo, coyuntura macroeconómica y asignación de capital para 2027.', aud: 'CFOs, bancos, sociedades de bolsa, fondos de inversión, aseguradoras y family offices.' },
+    { d: 19, mes: 'mayo', nombre: 'Riesgos & Seguros', eje: 'negocios', des: 'Gestión de la incertidumbre, ciberseguridad, cobertura climática y transformación digital de la industria aseguradora.', aud: 'Aseguradoras, brokers, gerentes de riesgo, áreas legales y de tecnología de grandes empresas.' },
+    { d: 9, mes: 'junio', nombre: 'Turismo 360°', eje: 'negocios', des: 'Conectividad, inversión hotelera, experiencias de alto valor y posicionamiento internacional de los destinos argentinos.', aud: 'Cadenas hoteleras, aerolíneas, operadores, desarrolladores y organismos de promoción turística.' },
+    { d: 23, mes: 'junio', nombre: 'Innovación & IA', eje: 'futuro', des: 'Inteligencia artificial aplicada a la productividad, talento, automatización y nuevos modelos de negocio.', aud: 'CEOs, CTOs, líderes de transformación digital, startups, fondos de capital emprendedor y academia.' },
+    { d: 12, mes: 'agosto', nombre: 'Movilidad Sostenible', eje: 'futuro', des: 'Electromovilidad, logística eficiente, infraestructura de carga y transición energética aplicada al transporte.', aud: 'Automotrices, empresas de logística, energía e infraestructura, flotas corporativas y gobiernos locales.' },
+    { d: 9, mes: 'septiembre', nombre: 'Real Estate', eje: 'negocios', des: 'Desarrollos urbanos, crédito hipotecario, costos de construcción y nuevas demandas de espacios corporativos y residenciales.', aud: 'Desarrolladores, constructoras, bancos, brokers inmobiliarios, inversores y estudios de arquitectura.' },
+    { d: 30, mes: 'septiembre', nombre: 'Energía & Minería', eje: 'futuro', des: 'Vaca Muerta, litio, cobre, infraestructura energética y el rol de la Argentina en la transición global.', aud: 'Operadoras, mineras, proveedores de servicios, inversores, cámaras sectoriales y funcionarios provinciales.' },
+    { d: 17, mes: 'noviembre', nombre: 'Cita de CEOs', eje: 'negocios', des: 'El encuentro de cierre con los principales referentes empresariales para proyectar la agenda económica 2028.', aud: 'CEOs y presidentes de compañías líderes de distintas industrias.' }
+  ];
+  var filtro = { eje: 'todos', mes: 'todos' }, abierto = null;
+  var cap = function (m) { return m.charAt(0).toUpperCase() + m.slice(1); };
+  var tema = function (e) { return e.d + ' de ' + e.mes + ' · ' + e.nombre; };
+
+  function chips() {
+    var ejes = [['todos', 'Todos los ejes']].concat(Object.keys(EJES).map(function (k) { return [k, EJES[k]]; }));
+    $('#f-eje').innerHTML = ejes.map(function (x) { return '<button class="chip" type="button" data-eje="' + x[0] + '" aria-pressed="' + (filtro.eje === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    var meses = [['todos', 'Todo el año']].concat(MESES.map(function (m) { return [m, cap(m)]; }));
+    $('#f-mes').innerHTML = meses.map(function (x) { return '<button class="chip" type="button" data-mes="' + x[0] + '" aria-pressed="' + (filtro.mes === x[0]) + '">' + x[1] + '</button>'; }).join('');
+  }
+
+  function columnas(g) {
+    return getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+  }
+
+  function agenda() {
+    var g = $('#grilla');
+    var lista = AGENDA.filter(function (e) {
+      return (filtro.eje === 'todos' || e.eje === filtro.eje) && (filtro.mes === 'todos' || e.mes === filtro.mes);
+    });
+    if (abierto !== null && lista.indexOf(AGENDA[abierto]) < 0) abierto = null;
+    $('#cuenta').textContent = lista.length === 1 ? '1 encuentro' : lista.length + ' encuentros' + (lista.length === AGENDA.length ? ' en 2027' : '');
+    if (!lista.length) { g.innerHTML = '<p class="vacio-agenda">No hay encuentros con ese eje en ese mes. Probá con «Todo el año».</p>'; return; }
+    g.innerHTML = lista.map(function (e) {
+      var i = AGENDA.indexOf(e);
+      return '<button class="enc" type="button" data-i="' + i + '" aria-expanded="' + (abierto === i) + '" aria-controls="detalle-agenda">' +
+        '<span class="fecha">' + e.d + ' | ' + cap(e.mes) + '</span><span class="nombre">' + esc(e.nombre) + '</span>' +
+        '<span class="eje">' + EJES[e.eje] + '<span class="flecha" aria-hidden="true">↓</span></span></button>';
+    }).join('');
+    if (abierto === null) return;
+    /* el detalle se abre a lo ancho, debajo de la fila del encuentro elegido */
+    var n = columnas(g), pos = lista.indexOf(AGENDA[abierto]);
+    var fin = Math.min(lista.length, (Math.floor(pos / n) + 1) * n);
+    var e = AGENDA[abierto], det = document.createElement('div');
+    det.className = 'detalle';
+    det.id = 'detalle-agenda';
+    det.innerHTML = '<div><h4>' + e.d + ' de ' + e.mes + ' · ' + EJES[e.eje] + '</h4><p class="des">' + esc(e.des) + '</p>' +
+      '<button class="btn btn-1" type="button" data-consulta="' + esc(tema(e)) + '">Consultar por este encuentro <span class="fl" aria-hidden="true">→</span></button></div>' +
+      '<div><h4>Qué incluye</h4><ul>' + INCLUYE.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h4>Perfil de audiencia</h4><p class="aud">' + esc(e.aud) + '</p></div>';
+    g.insertBefore(det, g.children[fin] || null);
+  }
+
+  /* ---------- 4. Panel de consulta (sin formulario por ahora) ---------- */
+  var ultimoFoco = null;
+  function abrirConsulta(topico) {
+    ultimoFoco = document.activeElement;
+    var t = topico || '';
+    $('#c-titulo').innerHTML = t ? 'Enfoques 2027 · <em>' + esc(t.split(' · ').pop()) + '</em>' : 'Sumá tu empresa a <em>Enfoques 2027.</em>';
+    $('#c-intro').textContent = t
+      ? 'Encuentro del ' + t.split(' · ')[0] + '. Esto es lo que te compartimos para avanzar:'
+      : 'Contanos qué encuentros te interesan y te compartimos:';
+    var msj = 'Hola, me interesa participar en Enfoques 2027' + (t ? ' · ' + t : '') + '. ¿Me comparten disponibilidad y el detalle de la propuesta Marca + speaker?';
+    var paso = $('#c-paso');
+    if (CONTACTO.formUrl) {
+      var url = CONTACTO.formUrl;
+      if (CONTACTO.campoEncuentro && t) url += (url.indexOf('?') < 0 ? '?' : '&') + CONTACTO.campoEncuentro + '=' + encodeURIComponent(t);
+      paso.innerHTML = '<p>Completá el formulario y el equipo comercial de Ámbito se pone en contacto.</p>' +
+        '<a class="btn btn-1" href="' + esc(url) + '" target="_blank" rel="noopener">Completar la consulta <span class="fl" aria-hidden="true">→</span></a>';
+    } else {
+      paso.innerHTML = '<p>Para avanzar, enviale este mensaje a tu ejecutivo de cuenta de Ámbito:</p>' +
+        '<textarea id="c-msj" readonly aria-label="Mensaje para el equipo comercial">' + esc(msj) + '</textarea>' +
+        '<button class="btn btn-1" type="button" id="c-copiar">Copiar el mensaje</button><span class="ok" id="c-ok" role="status"></span>';
+      $('#c-copiar').addEventListener('click', copiar);
+    }
+    var v = $('#velo'), c = $('#consulta');
+    v.hidden = false; c.hidden = false;
+    requestAnimationFrame(function () { v.classList.add('abierto'); c.classList.add('abierto'); });
+    document.body.classList.add('trabado');
+    setTimeout(function () { $('#c-cerrar').focus(); }, quieto ? 0 : 60);
+  }
+
+  function cerrarConsulta() {
+    var v = $('#velo'), c = $('#consulta');
+    if (c.hidden) return;
+    v.classList.remove('abierto'); c.classList.remove('abierto');
+    document.body.classList.remove('trabado');
+    setTimeout(function () { v.hidden = true; c.hidden = true; }, quieto ? 0 : 450);
+    if (ultimoFoco && ultimoFoco.focus) ultimoFoco.focus();
+  }
+
+  function copiar() {
+    var ta = $('#c-msj'), ok = $('#c-ok');
+    var listo = function () { ok.textContent = 'Copiado. Pegalo en tu mail o WhatsApp.'; };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(ta.value).then(listo, function () { ta.select(); document.execCommand('copy'); listo(); });
+    } else { ta.select(); document.execCommand('copy'); listo(); }
+  }
+
+  /* foco atrapado dentro del panel mientras está abierto */
+  document.addEventListener('keydown', function (ev) {
+    var c = $('#consulta');
+    if (c.hidden) return;
+    if (ev.key === 'Escape') { cerrarConsulta(); return; }
+    if (ev.key !== 'Tab') return;
+    var f = $$('button, a[href], textarea', c).filter(function (x) { return x.offsetParent !== null; });
+    if (!f.length) return;
+    if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
+    else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+  });
+
+  /* ---------- 5. Micro-interacciones: aparición, progreso de lectura y sección activa ---------- */
+  function aparecer() {
+    var els = $$('.aparece');
+    if (quieto || !('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('visible'); }); return; }
+    var io = new IntersectionObserver(function (ent) {
+      ent.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('visible'); io.unobserve(x.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    els.forEach(function (e, i) { e.style.transitionDelay = (i % 4) * 70 + 'ms'; io.observe(e); });
+  }
+
+  function lectura() {
+    var b = $('#progreso'), nav = $('#nav'), links = $$('.nav ul a'), pend = false;
+    var secciones = links.map(function (a) { return $(a.getAttribute('href')); });
+    function pintar() {
+      pend = false;
+      var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+      b.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, h.scrollTop / max) : 0) + ')';
+      nav.classList.toggle('con-sombra', h.scrollTop > 8);
+      var actual = -1;
+      secciones.forEach(function (s, i) { if (s && s.getBoundingClientRect().top < 140) actual = i; });
+      links.forEach(function (a, i) { a.classList.toggle('activo', i === actual); });
+    }
+    window.addEventListener('scroll', function () { if (!pend) { pend = true; requestAnimationFrame(pintar); } }, { passive: true });
+    pintar();
+  }
+
+  /* ---------- inicio ---------- */
+  document.addEventListener('click', function (ev) {
+    var c = ev.target.closest('[data-consulta]');
+    if (c) { abrirConsulta(c.dataset.consulta); return; }
+    var en = ev.target.closest('.enc');
+    if (en) {
+      var i = +en.dataset.i;
+      abierto = abierto === i ? null : i;
+      agenda();
+      var b = $('.enc[data-i="' + i + '"]');
+      if (b) b.focus({ preventScroll: true });
+      return;
+    }
+    var ch = ev.target.closest('.chip');
+    if (ch) {
+      if (ch.dataset.eje) filtro.eje = ch.dataset.eje;
+      if (ch.dataset.mes) filtro.mes = ch.dataset.mes;
+      chips(); agenda();
+      var mismo = $('.chip[data-' + (ch.dataset.eje ? 'eje' : 'mes') + '="' + (ch.dataset.eje || ch.dataset.mes) + '"]');
+      if (mismo) mismo.focus({ preventScroll: true });
+    }
+  });
+  $('#velo').addEventListener('click', cerrarConsulta);
+  $('#c-cerrar').addEventListener('click', cerrarConsulta);
+  var ancho = window.innerWidth;
+  window.addEventListener('resize', function () { if (abierto !== null && window.innerWidth !== ancho) { ancho = window.innerWidth; agenda(); } });
+
+  flechas('.etapa', 'etapa', mostrarEtapa);
+  flechas('.plat', 'plat', mostrarPlataforma);
+  mostrarEtapa('antes');
+  mostrarPlataforma('web');
+  chips(); agenda();
+  aparecer(); lectura();
+})();

@@ -69,6 +69,39 @@ async def estatico(request):
     return FileResponse(ESTATICOS / nombre, media_type=tipo, headers={"Cache-Control": cache})
 
 
+# ---------------------------------------------------------------- Landing pública de Enfoques 2027
+# Se comparte por link con empresarios: no pide sesión. Sirve solo la página y la lista cerrada de archivos de abajo.
+LANDING = CARPETA / "comercial" / "landing"
+KIT = CARPETA / "brand_kit" / "assets"
+ARCHIVOS_ENFOQUES = {
+    "enfoques_2027.css": LANDING / "enfoques_2027.css",
+    "enfoques_2027.js": LANDING / "enfoques_2027.js",
+    "recorrido_debate.jpg": LANDING / "img" / "recorrido_debate.jpg",
+    "experiencia_duotono.jpg": LANDING / "img" / "experiencia_duotono.jpg",
+    "logo_ambito_blanco.png": KIT / "logo_ambito_blanco.png",
+    "logo_enfoques_blanco.png": KIT / "logo_enfoques_blanco.png",
+    "logo_enfoques_azul.png": KIT / "logo_enfoques_azul.png",
+    "lente_isotipo_color_sobre_cobalto.svg": KIT / "tramas" / "lente_isotipo_color_sobre_cobalto.svg",
+    "arcos_proposito_con_rotulos.svg": KIT / "tramas" / "arcos_proposito_con_rotulos.svg",
+    "arcos_cierre.svg": KIT / "tramas" / "arcos_cierre.svg",
+}
+TIPOS_ENFOQUES = {".css": "text/css", ".js": "application/javascript", ".svg": "image/svg+xml"}
+
+
+async def landing_enfoques(_request):
+    return FileResponse(LANDING / "enfoques_2027.html", media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex, nofollow"})
+
+
+async def archivo_enfoques(request):
+    ruta = ARCHIVOS_ENFOQUES.get(request.path_params["nombre"])
+    if ruta is None or not ruta.is_file():
+        return JSONResponse({"error": "no encontrado"}, status_code=404)
+    # css y js sin caché larga (cambian con la landing); imágenes y logos, un día
+    cache = "no-cache" if ruta.suffix in (".css", ".js") else f"public, max-age={UN_DIA}"
+    return FileResponse(ruta, media_type=TIPOS_ENFOQUES.get(ruta.suffix), headers={"Cache-Control": cache})
+
+
 MAXIMO_PLANILLA = 2_000_000  # bytes: la pauta entera pesa unos pocos KB
 
 
@@ -713,6 +746,8 @@ app = st.App(
         Route("/ambito/a/{tipo}/{nombre}", asset, methods=["GET"]),
         Route("/ambito/agenda/{calendario}.ics", agenda_ics, methods=["GET", "HEAD"]),
         Route("/ambito/api/agenda/cron", agenda_cron, methods=["GET", "POST"]),
+        Route("/ambito/enfoques-2027", landing_enfoques, methods=["GET", "HEAD"]),
+        Route("/ambito/enfoques-2027/{nombre}", archivo_enfoques, methods=["GET", "HEAD"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
