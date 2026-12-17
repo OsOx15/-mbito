@@ -81,6 +81,12 @@ ARCHIVOS_ENFOQUES = {
     "logo_ambito_azul.png": KIT / "logo_ambito_azul.png",
     "logo_enfoques_blanco.png": KIT / "logo_enfoques_blanco.png",
     "logo_enfoques_azul.png": KIT / "logo_enfoques_azul.png",
+    # logo de Enfoques sin la barra interna (variante de la landing; el kit queda igual) y avatar del canal
+    "enfoques_logo_azul.png": LANDING / "img" / "enfoques_logo_azul.png",
+    "enfoques_logo_blanco.png": LANDING / "img" / "enfoques_logo_blanco.png",
+    "logo_ambito_blanco.png": KIT / "logo_ambito_blanco.png",
+    # foto completa de la sala para el visor panorámico del recorrido
+    "recorrido_sala.jpg": LANDING / "img" / "recorrido_sala.jpg",
     # intro y outro oficiales de Enfoques, en loop liviano para los mockups de YouTube y Redes
     "enfoques_youtube.mp4": LANDING / "video" / "enfoques_youtube.mp4",
     "enfoques_youtube.jpg": LANDING / "video" / "enfoques_youtube.jpg",

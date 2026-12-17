@@ -21,7 +21,7 @@
     <a class="marca" href="#inicio" aria-label="Enfoques 2027, de Ámbito: volver al inicio">
       <img class="logo m-ambito" src="enfoques-2027/logo_ambito_azul.png" alt="ámbito" width="80" height="22">
       <span class="sep" aria-hidden="true"></span>
-      <img class="logo m-enfoques" src="enfoques-2027/logo_enfoques_azul.png" alt="Enfoques" width="130" height="15">
+      <img class="logo m-enfoques" src="enfoques-2027/enfoques_logo_azul.png" alt="Enfoques" width="128" height="15">
     </a>
     <nav aria-label="Secciones">
       <ul>
@@ -53,19 +53,19 @@
           <a class="btn btn-2" href="#agenda">Ver la agenda 2027 <span class="fl" aria-hidden="true">→</span></a>
         </div>
       </div>
-      <svg class="iso" id="iso-hero" viewBox="45 85 310 230" aria-hidden="true" focusable="false">
-        <defs><clipPath id="cl-hero"><circle class="izq" cx="160" cy="200" r="110"/></clipPath></defs>
-        <g clip-path="url(#cl-hero)"><circle class="lente der" cx="240" cy="200" r="110"/></g>
-        <circle class="ci izq" cx="160" cy="200" r="110"/>
-        <circle class="ci der" cx="240" cy="200" r="110"/>
-        <circle class="punto" cx="200" cy="200" r="18"/>
-      </svg>
+      <div class="iso3d" id="iso-hero" aria-hidden="true">
+        <div class="deriva"><div class="giro">
+          <svg class="aro izq" viewBox="45 85 310 230" focusable="false"><circle cx="160" cy="200" r="110"/></svg>
+          <svg class="aro der" viewBox="45 85 310 230" focusable="false"><circle cx="240" cy="200" r="110"/></svg>
+          <span class="nucleo"></span>
+        </div></div>
+      </div>
     </div>
     <div class="kpis">
-      <div class="kpi filete aparece"><b>6</b><span>temporadas de Ámbito Debate como antecedente</span></div>
-      <div class="kpi filete aparece"><b>+400</b><span>empresarios, referentes y protagonistas de la economía</span></div>
-      <div class="kpi filete aparece"><b>10</b><span>encuentros presenciales a lo largo de 2027</span></div>
-      <div class="kpi filete aparece"><b>3</b><span>instancias por participación: antes, durante y después</span></div>
+      <div class="kpi filete aparece"><b data-cuenta="6">6</b><span>temporadas de Ámbito Debate como antecedente</span></div>
+      <div class="kpi filete aparece"><b data-cuenta="+400">+400</b><span>empresarios, referentes y protagonistas de la economía</span></div>
+      <div class="kpi filete aparece"><b data-cuenta="10">10</b><span>encuentros presenciales a lo largo de 2027</span></div>
+      <div class="kpi filete aparece"><b data-cuenta="3">3</b><span>instancias por participación: antes, durante y después</span></div>
     </div>
   </div>
 </section>
@@ -74,7 +74,10 @@
 <section class="blanco" id="recorrido">
   <div class="envase dos">
     <figure class="marco aparece">
+      <button class="abrir-sala" type="button" id="abrir-sala" aria-label="Explorar la sala de Ámbito Debate en un visor panorámico">
       <img src="enfoques-2027/recorrido_debate.jpg" alt="Un encuentro de Ámbito Debate: el público, las cámaras y la entrevista en el set" width="660" height="528" loading="lazy">
+      <span class="badge-sala"><i aria-hidden="true"></i>Explorar sala · 360°</span>
+      </button>
       <figcaption><b>Ámbito Debate</b> · seis temporadas de encuentros con la economía real.</figcaption>
     </figure>
     <div class="cuerpo aparece">
@@ -116,7 +119,7 @@
   <div class="envase">
     <div class="cab-doble aparece">
       <div><span class="volanta">El recorrido de una empresa en Enfoques</span>
-      <h2>Un momento, <em>tres instancias.</em></h2></div>
+      <h2 class="dos-lineas">Un momento, <em>tres instancias.</em></h2></div>
       <p class="lead">Cada participación funciona como una campaña de posicionamiento: la conversación empieza antes del encuentro y sigue circulando mucho después.</p>
     </div>
     <div class="tablero aparece">
@@ -176,7 +179,7 @@
   <div class="envase rejilla">
     <div class="aparece">
       <span class="volanta">La propuesta</span>
-      <h2>Una conversación que llega <em>mucho más lejos.</em></h2>
+      <h2 class="tit-propuesta"><span class="l1">Una conversación que</span> <span class="l2">llega <em>mucho más</em></span> <em class="lejos">lejos.</em></h2>
       <p class="lead">Tu marca y tu speaker, con el respaldo de un medio líder en economía y negocios.</p>
       <div class="alcance">
         <div class="filete aparece"><b>Antes</b><span>Instalamos el tema.</span></div>
@@ -209,7 +212,7 @@
       <div class="aparece">
         <h2>Ámbito conecta. <em>Ámbito impulsa.</em></h2>
         <p class="lead">Conectamos a quienes toman decisiones y lideran organizaciones; impulsamos sus ideas, sus proyectos y su visión a través de nuestro ecosistema de comunicación.</p>
-        <img class="logo firma-enfoques" src="enfoques-2027/logo_enfoques_blanco.png" alt="Enfoques" width="164" height="19">
+        <img class="logo firma-enfoques" src="enfoques-2027/enfoques_logo_blanco.png" alt="Enfoques" width="162" height="19">
         <p class="frase">Conecta <em>e</em> Impulsa</p>
       </div>
       <svg class="iso" id="iso-cierre" data-iso="scroll" viewBox="45 85 310 230" aria-hidden="true" focusable="false">
@@ -240,14 +243,31 @@
   <div class="contenido">
     <h3 id="c-titulo"></h3>
     <p class="intro" id="c-intro"></p>
-    <ul>
-      <li>Disponibilidad de cupos para el encuentro.</li>
-      <li>El detalle de la participación Marca + speaker en las tres instancias.</li>
-      <li>Una reunión con el equipo comercial para ajustarla a tu empresa.</li>
-    </ul>
-    <div class="paso" id="c-paso"></div>
+    <fieldset class="c-encuentros">
+      <legend>Encuentros de interés <span id="c-cuantos"></span></legend>
+      <div id="c-fechas"></div>
+    </fieldset>
+    <label class="c-label" for="c-idea">Contanos qué idea, tema o enfoque imaginás para tu empresa en Enfoques 2027</label>
+    <textarea id="c-idea" rows="4" placeholder="Por ejemplo: queremos contar nuestro plan de inversión 2027 en el panel de Finanzas &amp; Inversiones."></textarea>
+    <div class="c-acciones">
+      <a class="btn btn-1" id="c-mail" href="#">Enviar consulta por correo <span class="fl" aria-hidden="true">→</span></a>
+      <button class="btn-txt" type="button" id="c-copiar">Copiar mensaje</button>
+    </div>
+    <p class="c-ayuda" id="c-ok" role="status"></p>
   </div>
 </aside>
+
+<!-- Visor de la sala de Ámbito Debate -->
+<div class="sala" id="sala" role="dialog" aria-modal="true" aria-labelledby="sala-tit" hidden>
+  <div class="sala-cab">
+    <p id="sala-tit"><b>Ámbito Debate</b> · Recorré la sala, del público al set.</p>
+    <button class="cerrar" type="button" id="sala-cerrar" aria-label="Cerrar el visor">✕</button>
+  </div>
+  <div class="sala-marco" id="sala-marco" tabindex="0" aria-label="Foto de la sala. Arrastrá o usá las flechas para recorrerla.">
+    <img id="sala-img" src="enfoques-2027/recorrido_sala.jpg" alt="La sala de Ámbito Debate: el público sentado, las cámaras, las luces y la entrevista en el set" width="700" height="780" draggable="false">
+  </div>
+  <div class="sala-pie"><span class="sala-pista">Arrastrá para recorrer la sala</span><span class="sala-riel" aria-hidden="true"><i id="sala-pos"></i></span></div>
+</div>
 
 <script src="enfoques-2027/enfoques_2027.js" defer></script>
 </body>
