@@ -334,3 +334,89 @@ body.trabado{overflow:hidden}
 .cab-agenda .filtros{justify-items:end}
 .cab-agenda .grupo{justify-content:flex-end}
 @media(max-width:1000px){.cab-agenda{flex-wrap:wrap}.cab-agenda .filtros{justify-items:start}.cab-agenda .grupo{justify-content:flex-start}}
+
+/* ================= Ajustes v3 ================= */
+
+/* Regla de marca: «enfoque» / «Enfoques» resalta siempre (serif itálica, cobalto sobre claro, cian sobre cobalto) */
+.brand-enfoque{font-family:var(--serif);font-style:italic;font-weight:600;color:var(--cobalto);box-shadow:inset 0 -.09em 0 var(--cian)}
+.oscuro .brand-enfoque,.consulta .brand-enfoque,.precio-bloque .brand-enfoque,.mail .banda .brand-enfoque,.zocalo .z2 .brand-enfoque,.reel .brand-enfoque{color:var(--cian);box-shadow:inset 0 -.09em 0 rgba(127,205,229,.5)}
+h1 .brand-enfoque,h2 .brand-enfoque,h3 .brand-enfoque{font-weight:600}
+.volanta .brand-enfoque,.zocalo .z2 .brand-enfoque,.mock .seccion .brand-enfoque{letter-spacing:.06em}
+
+/* 2. hero: titular en tres renglones como máximo */
+@media(min-width:861px){.hero .rejilla{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}}
+.hero h1{font-size:clamp(36px,4.1vw,58px);line-height:1.08;max-width:19ch}
+.hero h1 .l1{display:block;text-wrap:balance}
+.hero h1 em{white-space:nowrap}
+@media(min-width:861px){.hero .iso{max-width:380px}}
+@media(max-width:520px){.hero h1 em{white-space:normal}}
+
+/* 1. foto del recorrido: el set y la entrevista, anclados a la derecha */
+.marco img{aspect-ratio:5/4;object-position:92% center}
+
+/* 4. tres instancias: encabezado sobre cobalto y tablero claro con los entregables */
+.tablero{margin-top:clamp(32px,4vw,52px);background:var(--blanco);color:var(--tinta);box-shadow:0 28px 60px rgba(0,0,0,.18)}
+.tablero .etapas{margin:0;gap:0;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--papel);border-bottom:1px solid var(--regla)}
+.tablero .etapa{border-top:0;padding:20px clamp(18px,2.4vw,32px) 18px;transition:background .25s}
+.tablero .etapa+.etapa{box-shadow:inset 1px 0 0 var(--regla)}
+.tablero .etapa::before{top:0;height:3px;background:var(--cobalto)}
+.tablero .etapa .num{color:var(--cobalto)}
+.tablero .etapa .nom{color:var(--tinta2)}
+.tablero .etapa:hover{background:var(--blanco)}
+.tablero .etapa:hover .nom{color:var(--cobalto)}
+.tablero .etapa[aria-selected=true]{background:var(--blanco)}
+.tablero .etapa[aria-selected=true] .nom{color:var(--cobalto)}
+.tablero .panel-etapa{margin:0;padding:clamp(24px,3vw,44px) clamp(20px,3vw,44px);min-height:0}
+.tablero .panel-etapa .tit{color:var(--cobalto)}
+.tablero .panel-etapa .tit em{color:var(--cobalto)}
+.tablero .panel-etapa .des{color:var(--tinta2)}
+.tablero .items{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tablero .items li{border-top:2px solid var(--cobalto);padding-top:12px}
+.tablero .items b{color:var(--tinta);font-size:19px}
+.tablero .items span{color:var(--tinta2);font-size:15px}
+.tablero .panel-etapa{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+.tablero :focus-visible{outline-color:var(--cobalto)}
+@media(max-width:860px){.tablero .items{grid-template-columns:1fr}.tablero .panel-etapa{grid-template-columns:1fr}}
+@media(max-width:520px){.tablero .etapa{padding:16px 12px}.tablero .etapa .nom{font-size:22px}}
+
+/* 5. clips reales de intro y outro en YouTube y Redes */
+.video.con-clip{background:#06122A}
+.video.con-clip::after{display:none}
+.video video,.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mock.cel{max-width:280px}
+.reel{position:relative;aspect-ratio:9/16;background:#06122A;overflow:hidden}
+.reel-top{position:absolute;z-index:2;top:12px;left:14px;font:700 15px/1 var(--sans);color:var(--blanco)}
+.reel-pie{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:flex-end;padding:40px 14px 14px;background:linear-gradient(transparent,rgba(6,18,42,.85));color:var(--blanco)}
+.reel-pie .av{flex:none;width:28px;height:28px;border-radius:50%;background:var(--cobalto);box-shadow:0 0 0 2px var(--blanco)}
+.reel-pie p{font-size:14px;line-height:1.4}
+
+/* 6. agenda: barra de filtros alineada, con rótulo por fila */
+.cab-agenda{display:block}
+.cab-agenda h2 em{display:inline}
+.barra-filtros{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;align-items:center;margin-top:28px;padding:16px 18px;background:var(--blanco);box-shadow:inset 0 0 0 1px var(--regla)}
+.barra-filtros .rot{font:700 14px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--cobalto);min-width:48px}
+.barra-filtros .grupo{justify-content:flex-start}
+.chip .cant{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;font-size:14px;background:rgba(2,42,170,.08);color:var(--cobalto)}
+.chip[aria-pressed=true] .cant{background:rgba(255,255,255,.18);color:var(--blanco)}
+.chip:disabled{opacity:.38;cursor:not-allowed;box-shadow:inset 0 0 0 1px rgba(2,42,170,.08)}
+.chip:disabled:hover{color:var(--tinta2)}
+@media(max-width:600px){.barra-filtros{grid-template-columns:1fr;padding:14px}.barra-filtros .rot{margin-top:4px}}
+
+/* 7. propuesta: frases cortas y precio que se descubre */
+.alcance b{font-size:22px}
+.alcance span{font:italic 400 18px/1.35 var(--serif);color:var(--tinta)}
+.precio-velo{position:relative}
+.precio b,.precio span{transition:filter .9s var(--curva),opacity .9s var(--curva)}
+.precio-bloque .incluye,.precio-bloque .btn-1,.precio-bloque .nota{transition:opacity .7s var(--curva),transform .7s var(--curva)}
+.precio-bloque.cerrado .precio b,.precio-bloque.cerrado .precio span{filter:blur(16px);opacity:.55;user-select:none}
+.precio-bloque.cerrado .incluye,.precio-bloque.cerrado .btn-1,.precio-bloque.cerrado .nota{opacity:0;transform:translateY(10px);pointer-events:none}
+.precio-bloque.revelado .incluye{transition-delay:.25s}
+.precio-bloque.revelado .btn-1{transition-delay:.4s}
+.precio-bloque.revelado .nota{transition-delay:.5s}
+.ver-precio{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 26px;background:var(--blanco);color:var(--cobalto);font:700 15px/1 var(--sans);letter-spacing:.03em;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:background .2s}
+.ver-precio:hover{background:var(--hielo)}
+.precio-bloque:not(.cerrado) .ver-precio{display:none}
+.precio b{font-variant-numeric:tabular-nums}
+/* la marca va siempre en línea con su frase, aunque caiga dentro de un span con estilo de bloque */
+span.brand-enfoque{display:inline!important;margin:0!important;padding:0!important;background:none!important;max-width:none!important;font-size:inherit!important;line-height:inherit!important;letter-spacing:inherit}
+.mail .cuerpo-mail span .brand-enfoque,.mock .seccion .brand-enfoque{color:inherit}

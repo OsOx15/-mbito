@@ -543,19 +543,20 @@ def _landing_enfoques() -> None:
     a = h.escape(url, quote=True)
     st.html(f"""<div class="amb-lp">
   <div class="amb-lp-curvas" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="pt"></i></div>
-  <div class="amb-lp-texto">
-    <span class="amb-lp-volanta">Plan comercial 2027</span>
-    <a class="amb-lp-marca" href="{a}" target="_blank" rel="noopener" title="Abrir Enfoques 2027 en una pestaña nueva">
-      <img class="logo" src="{LANDING_RUTA}/logo_enfoques_blanco.png" alt="Enfoques">
-      <span class="anio">2027</span>
-    </a>
-    <p class="amb-lp-tit">El futuro no tiene un solo enfoque. <em>Por eso, los reunimos.</em></p>
-    <p class="amb-lp-sub">La experiencia completa para recorrer con la empresa en una reunión, o para mandarle por link: se abre sin iniciar sesión.</p>
-    <ul class="amb-lp-chips"><li>10 encuentros 2027</li><li>Recorrido Antes / Durante / Después</li><li>Propuesta comercial interactiva</li></ul>
+  <div class="amb-lp-grid">
+    <div class="amb-lp-texto">
+      <a class="amb-lp-marca" href="{a}" target="_blank" rel="noopener" title="Abrir Enfoques 2027 en una pestaña nueva">
+        <img class="logo" src="{LANDING_RUTA}/logo_enfoques_blanco.png" alt="Enfoques" width="208" height="24">
+        <span class="anio">2027</span>
+      </a>
+      <p class="amb-lp-tit">El futuro no tiene un solo <span class="brand-enfoque">enfoque</span>. <em>Por eso, los reunimos.</em></p>
+      <ul class="amb-lp-chips"><li>10 encuentros 2027</li><li>Recorrido Antes / Durante / Después</li><li>Propuesta comercial interactiva</li></ul>
+    </div>
     <div class="amb-lp-acciones">
       <a class="amb-lp-btn pri" href="{a}" target="_blank" rel="noopener">Abrir experiencia completa <span aria-hidden="true">↗</span></a>
       <button type="button" class="amb-lp-btn sec" data-amb-copiar="{a}"
         title="Las consultas todavía no tienen formulario: el botón «Consultar» de la landing le arma al empresario un mensaje para su ejecutivo de cuenta.">Copiar link para compartir</button>
+      <span class="amb-lp-nota">Se abre sin iniciar sesión, en celular o notebook.</span>
     </div>
   </div>
 </div>""")

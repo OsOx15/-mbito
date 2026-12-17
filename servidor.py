@@ -81,9 +81,14 @@ ARCHIVOS_ENFOQUES = {
     "logo_ambito_azul.png": KIT / "logo_ambito_azul.png",
     "logo_enfoques_blanco.png": KIT / "logo_enfoques_blanco.png",
     "logo_enfoques_azul.png": KIT / "logo_enfoques_azul.png",
+    # intro y outro oficiales de Enfoques, en loop liviano para los mockups de YouTube y Redes
+    "enfoques_youtube.mp4": LANDING / "video" / "enfoques_youtube.mp4",
+    "enfoques_youtube.jpg": LANDING / "video" / "enfoques_youtube.jpg",
+    "enfoques_redes.mp4": LANDING / "video" / "enfoques_redes.mp4",
+    "enfoques_redes.jpg": LANDING / "video" / "enfoques_redes.jpg",
     # el isotipo de la landing va dibujado en línea en el HTML, porque se anima con el scroll
 }
-TIPOS_ENFOQUES = {".css": "text/css", ".js": "application/javascript", ".svg": "image/svg+xml"}
+TIPOS_ENFOQUES = {".css": "text/css", ".js": "application/javascript", ".svg": "image/svg+xml", ".mp4": "video/mp4"}
 
 
 async def landing_enfoques(_request):

@@ -12,6 +12,37 @@
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var quieto = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* Regla de marca: cada «enfoque» o «Enfoques» del texto visible lleva la clase .brand-enfoque.
+     Se aplica a la página al cargar y a cada bloque que se vuelve a pintar (pestañas, agenda, consulta). */
+  var RE_ENFOQUE = /(^|[^A-Za-zÁÉÍÓÚáéíóúÑñ])(enfoques?)(?![A-Za-zÁÉÍÓÚáéíóúÑñ])/gi;
+  function marcarEnfoque(raiz) {
+    var w = document.createTreeWalker(raiz || document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!p || p.closest('script, style, textarea, title, svg, .brand-enfoque')) return NodeFilter.FILTER_REJECT;
+        RE_ENFOQUE.lastIndex = 0;
+        return RE_ENFOQUE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    var nodos = [];
+    while (w.nextNode()) nodos.push(w.currentNode);
+    nodos.forEach(function (n) {
+      var f = document.createDocumentFragment(), t = n.nodeValue, ult = 0, m;
+      RE_ENFOQUE.lastIndex = 0;
+      while ((m = RE_ENFOQUE.exec(t))) {
+        var ini = m.index + m[1].length;
+        f.appendChild(document.createTextNode(t.slice(ult, ini)));
+        var sp = document.createElement('span');
+        sp.className = 'brand-enfoque';
+        sp.textContent = m[2];
+        f.appendChild(sp);
+        ult = ini + m[2].length;
+      }
+      f.appendChild(document.createTextNode(t.slice(ult)));
+      n.parentNode.replaceChild(f, n);
+    });
+  }
+
   /* ---------- 1. Tres instancias ---------- */
   var ETAPAS = {
     antes: {
@@ -58,10 +89,16 @@
       '<ul class="items">' + d.items.map(function (it) { return '<li><b>' + it[0] + '</b><span>' + it[1] + '</span></li>'; }).join('') + '</ul>';
     void p.offsetWidth;
     p.classList.add('entra');
+    marcarEnfoque(p);
   }
 
   /* ---------- 2. Previsualizador multiplataforma ---------- */
   var IMG = 'enfoques-2027/';
+  /* clip en loop, sin sonido y liviano; con «reducir movimiento» queda quieto con sus controles */
+  function clip(nombre, etiqueta) {
+    return '<video src="' + IMG + nombre + '.mp4" poster="' + IMG + nombre + '.jpg" muted loop playsinline preload="metadata"' +
+      (quieto ? ' controls' : ' autoplay') + ' aria-label="' + etiqueta + '"></video>';
+  }
   var MOCKS = {
     web: '<div class="mock"><div class="barra"><i></i><i></i><i></i><span class="url">ambito.com/ecos-de-enfoques</span></div>' +
       '<div class="pag"><div class="seccion"><span>ECOS · Enfoques 2027</span><img class="logo" src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
@@ -74,17 +111,15 @@
       '<div class="zocalo"><div class="z1"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div><div class="z2">ENFOQUES 2027</div></div>' +
       '<div class="linea-t"><i></i></div></div></div>' +
       '<p class="mock-pie">El panel en vivo, con los zócalos del ciclo.</p>',
-    youtube: '<div class="mock"><div class="video"><span class="play" aria-hidden="true"></span><div class="linea-t"><i style="width:12%"></i></div></div>' +
+    youtube: '<div class="mock"><div class="video con-clip">' + clip('enfoques_youtube', 'Intro y outro de Enfoques en el reproductor de YouTube') + '<div class="linea-t"><i style="width:12%"></i></div></div>' +
       '<div class="yt-info"><b>Enfoques 2027 · Finanzas &amp; Inversiones: el panel completo</b>' +
       '<div class="canal"><i aria-hidden="true"></i><span><b>Ámbito</b><br>Canal oficial</span></div>' +
       '<div class="yt-caps"><span>Panel completo</span><span>Cápsula 1</span><span>Cápsula 2</span><span>Entrevista</span></div></div></div>' +
       '<p class="mock-pie">El panel completo y las cápsulas con los momentos clave.</p>',
-    redes: '<div class="mock cel"><div class="pantalla"><div class="post-top"><i aria-hidden="true"></i><b>ambito</b></div>' +
-      '<div class="placa"><img class="logo" src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques">' +
-      '<q>Los grandes desafíos ya no admiten una sola mirada.</q>' +
-      '<div class="quien"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div></div>' +
-      '<p class="post-pie"><b>ambito</b> Una de las frases que dejó el panel de Energía &amp; Minería en Enfoques 2027.</p></div></div>' +
-      '<p class="mock-pie">Placa de perspectiva para Instagram y LinkedIn.</p>',
+    redes: '<div class="mock cel"><div class="pantalla reel">' + clip('enfoques_redes', 'Reel con la intro y el outro de Enfoques') +
+      '<div class="reel-top"><b>Reels</b></div>' +
+      '<div class="reel-pie"><span class="av" aria-hidden="true"></span><p><b>ambito</b> Enfoques 2027: el ciclo de encuentros que reúne a quienes deciden.</p></div></div></div>' +
+      '<p class="mock-pie">Reel con la intro y el outro del ciclo, para Instagram, TikTok y LinkedIn.</p>',
     newsletter: '<div class="mock mail"><div class="cab"><b>De:</b> Ámbito · Negocios<br><b>Para:</b> suscriptores<span class="asunto">Enfoques 2027: lo que dejó el panel de Real Estate</span></div>' +
       '<div class="banda"><img class="logo" src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques"><p>Un mismo desafío. <em>Múltiples perspectivas.</em></p></div>' +
       '<div class="cuerpo-mail">Los protagonistas del sector analizaron crédito, costos y nuevas demandas. Leé las entrevistas y mirá las cápsulas del encuentro.<br><a href="#ecosistema" tabindex="-1">Leer en ámbito.com</a></div></div>' +
@@ -100,6 +135,9 @@
     });
     var e = $('#escenario');
     e.innerHTML = '<div class="entra" style="width:100%;display:grid;justify-items:center">' + MOCKS[clave] + '</div>';
+    marcarEnfoque(e);
+    var v = $('video', e);
+    if (v && !quieto) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
   }
 
   /* navegación con flechas entre pestañas */
@@ -144,8 +182,17 @@
   function chips() {
     var ejes = [['todos', 'Todos los ejes']].concat(Object.keys(EJES).map(function (k) { return [k, EJES[k]]; }));
     $('#f-eje').innerHTML = ejes.map(function (x) { return '<button class="chip" type="button" data-eje="' + x[0] + '" aria-pressed="' + (filtro.eje === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    var cuantos = function (m) {
+      return AGENDA.filter(function (e) { return e.mes === m && (filtro.eje === 'todos' || e.eje === filtro.eje); }).length;
+    };
+    if (filtro.mes !== 'todos' && !cuantos(filtro.mes)) filtro.mes = 'todos';
     var meses = [['todos', 'Todo el año']].concat(MESES.map(function (m) { return [m, cap(m)]; }));
-    $('#f-mes').innerHTML = meses.map(function (x) { return '<button class="chip" type="button" data-mes="' + x[0] + '" aria-pressed="' + (filtro.mes === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    $('#f-mes').innerHTML = meses.map(function (x) {
+      var n = x[0] === 'todos' ? 0 : cuantos(x[0]), off = x[0] !== 'todos' && !n;
+      return '<button class="chip" type="button" data-mes="' + x[0] + '" aria-pressed="' + (filtro.mes === x[0]) + '"' +
+        (off ? ' disabled title="Sin encuentros de este eje en ' + x[1] + '"' : '') + '>' + x[1] +
+        (n ? ' <span class="cant">' + n + '</span>' : '') + '</button>';
+    }).join('');
   }
 
   var NUM_MES = { abril: 3, mayo: 4, junio: 5, agosto: 7, septiembre: 8, noviembre: 10 };
@@ -176,6 +223,7 @@
         '<div><h4>Perfil de audiencia</h4><p class="aud">' + esc(e.aud) + '</p></div>' +
         '</div></div></div></li>';
     }).join('');
+    marcarEnfoque(g);
   }
 
   function alternarFila(i) {
@@ -194,6 +242,7 @@
     ultimoFoco = document.activeElement;
     var t = topico || '';
     $('#c-titulo').innerHTML = t ? 'Enfoques 2027 · <em>' + esc(t.split(' · ').pop()) + '</em>' : 'Sumá tu empresa a <em>Enfoques 2027.</em>';
+    marcarEnfoque($('#c-titulo'));
     $('#c-intro').textContent = t
       ? 'Encuentro del ' + t.split(' · ')[0] + '. Esto es lo que te compartimos para avanzar:'
       : 'Contanos qué encuentros te interesan y te compartimos:';
@@ -306,6 +355,29 @@
     pedir();
   }
 
+  /* ---------- 7. Precio: descubrimiento ---------- */
+  function precio() {
+    var bloque = $('#precio-bloque'), btn = $('#ver-precio'), val = $('#precio-valor');
+    if (!bloque || !btn || quieto) return; /* sin JS o con «reducir movimiento», el precio se ve directo */
+    var total = +val.dataset.valor, txt = val.textContent;
+    bloque.classList.add('cerrado');
+    btn.hidden = false;
+    btn.addEventListener('click', function () {
+      bloque.classList.remove('cerrado');
+      bloque.classList.add('revelado');
+      var t0 = null;
+      var fmt = function (n) { return '$' + Math.round(n).toLocaleString('es-AR'); };
+      function paso(ahora) {
+        if (t0 === null) t0 = ahora;
+        var k = Math.min(1, (ahora - t0) / 1100), e = 1 - Math.pow(1 - k, 3);
+        val.textContent = k < 1 ? fmt(Math.round(total * e / 10000) * 10000) : txt;
+        if (k < 1) requestAnimationFrame(paso);
+      }
+      requestAnimationFrame(paso);
+      setTimeout(function () { var c = $('.btn', bloque); if (c) c.focus({ preventScroll: true }); }, 700);
+    });
+  }
+
   /* ---------- inicio ---------- */
   document.addEventListener('click', function (ev) {
     var c = ev.target.closest('[data-consulta]');
@@ -329,5 +401,7 @@
   mostrarEtapa('antes');
   mostrarPlataforma('web');
   chips(); agenda();
+  marcarEnfoque(document.body);
+  precio();
   aparecer(); lectura(); isotipos();
 })();

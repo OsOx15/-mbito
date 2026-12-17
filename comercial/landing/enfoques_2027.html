@@ -46,7 +46,7 @@
     <div class="rejilla">
       <div class="aparece">
         <span class="volanta">Ciclo de encuentros empresariales · 2027</span>
-        <h1>El futuro no tiene un solo enfoque. <em>Por eso, los reunimos.</em></h1>
+        <h1><span class="l1">El futuro no tiene un solo enfoque.</span> <em>Por eso, los reunimos.</em></h1>
         <p class="lead">Diez encuentros presenciales que reúnen a quienes toman decisiones en la economía argentina, con la cobertura periodística de Ámbito antes, durante y después de cada panel.</p>
         <div class="acciones">
           <button class="btn btn-1" type="button" data-consulta="">Coordinar una reunión <span class="fl" aria-hidden="true">→</span></button>
@@ -74,7 +74,7 @@
 <section class="blanco" id="recorrido">
   <div class="envase dos">
     <figure class="marco aparece">
-      <img src="enfoques-2027/recorrido_debate.jpg" alt="Un encuentro de Ámbito Debate: el público frente al set de filmación" width="700" height="440" loading="lazy">
+      <img src="enfoques-2027/recorrido_debate.jpg" alt="Un encuentro de Ámbito Debate: el público, las cámaras y la entrevista en el set" width="660" height="528" loading="lazy">
       <figcaption><b>Ámbito Debate</b> · seis temporadas de encuentros con la economía real.</figcaption>
     </figure>
     <div class="cuerpo aparece">
@@ -119,12 +119,14 @@
       <h2>Un momento, <em>tres instancias.</em></h2></div>
       <p class="lead">Cada participación funciona como una campaña de posicionamiento: la conversación empieza antes del encuentro y sigue circulando mucho después.</p>
     </div>
+    <div class="tablero aparece">
     <div class="etapas" role="tablist" aria-label="Instancias de la participación">
       <button class="etapa" role="tab" id="t-antes" aria-controls="panel-etapa" aria-selected="true" data-etapa="antes"><span class="num">01</span><span class="nom">Antes</span></button>
       <button class="etapa" role="tab" id="t-durante" aria-controls="panel-etapa" aria-selected="false" tabindex="-1" data-etapa="durante"><span class="num">02</span><span class="nom">Durante</span></button>
       <button class="etapa" role="tab" id="t-despues" aria-controls="panel-etapa" aria-selected="false" tabindex="-1" data-etapa="despues"><span class="num">03</span><span class="nom">Después</span></button>
     </div>
     <div class="panel-etapa" id="panel-etapa" role="tabpanel" aria-labelledby="t-antes" tabindex="0"></div>
+    </div>
   </div>
 </section>
 
@@ -155,14 +157,14 @@
 <section class="papel" id="agenda">
   <div class="envase">
     <div class="cab-agenda aparece">
-      <div>
-        <span class="volanta">Calendario 2027</span>
-        <h2>Diez encuentros, <em>un año de conversación.</em></h2>
-      </div>
-      <div class="filtros">
-        <div class="grupo" role="group" aria-label="Filtrar por eje" id="f-eje"></div>
-        <div class="grupo" role="group" aria-label="Filtrar por mes" id="f-mes"></div>
-      </div>
+      <span class="volanta">Calendario 2027</span>
+      <h2>Diez encuentros, <em>un año de conversación.</em></h2>
+    </div>
+    <div class="barra-filtros aparece">
+      <span class="rot" id="rot-eje">Eje</span>
+      <div class="grupo" role="group" aria-labelledby="rot-eje" id="f-eje"></div>
+      <span class="rot" id="rot-mes">Mes</span>
+      <div class="grupo" role="group" aria-labelledby="rot-mes" id="f-mes"></div>
     </div>
     <p class="cuenta" id="cuenta" aria-live="polite"></p>
     <ul class="lista" id="lista"></ul>
@@ -175,17 +177,20 @@
     <div class="aparece">
       <span class="volanta">La propuesta</span>
       <h2>Una conversación que llega <em>mucho más lejos.</em></h2>
-      <p class="lead">El respaldo de uno de los principales medios especializados en economía, política, finanzas y negocios de la Argentina.</p>
+      <p class="lead">Tu marca y tu speaker, con el respaldo de un medio líder en economía y negocios.</p>
       <div class="alcance">
-        <div class="filete aparece"><b>Antes</b><span>Anuncio con textuales en ámbito.com, dos posteos en redes y dos envíos de newsletter.</span></div>
-        <div class="filete aparece"><b>Durante</b><span>Streaming en vivo, cobertura de cada panel, marca en placa y entrevista uno a uno.</span></div>
-        <div class="filete aparece"><b>Después</b><span>Edición especial en la home, nota del speaker, cápsulas y sección ECOS en redes.</span></div>
-        <div class="filete aparece"><b>Multiplataforma</b><span>ámbito.com · streaming · YouTube · redes sociales · newsletter.</span></div>
+        <div class="filete aparece"><b>Antes</b><span>Instalamos el tema.</span></div>
+        <div class="filete aparece"><b>Durante</b><span>Tu voz, en vivo y en placa.</span></div>
+        <div class="filete aparece"><b>Después</b><span>La conversación sigue circulando.</span></div>
+        <div class="filete aparece"><b>5 plataformas</b><span>Una sola conversación.</span></div>
       </div>
     </div>
-    <div class="precio-bloque aparece">
+    <div class="precio-bloque aparece" id="precio-bloque">
       <p class="volanta">Propuesta comercial · Marca + speaker</p>
-      <div class="precio"><b>$4.800.000</b><span>+ IVA</span></div>
+      <div class="precio-velo">
+        <div class="precio" id="precio"><b id="precio-valor" data-valor="4800000">$4.800.000</b><span>+ IVA</span></div>
+        <button class="ver-precio" type="button" id="ver-precio" hidden>Ver inversión <span class="fl" aria-hidden="true">→</span></button>
+      </div>
       <ul class="incluye">
         <li>1 encuentro a elección</li>
         <li>3 instancias</li>
