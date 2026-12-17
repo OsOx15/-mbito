@@ -418,5 +418,43 @@ h1 .brand-enfoque,h2 .brand-enfoque,h3 .brand-enfoque{font-weight:600}
 .precio-bloque:not(.cerrado) .ver-precio{display:none}
 .precio b{font-variant-numeric:tabular-nums}
 /* la marca va siempre en línea con su frase, aunque caiga dentro de un span con estilo de bloque */
-span.brand-enfoque{display:inline!important;margin:0!important;padding:0!important;background:none!important;max-width:none!important;font-size:inherit!important;line-height:inherit!important;letter-spacing:inherit}
+span.brand-enfoque{display:inline!important;margin:0!important;padding:0!important;background-color:transparent!important;background-image:none!important;max-width:none!important;font-size:inherit!important;line-height:inherit!important;letter-spacing:inherit}
 .mail .cuerpo-mail span .brand-enfoque,.mock .seccion .brand-enfoque{color:inherit}
+
+/* ================= Ajustes v4 ================= */
+
+/* Marca en texto: limpia y elegante (serif itálica y color, sin subrayado) */
+.brand-enfoque,.oscuro .brand-enfoque,.consulta .brand-enfoque,.precio-bloque .brand-enfoque,.mail .brand-enfoque,.reel .brand-enfoque{box-shadow:none!important}
+.volanta .brand-enfoque{font-family:var(--sans);font-style:normal;font-weight:700;letter-spacing:inherit}
+
+/* 1. Ecosistema: sin caja que recorte la sombra; la sombra se difumina sobre el fondo de la sección */
+.escenario{background:transparent;padding:clamp(28px,4vw,56px) clamp(16px,3vw,48px) clamp(36px,4vw,64px)}
+.mock{box-shadow:0 2px 6px rgba(2,42,170,.06),0 30px 70px -18px rgba(2,42,170,.34)}
+.mock.cel{box-shadow:0 2px 6px rgba(2,42,170,.08),0 30px 70px -18px rgba(2,42,170,.40)}
+
+/* 2. Zócalo de streaming con el logo oficial */
+.zocalo .z2{gap:10px;padding:0 18px}
+.zocalo .z2 .logo{height:11px;width:auto}
+.zocalo .z2 .anio{font:300 14px/1 var(--sans);letter-spacing:.36em;color:var(--blanco)}
+
+/* 5. Agenda: el detalle se abre como una ficha alineada al título del encuentro */
+.det-in{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:0;padding:0;margin:4px 68px 28px 230px;background:var(--blanco);box-shadow:inset 0 2px 0 var(--cobalto),0 1px 0 var(--regla)}
+.det-in>div{padding:clamp(24px,2.6vw,36px) clamp(22px,2.4vw,34px)}
+.det-in>div+div{box-shadow:inset 1px 0 0 var(--regla)}
+.det h4{margin-bottom:14px}
+.det .des{font-size:clamp(18px,1.4vw,20px)}
+.det ul{gap:10px}
+.det .btn{margin-top:24px}
+@media(max-width:1000px){.det-in{grid-template-columns:1fr;margin:4px 0 24px 140px}.det-in>div+div{box-shadow:inset 0 1px 0 var(--regla)}}
+@media(max-width:600px){.det-in{margin:4px 0 20px}.det-in>div{padding:22px 18px}.det .btn{width:100%;justify-content:center}}
+
+/* 6. Hero: «enfoque» hace foco al cargar (envoltorio) y lo recorre un brillo cian-blanco (palabra), sin tocar la línea de abajo */
+.hero h1 .foco{display:inline-block;filter:drop-shadow(0 0 16px rgba(127,205,229,.38));animation:foco 1.6s var(--curva) .25s both}
+.hero h1 span.brand-enfoque{display:inline-block!important;padding:0 .04em!important;
+  background-image:linear-gradient(100deg,var(--cian) 0%,var(--cian) 38%,#FFFFFF 50%,var(--cian) 62%,var(--cian) 100%)!important;
+  background-size:260% 100%!important;background-position:100% 0;-webkit-background-clip:text!important;background-clip:text!important;
+  -webkit-text-fill-color:transparent;color:transparent!important;animation:brillo 7s ease-in-out 2.2s infinite}
+@keyframes foco{0%{filter:blur(9px) drop-shadow(0 0 0 rgba(127,205,229,0));opacity:.35;transform:scale(1.04)}
+  100%{filter:blur(0) drop-shadow(0 0 16px rgba(127,205,229,.38));opacity:1;transform:none}}
+@keyframes brillo{0%,62%{background-position:100% 0}100%{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.hero h1 .foco,.hero h1 span.brand-enfoque{animation:none}}

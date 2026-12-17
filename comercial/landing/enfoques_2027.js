@@ -19,7 +19,7 @@
     var w = document.createTreeWalker(raiz || document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: function (n) {
         var p = n.parentNode;
-        if (!p || p.closest('script, style, textarea, title, svg, .brand-enfoque')) return NodeFilter.FILTER_REJECT;
+        if (!p || p.closest('script, style, textarea, title, svg, .brand-enfoque, .no-marca, .url, .zocalo, .seccion, .placa, .banda, .reel-top')) return NodeFilter.FILTER_REJECT;
         RE_ENFOQUE.lastIndex = 0;
         return RE_ENFOQUE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
@@ -101,14 +101,14 @@
   }
   var MOCKS = {
     web: '<div class="mock"><div class="barra"><i></i><i></i><i></i><span class="url">ambito.com/ecos-de-enfoques</span></div>' +
-      '<div class="pag"><div class="seccion"><span>ECOS · Enfoques 2027</span><img class="logo" src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
+      '<div class="pag"><div class="seccion"><span>ECOS · 2027</span><img class="logo" src="' + IMG + 'logo_enfoques_azul.png" alt="Enfoques"></div>' +
       '<p class="tit-nota">“Lo que se decide en esta mesa llega a toda la cadena de valor”</p>' +
       '<p class="baj">Entrevista uno a uno tras el panel central de Enfoques 2027: inversión, financiamiento y horizonte del sector.</p>' +
       '<div class="foto" role="img" aria-label="Foto del encuentro en duotono cobalto"></div>' +
       '<div class="firma"><span>Por <b>Staff de Negocios</b></span><span>·</span><span>Publicado en ámbito.com y newsletter</span></div></div></div>' +
       '<p class="mock-pie">Así se publica la nota de cada speaker.</p>',
     streaming: '<div class="mock"><div class="video"><span class="vivo"><i></i>EN VIVO</span>' +
-      '<div class="zocalo"><div class="z1"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div><div class="z2">ENFOQUES 2027</div></div>' +
+      '<div class="zocalo"><div class="z1"><b>Nombre Apellido</b><span>CEO · Empresa participante</span></div><div class="z2"><img class="logo" src="' + IMG + 'logo_enfoques_blanco.png" alt="Enfoques"><span class="anio">2027</span></div></div>' +
       '<div class="linea-t"><i></i></div></div></div>' +
       '<p class="mock-pie">El panel en vivo, con los zócalos del ciclo.</p>',
     youtube: '<div class="mock"><div class="video con-clip">' + clip('enfoques_youtube', 'Intro y outro de Enfoques en el reproductor de YouTube') + '<div class="linea-t"><i style="width:12%"></i></div></div>' +
