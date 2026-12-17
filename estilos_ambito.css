@@ -1089,3 +1089,11 @@ html[data-modo="dark"] [data-testid="stDateInput"] svg { color:#E2E8F0 !importan
 html[data-modo="dark"] input[type="date"]::-webkit-calendar-picker-indicator { filter:invert(1); }
 html[data-modo="light"] [data-testid="stDateInputField"] [data-type] { color:#0F172A !important; -webkit-text-fill-color:#0F172A !important; }
 html[data-modo="light"] [data-testid="stDateInputField"] [data-type]:focus { background:#0284C7 !important; color:#FFFFFF !important; -webkit-text-fill-color:#FFFFFF !important; border-radius:3px; }
+
+/* ---------- Oráculo: carga de borrador discreta sobre el cuadro de texto ---------- */
+.st-key-orc_borrador [data-testid="stFileUploaderDropzone"] { padding:10px 14px; min-height:0; }
+.st-key-orc_borrador [data-testid="stFileUploaderDropzoneInstructions"] svg { width:22px; height:22px; }
+/* archivo ya subido: legible en modo oscuro (en todos los cargadores de la app) */
+html[data-modo="dark"] [data-testid="stFileChip"] { background-color:var(--sup2) !important; border:1px solid var(--borde-f) !important; }
+html[data-modo="dark"] [data-testid="stFileChip"] * { color:#E2E8F0 !important; }
+html[data-modo="dark"] [data-testid="stFileChip"] small, html[data-modo="dark"] [data-testid="stFileChip"] [data-testid="stFileChipName"] + * { color:#94A3B8 !important; }

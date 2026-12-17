@@ -309,6 +309,44 @@ def _historial() -> None:
                             st.toast("No se pudieron guardar ahora.")
 
 
+def _cargar_borrador() -> None:
+    """Al subir un borrador, vuelca su texto en el cuadro para revisarlo antes de evaluar (no evalúa solo)."""
+    from services import extraer_texto
+
+    s = st.session_state
+    s.pop("orc_borrador_err", None)
+    s.pop("orc_borrador_ok", None)
+    archivo = s.get("orc_borrador")
+    if archivo is None:  # lo quitaron con la ×: el texto queda como está
+        return
+    try:
+        texto = extraer_texto.extraer(archivo.name, archivo.getvalue())
+    except extraer_texto.ArchivoNoLegible as e:
+        s["orc_borrador_err"] = str(e)
+        return
+    except Exception:
+        logging.exception("Oráculo: no se pudo leer el borrador %s", archivo.name)
+        s["orc_borrador_err"] = "No pudimos leer el archivo. Pegá el texto en el cuadro de abajo."
+        return
+    avisos = []
+    # si no hay título y el borrador empieza con uno (renglón corto, sin punto final), va al campo Título
+    primero, _, resto = texto.partition("\n")
+    if (not s.get("orc_titulo", "").strip() and resto.strip() and 12 <= len(primero) <= 140
+            and not primero.rstrip().endswith((".", ":", ";"))):
+        s["orc_titulo"] = primero.strip()
+        texto = resto.strip()
+        avisos.append("el primer renglón quedó como título")
+    if s.get("orc_texto", "").strip():
+        avisos.append("reemplazó el texto que había")
+    s["orc_texto"] = texto
+    palabras = len(texto.split())
+    msg = f"Listo: volcamos {palabras:,} palabras de «{archivo.name}» en el cuadro de abajo".replace(",", ".")
+    msg += (" (" + " y ".join(avisos) + ")" if avisos else "") + ". Revisalo y tocá «Evaluar pieza»."
+    if len(texto) > 12000:
+        msg += " Es largo: el evaluador lee los primeros 12.000 caracteres."
+    s["orc_borrador_ok"] = msg
+
+
 def _paso(n: int, texto: str) -> None:
     st.html(f'<div class="amb-orc-paso"><span>{n}</span>{texto}</div>')
 
@@ -337,7 +375,16 @@ def mostrar(usuario: dict | None) -> None:
                           placeholder="Ej.: El dólar blue tocó un nuevo máximo: qué hacer con los ahorros")
             st.text_input("Bajada (opcional)", key="orc_bajada",
                           placeholder="Ej.: Los analistas explican por qué sube y cuánto puede llegar a costar")
-            st.text_area("Texto de la nota o copy (opcional)", key="orc_texto", height=110,
+            st.file_uploader("Subí tu borrador (.docx, .pdf, .txt, .md) o pegá el texto abajo",
+                             type=["docx", "pdf", "txt", "md", "doc"], key="orc_borrador", max_upload_size=10,
+                             on_change=_cargar_borrador,
+                             help="Se lee el texto del archivo y se pone en el cuadro de abajo para que lo revises. "
+                                  "No se evalúa hasta que toques «Evaluar pieza».")
+            if err := s.get("orc_borrador_err"):
+                st.warning(err, icon=":material/description:")
+            elif ok := s.get("orc_borrador_ok"):
+                st.caption(f":material/check_circle: {ok}")
+            st.text_area("Texto de la nota o copy (opcional)", key="orc_texto", height=160,
                          placeholder="Pegá el cuerpo de la nota o el copy del posteo…")
         else:
             st.file_uploader("Placa, carrusel o captura (PNG, JPG o WEBP · hasta 8, en orden por nombre)",
