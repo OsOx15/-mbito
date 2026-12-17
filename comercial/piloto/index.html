@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#022AAA">
+<title>Enfoques · ámbito — piloto editorial</title>
+<meta name="description" content="Piloto de la sub-sección Enfoques en ambito.com: portada editorial alimentada por el CMS, con espacios de publicidad reservados.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Source+Serif+4:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="piloto.css">
+</head>
+<body class="cargando">
+
+<!-- Franja del piloto: herramienta para la reunión con Sistemas. No va a producción. -->
+<div class="franja" role="region" aria-label="Controles del piloto">
+  <div class="envase">
+    <span><b>PILOTO</b> · Sub-sección Enfoques en ambito.com · contenido de ejemplo del CMS (<code>enfoques_cms_mock.json</code>)</span>
+    <span id="cls" aria-live="polite">Layout shift: midiendo…</span>
+    <button class="interruptor" id="modo-sistemas" type="button" aria-pressed="false"><span class="riel" aria-hidden="true"></span>Mostrar slots de Ads / CMS</button>
+  </div>
+</div>
+
+<header class="cab">
+  <div class="cab-barra">
+    <div class="cab-izq">
+      <button type="button" aria-label="Menú"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
+      <button type="button" class="lupa" aria-label="Buscar">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      </button>
+    </div>
+    <a class="cab-logo" href="#portada" aria-label="Enfoques, portada"><img src="img/enfoques_blanco.svg" alt="Enfoques" width="243" height="28"></a>
+    <a class="ir-ambito" href="https://www.ambito.com/" target="_blank" rel="noopener">Ir a <span class="marca" role="img" aria-label="ámbito"></span></a>
+  </div>
+  <nav class="secciones" aria-label="Secciones de Enfoques">
+    <ul>
+      <li><a href="#portada" aria-current="page">Portada</a></li>
+      <li><a href="#ejes">Encuentros 2027</a></li>
+      <li><a href="#videos" data-filtro="Entrevistas">Entrevistas</a></li>
+      <li><a href="#videos" data-filtro="todos">Videos</a></li>
+      <li><a href="#agenda">Agenda</a></li>
+    </ul>
+  </nav>
+</header>
+
+<div class="fechero"><div class="envase"><b id="fecha-hoy">&nbsp;</b><span>Encuentros, entrevistas y coberturas del ciclo Enfoques 2027</span></div></div>
+
+<!-- Publicidad 1: leaderboard. El alto queda reservado antes de que llegue el aviso. -->
+<div class="ad-top">
+  <div class="ad" data-ad data-ad-id="div-gpt-ad-enfoques-top"><div class="ad-caja" data-ad-id="div-gpt-ad-enfoques-top">Leaderboard 970×90<small>320×50 en celular</small></div></div>
+</div>
+
+<main id="portada" class="envase portada">
+
+  <section class="lead" aria-label="Destacadas">
+    <div class="lead-prin" id="lead-prin" data-cms="notas[es_destacada=true] · 1 nota"></div>
+    <aside class="lead-lat">
+      <div id="lead-lat" data-cms="notas[tipo=nota] · 3 más recientes"></div>
+      <div class="ad ad-mrec" data-ad data-ad-id="div-gpt-ad-enfoques-mrec"><div class="ad-caja" data-ad-id="div-gpt-ad-enfoques-mrec">MREC 300×250</div></div>
+    </aside>
+  </section>
+
+  <section class="bloque" id="videos" aria-labelledby="t-videos">
+    <div class="bloque-cab">
+      <h2 id="t-videos">Especiales multimedia</h2>
+      <span class="filtros" id="filtros-video" role="group" aria-label="Filtrar videos"></span>
+    </div>
+    <div class="videos" id="lista-videos" data-cms="notas[tipo=video] · 4 más recientes"></div>
+  </section>
+
+  <!-- Publicidad 2: leaderboard entre secciones -->
+  <div class="ad-medio">
+    <div class="ad" data-ad data-ad-id="div-gpt-ad-enfoques-mid"><div class="ad-caja" data-ad-id="div-gpt-ad-enfoques-mid">Leaderboard 728×90<small>320×100 en celular</small></div></div>
+  </div>
+
+  <section class="bloque" id="ejes" aria-labelledby="t-ejes">
+    <div class="bloque-cab"><h2 id="t-ejes">Ejes y encuentros</h2><a href="#agenda">Ver agenda 2027</a></div>
+    <div class="ejes-envase">
+      <div class="ejes" id="lista-ejes" data-cms="notas agrupadas por categoria"></div>
+      <aside class="ad-half"><div class="lateral-pegado">
+        <div class="ad" data-ad data-ad-id="div-gpt-ad-enfoques-halfpage"><div class="ad-caja" data-ad-id="div-gpt-ad-enfoques-halfpage">Half-page 300×600<small>solo escritorio</small></div></div>
+      </div></aside>
+    </div>
+  </section>
+
+  <section class="bloque" id="agenda" aria-labelledby="t-agenda">
+    <div class="bloque-cab"><h2 id="t-agenda">Agenda 2027</h2><span class="meta">10 encuentros presenciales · abril a noviembre</span></div>
+    <ol class="agenda" id="lista-agenda" data-cms="encuentros"></ol>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="envase">
+    <img src="img/enfoques_azul.png" alt="Enfoques" width="166" height="20">
+    <span>Una sección de <b>ámbito</b> · El valor de la información</span>
+    <img src="img/ambito_azul.png" alt="ámbito" width="72" height="20">
+  </div>
+</footer>
+
+<!-- Publicidad 3: zócalo de sponsor, fijo abajo. El cuerpo reserva su alto para que no tape el contenido. -->
+<div class="zocalo" id="zocalo">
+  <div class="ad" data-ad data-ad-id="div-gpt-ad-enfoques-sponsor"><div class="ad-caja" data-ad-id="div-gpt-ad-enfoques-sponsor">Zócalo sponsor 728×90<small>320×50 en celular</small></div></div>
+  <button class="zocalo-cerrar" id="zocalo-cerrar" type="button" aria-label="Cerrar publicidad">×</button>
+</div>
+
+<!-- Panel del modo Sistemas: campos que necesita el front y el JSON de la pieza tocada -->
+<aside class="panel-campos" id="panel-campos" aria-label="Campos del CMS">
+  <h2>Campos que usa el front</h2>
+  <ul id="campos"></ul>
+  <h2>Pieza seleccionada</h2>
+  <pre id="json-pieza">Tocá una nota o un video para ver su JSON.</pre>
+  <button type="button" id="ver-feed">Ver el feed completo</button>
+</aside>
+
+<script src="piloto.js" defer></script>
+</body>
+</html>

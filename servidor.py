@@ -111,6 +111,29 @@ async def archivo_enfoques(request):
     return FileResponse(ruta, media_type=TIPOS_ENFOQUES.get(ruta.suffix), headers={"Cache-Control": cache})
 
 
+# ---------------------------------------------------------------- Piloto editorial de Enfoques (para Sistemas)
+# Portada de la sub-sección armada desde un mock del CMS. Pública y sin sesión, como la landing; solo sirve
+# archivos de comercial/piloto con extensiones conocidas (nada fuera de esa carpeta).
+PILOTO = CARPETA / "comercial" / "piloto"
+TIPOS_PILOTO = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "application/javascript",
+                ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png",
+                ".svg": "image/svg+xml", ".mp4": "video/mp4"}
+
+
+async def piloto_enfoques(request):
+    if not request.url.path.endswith("/") and "ruta" not in request.path_params:
+        # sin barra final los links relativos (img/, piloto.css) no resuelven
+        return Response(status_code=308, headers={"Location": "/ambito/enfoques-piloto/"})
+    nombre = request.path_params.get("ruta") or "index.html"
+    raiz = PILOTO.resolve()
+    ruta = (raiz / nombre).resolve()
+    if raiz not in ruta.parents or ruta.suffix not in TIPOS_PILOTO or not ruta.is_file():
+        return JSONResponse({"error": "no encontrado"}, status_code=404)
+    cache = f"public, max-age={UN_DIA}" if ruta.suffix in (".jpg", ".png", ".svg", ".mp4") else "no-cache"
+    return FileResponse(ruta, media_type=TIPOS_PILOTO[ruta.suffix],
+                        headers={"Cache-Control": cache, "X-Robots-Tag": "noindex, nofollow"})
+
+
 MAXIMO_PLANILLA = 2_000_000  # bytes: la pauta entera pesa unos pocos KB
 
 
@@ -757,6 +780,9 @@ app = st.App(
         Route("/ambito/api/agenda/cron", agenda_cron, methods=["GET", "POST"]),
         Route("/ambito/enfoques-2027", landing_enfoques, methods=["GET", "HEAD"]),
         Route("/ambito/enfoques-2027/{nombre}", archivo_enfoques, methods=["GET", "HEAD"]),
+        Route("/ambito/enfoques-piloto", piloto_enfoques, methods=["GET", "HEAD"]),
+        Route("/ambito/enfoques-piloto/", piloto_enfoques, methods=["GET", "HEAD"]),
+        Route("/ambito/enfoques-piloto/{ruta:path}", piloto_enfoques, methods=["GET", "HEAD"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
