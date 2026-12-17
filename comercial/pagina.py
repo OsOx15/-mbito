@@ -475,8 +475,22 @@ def _editor(i: int, d: dict, total: int, tema: str, logo: bytes | None) -> None:
 def mostrar() -> None:
     import iconos
 
-    st.markdown(iconos.barra("Comercial · Presentaciones", "Pegá el texto, elegí el estilo y descargá el PDF",
-                             "comercial"), unsafe_allow_html=True)
+    modos = ["Presentación", "Documento Oficial (Word)"]
+    if st.session_state.get("com_modo") not in modos:
+        st.session_state["com_modo"] = modos[0]
+    doc = st.session_state["com_modo"] == modos[1]
+    st.markdown(iconos.barra("Comercial · " + ("Documento oficial" if doc else "Presentaciones"),
+                             "Pegá el texto y descargá el Word membretado" if doc
+                             else "Pegá el texto, elegí el estilo y descargá el PDF", "comercial"),
+                unsafe_allow_html=True)
+    st.segmented_control("¿Qué querés armar?", modos, key="com_modo", label_visibility="collapsed",
+                         format_func=lambda m: {"Presentación": ":material/slideshow: Presentación",
+                                                "Documento Oficial (Word)": ":material/description: Documento Oficial (Word)"}[m])
+    if doc:
+        from comercial import documento
+
+        documento.mostrar()
+        return
     _formulario()
     deck = _deck()
     if not deck:

@@ -164,6 +164,8 @@ ESTA PLATAFORMA (pestañas; la persona ve solo las que tiene habilitadas)
   una presentación 16:9 que se revisa en pantalla y se descarga en PDF (297 × 167 mm), .pptx o .docx. En «Opciones
   avanzadas» sigue la propuesta integral de 10 bloques con el catálogo de activos; ahí la tabla de entregables la
   calcula el sistema: no la edites ni inventes cantidades (se recalcula con «Recalcular desde el catálogo»).
+  En la misma sección, la pestaña «Documento Oficial (Word)» convierte un texto pegado en un .docx A4 membretado
+  (logos de Ámbito y Enfoques, título opcional, fecha o subtítulo) que se descarga con un botón.
 
 ACCIONES (campo "accion"; tipo "ninguna" si es charla o consulta)
 - crear_presentacion_completa: piden armar una propuesta o presentación SOBRE UN TEMA concreto. Estética
