@@ -476,18 +476,52 @@ def _cifras(texto: str) -> set[str]:
     return {re.sub(r"[.,]", "", c) for c in _CIFRA.findall(texto or "") if len(re.sub(r"[.,]", "", c)) >= 2}
 
 
-def ordenar_con_ia(texto: str, on_espera=None) -> tuple[list[tuple[str, str]] | None, str]:
-    """Corrige y ordena el texto con la IA. Devuelve (bloques, aviso). Si la IA falla o cambia una cifra,
-    devuelve (None, aviso) y el Word se arma con el texto original y el ordenamiento automático."""
+PLAZO_IA = 45  # segundos: pasado ese tiempo el Word sale igual, con el texto tal cual
+
+
+def ordenar_con_ia(texto: str, on_espera=None, plazo: float = PLAZO_IA) -> tuple[list[tuple[str, str]] | None, str]:
+    """Corrige y ordena el texto con la IA. Devuelve (bloques, aviso). Si la IA falla, tarda más de `plazo` o
+    cambia una cifra, devuelve (None, aviso) y el Word se arma con el texto original y el ordenamiento automático.
+    Nunca levanta: la descarga no puede depender de la IA."""
+    import concurrent.futures as cf
+    import logging
+
     from services import ai_client
 
     try:
-        datos, _ = ai_client.pedir_json(SISTEMA_ORDEN, f"TEXTO:\n{texto[:60000]}", ESQUEMA_ORDEN, perfil="comercial",
-                                        temperatura=0.2, max_tokens=16384, on_espera=on_espera)
+        from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+        ctx = get_script_run_ctx()
+    except Exception:
+        add_script_run_ctx = ctx = None
+
+    def _pedir():
+        return ai_client.pedir_json(SISTEMA_ORDEN, f"TEXTO:\n{texto[:60000]}", ESQUEMA_ORDEN, perfil="comercial",
+                                    temperatura=0.2, max_tokens=16384, on_espera=on_espera)
+
+    sin_ia = "armamos el Word con tu texto tal cual, ordenado automáticamente."
+    pool = cf.ThreadPoolExecutor(max_workers=1)
+    try:
+        if ctx is not None and add_script_run_ctx is not None:
+            futuro = pool.submit(lambda: (add_script_run_ctx(None, ctx), _pedir())[1])
+        else:
+            futuro = pool.submit(_pedir)
+        datos, _ = futuro.result(timeout=plazo)
+    except cf.TimeoutError:
+        logging.warning("Documento oficial: el corrector tardó más de %ss; sale sin IA", plazo)
+        return None, f"El corrector tardaba demasiado: {sin_ia}"
     except ai_client.MotorNoDisponible:
-        return None, "El corrector no respondió: armamos el Word con tu texto tal cual, ordenado automáticamente."
+        return None, f"El corrector no respondió: {sin_ia}"
+    except Exception:
+        logging.exception("Documento oficial: falló el corrector; sale sin IA")
+        return None, f"El corrector tuvo un problema: {sin_ia}"
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    if not isinstance(datos, dict):
+        return None, f"El corrector devolvió algo inesperado: {sin_ia}"
     bloques: list[tuple[str, str]] = []
     for b in datos.get("bloques") or []:
+        if not isinstance(b, dict):
+            continue
         tipo, t = str(b.get("tipo", "")).strip(), " ".join(str(b.get("texto", "")).split())
         if not t or tipo not in TIPOS_BLOQUE:
             continue
@@ -568,7 +602,14 @@ def _pantalla() -> None:
                     texto, on_espera=lambda: estado.update(label="El corrector está tardando: probamos otro motor…"))
             estado.update(label="Armando el Word…")
             try:
-                datos = generar_docx(texto, titulo, subtitulo, fecha, bloques=bloques)
+                try:
+                    datos = generar_docx(texto, titulo, subtitulo, fecha, bloques=bloques)
+                except Exception:
+                    if not bloques:
+                        raise
+                    logging.exception("Documento oficial: falló con el texto corregido; reintento con el original")
+                    bloques, aviso = None, "No pudimos usar el texto corregido: armamos el Word con tu texto tal cual."
+                    datos = generar_docx(texto, titulo, subtitulo, fecha)
             except Exception:
                 logging.exception("Documento oficial: no se pudo armar el .docx")
                 estado.update(label="No pudimos armar el Word", state="error")
