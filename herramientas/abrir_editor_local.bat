@@ -5,6 +5,7 @@ rem Abre Audiovisual > Recorte rapido en esta compu. Busca la app en la carpeta 
 set "PUERTO=8501"
 set "APP="
 if exist "%~dp0app.py" set "APP=%~dp0"
+if not defined APP if exist "%~dp0..\app.py" for %%P in ("%~dp0..") do set "APP=%%~fP\"
 if not defined APP for /d %%D in ("%USERPROFILE%\Downloads\CLAUDIO\*MBITO AP") do if exist "%%~fD\app.py" set "APP=%%~fD\"
 if not defined APP for /d %%D in ("%USERPROFILE%\Desktop\CLAUDIO\*MBITO AP" "%USERPROFILE%\Documents\CLAUDIO\*MBITO AP") do if exist "%%~fD\app.py" set "APP=%%~fD\"
 if not defined APP (

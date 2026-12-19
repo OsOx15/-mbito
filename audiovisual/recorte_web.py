@@ -23,7 +23,7 @@ from herramientas.editor_secciones import editor as ed
 
 log = logging.getLogger(__name__)
 PUERTO_LOCAL = 8501
-URL_LOCAL = f"http://localhost:{PUERTO_LOCAL}/recorte"
+URL_LOCAL = f"http://127.0.0.1:{PUERTO_LOCAL}/recorte"
 INICIADOR = Path(__file__).resolve().parents[1] / "herramientas" / "abrir_editor_local.bat"
 TOPE_MB = 25
 FPS = {"25": 25.0, "29,97": 29.97, "30": 30.0, "24": 24.0, "23,976": 23.976, "50": 50.0, "59,94": 59.94, "60": 60.0}
@@ -33,22 +33,71 @@ _TC = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?"
 
 
 # ---------------------------------------------------------------- 1 · abrir en la compu de edición
+# Se configura una sola vez: el comando crea en el Escritorio un acceso directo al iniciador que ya viene con la app
+# (herramientas\abrir_editor_local.bat). No se descarga ningún .bat de internet, así que Windows no lo bloquea.
+COMANDO = ('$c=(Get-Location).Path; $s=(New-Object -ComObject WScript.Shell).CreateShortcut('
+           '[Environment]::GetFolderPath("Desktop")+"\\Editor local de Ambito.lnk"); '
+           '$s.TargetPath="$c\\herramientas\\abrir_editor_local.bat"; $s.WorkingDirectory=$c; '
+           '$s.IconLocation="shell32.dll,115"; $s.Save(); "Listo: quedo el acceso directo en tu Escritorio."')
+
+
+def _boton_copiar(texto: str) -> None:
+    """Botón «Copiar comando» (Streamlit no tiene uno nativo): copia al portapapeles y confirma."""
+    import streamlit.components.v1 as components
+
+    t = json.dumps(texto)
+    components.html(f"""
+<style>
+ body{{margin:0;font-family:'Plus Jakarta Sans','Lato',system-ui,sans-serif}}
+ button{{width:100%;height:40px;border-radius:8px;border:1px solid #0033A0;background:#fff;color:#0033A0;
+   font:700 14px inherit;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}}
+ button:hover{{background:#0033A0;color:#fff}}
+ button.ok{{background:#0033A0;color:#fff}}
+ .dark button{{background:transparent;border-color:#7FCDE5;color:#7FCDE5}}
+ .dark button:hover,.dark button.ok{{background:#7FCDE5;color:#070C22}}
+</style>
+<button id="b" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+ stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/>
+ <path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span>Copiar comando</span></button>
+<script>
+const T={t}, b=document.getElementById('b');
+function tema(){{try{{document.body.classList.toggle('dark',
+  window.parent.document.documentElement.getAttribute('data-modo')==='dark');}}catch(e){{}}}}
+tema();try{{new MutationObserver(tema).observe(window.parent.document.documentElement,{{attributes:true,attributeFilter:['data-modo']}});}}catch(e){{}}
+function avisar(){{b.classList.add('ok');b.querySelector('span').textContent='Copiado';
+  setTimeout(()=>{{b.classList.remove('ok');b.querySelector('span').textContent='Copiar comando';}},2200);}}
+b.onclick=async()=>{{
+  try{{await navigator.clipboard.writeText(T);avisar();return;}}catch(e){{}}
+  const a=document.createElement('textarea');a.value=T;document.body.appendChild(a);a.select();
+  try{{document.execCommand('copy');avisar();}}catch(e){{}}a.remove();}};
+</script>""", height=44)
+
+
 def abrir_en_local() -> None:
-    with st.container(border=True):
-        st.markdown("**En la compu de edición** · preview 720p, XML para Premiere y master en alta trabajan con el "
-                    "crudo original, así que corren en la app local.")
-        a, b = st.columns(2, gap="small")
+    with st.container(border=True, key="rw_local"):
+        st.html('<div class="amb-rw-cab"><h4>Usar Recorte rápido con los videos de tu compu</h4><p>La edición de video '
+                'pesado corre en tu PC. Configuralo una sola vez y después abrilo con un clic.</p></div>')
+        a, b = st.columns(2, gap="medium")
         with a:
-            st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/computer:", type="primary",
-                           width="stretch", help=f"Abre {URL_LOCAL}: funciona si la app local está corriendo.")
+            with st.container(border=True, key="rw_paso1"):
+                st.markdown('<p class="amb-rw-paso">1 · Solo una vez</p><p class="amb-rw-tt">¿Primera vez en esta compu?</p>',
+                            unsafe_allow_html=True)
+                _boton_copiar(COMANDO)
+                st.caption("Pegalo una sola vez en la carpeta del proyecto para dejar creado tu acceso directo.",
+                           help="Abrí la carpeta de la app (la que tiene app.py), hacé clic derecho en un espacio libre → "
+                                "«Abrir en Terminal», pegá el comando y tocá Enter. Aparece «Editor local de Ambito» en "
+                                "tu Escritorio.")
+                if INICIADOR.exists():
+                    st.download_button("Descargar como .txt", INICIADOR.read_bytes(), file_name="abrir_editor_local.txt",
+                                       mime="text/plain", icon=":material/description:", type="tertiary", key="rw_txt",
+                                       help='Cambiale ".txt" por ".bat" en tu compu para evitar el bloqueo de Windows.')
         with b:
-            if INICIADOR.exists():
-                st.download_button("Descargar iniciador (.bat)", INICIADOR.read_bytes(), file_name=INICIADOR.name,
-                                   mime="application/octet-stream", icon=":material/download:", width="stretch",
-                                   key="rw_bat")
-        st.caption("**Primera vez:** descargá el iniciador y guardalo dentro de la carpeta de la app (la que tiene "
-                   "`app.py`). **Después:** doble clic en `abrir_editor_local.bat`, que levanta la app y abre Recorte "
-                   "rápido; si ya está abierta, alcanza con «Abrir en mi compu».")
+            with st.container(border=True, key="rw_paso2"):
+                st.markdown('<p class="amb-rw-paso">2 · Todos los días</p><p class="amb-rw-tt">¿Ya lo configuraste?</p>',
+                            unsafe_allow_html=True)
+                st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:", type="primary",
+                               width="stretch", help=f"Abre {URL_LOCAL}.")
+                st.caption("Si todavía no está encendido, hacé doble clic en tu acceso directo local antes de entrar.")
 
 
 # ---------------------------------------------------------------- material → frases con tiempos

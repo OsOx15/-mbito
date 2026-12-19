@@ -1271,3 +1271,10 @@ html[data-modo="dark"] .amb-fc-ult td.pts.no { color:#F87171; }
 .st-key-adm_tabs [data-baseweb="tab"][aria-selected="true"] { background:var(--sup); }
 .st-key-adm_tabs [data-baseweb="tab"][aria-selected="true"] p { color:var(--titulo); }
 .st-key-adm_tabs [data-baseweb="tab-highlight"] { background:var(--az); height:3px; }
+
+/* Recorte rápido en la web: iniciador local en dos pasos */
+.amb-rw-paso { margin:0 0 2px; font:700 .7rem var(--sans); letter-spacing:.07em; text-transform:uppercase; color:var(--enlace); }
+.st-key-rw_paso1, .st-key-rw_paso2 { background:var(--sup2); }
+.amb-rw-tt { margin:0 0 10px; font:700 1rem var(--sans); color:var(--tx); }
+.amb-rw-cab h4 { margin:0 0 2px; padding:0; font:800 1.1rem var(--sans); color:var(--titulo); }
+.amb-rw-cab p { margin:0 0 4px; font:500 .88rem var(--sans); color:var(--tx2); }
