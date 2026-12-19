@@ -116,8 +116,66 @@ def _proponer(frases: list[dict], objetivo: float, indicacion: str) -> tuple[lis
     return res, "La IA no respondió: propuesta local con las frases más largas, en orden. Revisala."
 
 
+def _programas() -> dict[str, Path]:
+    """Premiere y CapCut instalados en esta compu (rutas típicas de Windows)."""
+    import glob
+
+    pf = [os.getenv("ProgramFiles", r"C:\Program Files"), os.getenv("ProgramFiles(x86)", r"C:\Program Files (x86)")]
+    loc = os.getenv("LOCALAPPDATA", "")
+    candidatos = {
+        "Premiere": [g for b in pf for g in sorted(glob.glob(os.path.join(b, "Adobe", "Adobe Premiere Pro*",
+                                                                          "Adobe Premiere Pro.exe")), reverse=True)],
+        "CapCut": [os.path.join(loc, "CapCut", "Apps", "CapCut.exe")]
+                  + [g for b in pf for g in glob.glob(os.path.join(b, "CapCut", "CapCut.exe"))],
+    }
+    return {k: Path(v[0]) for k, lista in candidatos.items() if (v := [x for x in lista if x and os.path.isfile(x)])}
+
+
+def _abrir(ruta: Path, *args: str) -> None:
+    import subprocess
+
+    try:
+        if args or ruta.suffix.lower() == ".exe":
+            subprocess.Popen([str(ruta), *args], close_fds=True)
+        else:
+            os.startfile(str(ruta))  # carpeta o archivo con su programa predeterminado
+    except (OSError, AttributeError) as e:
+        st.error(f"No se pudo abrir {ruta.name}: {e}")
+
+
+def _importar_web(video: Path, clave: str) -> None:
+    """Cortes preparados en la web (Recorte rápido → Preparar cortes) aplicados a este crudo."""
+    with st.popover("Importar cortes de la web", icon=":material/upload_file:"):
+        st.caption("El archivo «Cortes para la app local» (.json) que se baja en la versión web.")
+        arch = st.file_uploader("Cortes (.json)", type=["json"], key=f"rr_json::{video}", label_visibility="collapsed")
+        if arch is not None and st.button("Usar estos cortes", icon=":material/check:", key=f"rr_json_ok::{video}"):
+            try:
+                d = json.loads(arch.getvalue().decode("utf-8-sig"))
+                nuevos = [{"rol": str(b.get("rol", ""))[:20], "in": str(b["in"]), "out": str(b["out"])}
+                          for b in d.get("bloques", [])]
+                if not nuevos:
+                    raise ValueError("no trae bloques")
+            except (ValueError, KeyError, TypeError) as e:
+                st.error(f"Ese archivo no tiene cortes válidos ({e}).")
+                return
+            s = st.session_state
+            s[clave] = nuevos
+            s[clave + "::v"] = s.get(clave + "::v", 0) + 1
+            _guardar_bloques(video, nuevos)
+            crudo = d.get("video") or ""
+            s["rr_nota"] = (f"Importados {len(nuevos)} bloques de la web"
+                            + (f" (preparados para {crudo})." if crudo and crudo != video.name else "."))
+            st.rerun()
+
+
 def recorte() -> None:
     _barra("Recorte rápido", "Sección · video · bloques · preview, XML o master")
+    if EN_SERVIDOR:
+        from audiovisual import recorte_web
+
+        recorte_web.abrir_en_local()
+        recorte_web.preparar_cortes()
+        return
     if _aviso_servidor("El Recorte rápido"):
         return
     presets = ed.cargar_presets()
@@ -187,6 +245,7 @@ def recorte() -> None:
                 st.rerun()
             if not an.get("frases"):
                 st.caption("Sin transcripción no se puede proponer: cargá los bloques a mano.")
+        _importar_web(video, clave)
         if s.get("rr_nota"):
             st.caption(s.pop("rr_nota"))
         filas = [{"rol": b.get("rol", ""), "in": str(b.get("in", "")), "out": str(b.get("out", ""))} for b in s[clave]]
@@ -217,15 +276,18 @@ def recorte() -> None:
         st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
                        "Seg.": b["dur_s"], "Qué dice": b["texto"][:140], "Ajustes": "; ".join(b["avisos"])}
                       for b in validos], hide_index=True, width="stretch")
-        m1, m2, m3 = st.columns([2, 1, 1], vertical_alignment="bottom")
-        with m1:
-            modo = st.segmented_control("Modo", MODOS, default=MODOS[0], key="rr_modo") or MODOS[0]
-        with m2:
-            vertical = st.toggle("Vertical 9:16", key="rr_vertical")
-        with m3:
-            generar = st.button("Generar", icon=":material/movie:", type="primary", width="stretch", key="rr_generar")
-        if modo == MODOS[2]:
-            st.caption("El master se hace en alta, con la intro y el outro de la sección: puede tardar varios minutos.")
+        vertical = st.toggle("Vertical 9:16", key="rr_vertical")
+        b1, b2, b3 = st.columns(3, gap="small")
+        modo = None
+        if b1.button("Preview rápido (720p)", icon=":material/play_circle:", type="primary", width="stretch",
+                     key="rr_b_preview"):
+            modo = MODOS[0]
+        if b2.button("Exportar XML Premiere", icon=":material/movie:", width="stretch", key="rr_b_xml"):
+            modo = MODOS[1]
+        if b3.button("Render Master", icon=":material/high_quality:", width="stretch", key="rr_b_master",
+                     help="En alta, con la intro y el outro de la sección: puede tardar varios minutos."):
+            modo = MODOS[2]
+        generar = modo is not None
         if generar:
             out = ed.salidas_dir(video)
             tag = f"{video.stem}_{seccion}" + ("_vertical" if vertical else "")
@@ -243,6 +305,16 @@ def recorte() -> None:
                     estado.update(label="Listo", state="complete")
             except ed.ErrorEditor as e:
                 st.error(str(e))
+        progs = _programas()
+        a1, *resto = st.columns(1 + len(progs), gap="small")
+        if a1.button("Abrir carpeta en el Explorador", icon=":material/folder_open:", width="stretch",
+                     key="rr_carpeta_abrir"):
+            out = ed.salidas_dir(video)
+            out.mkdir(parents=True, exist_ok=True)
+            _abrir(out)
+        for col, (nombre, exe) in zip(resto, progs.items()):
+            if col.button(f"Abrir {nombre}", icon=":material/open_in_new:", width="stretch", key=f"rr_prog_{nombre}"):
+                _abrir(exe)
         r = s.get("rr_resultado")
         if r and Path(r["archivo"]).exists():
             p = Path(r["archivo"])

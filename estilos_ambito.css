@@ -1190,3 +1190,8 @@ html[data-modo="dark"] .amb-fc-chips strong, html[data-modo="dark"] .amb-fc-fdo 
 html[data-modo="dark"] .amb-fc-fdo .no b { color:#F87171; } html[data-modo="dark"] .amb-fc-fdo .op b { color:#7DD3FC; }
 html[data-modo="dark"] .amb-fc-fdo > div { background:#0E1832; border-color:rgba(96,165,250,.16); }
 html[data-modo="dark"] .amb-fc-b.pend b, html[data-modo="dark"] .amb-fc-b span small { color:#94A3B8; }
+/* Popovers sueltos (ej. «Importar cortes de la web») en modo oscuro: mismo tono que los botones secundarios */
+html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButton"]:not(:is([class*="st-key-amb_nav"] *)):not(:is([class*="st-key-cer_t_"] *)) {
+  background:#13203C !important; border:1px solid #2A3F66 !important; color:#E2E8F0 !important; }
+html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButton"]:not(:is([class*="st-key-amb_nav"] *)):not(:is([class*="st-key-cer_t_"] *)) :is(p, span, svg, div) { color:#E2E8F0 !important; }
+html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButton"]:not(:is([class*="st-key-amb_nav"] *)):not(:is([class*="st-key-cer_t_"] *)):hover { background:#1B2D52 !important; border-color:#38BDF8 !important; }

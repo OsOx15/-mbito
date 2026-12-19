@@ -436,25 +436,39 @@ def _rate(fps: float) -> tuple[int, str]:
     return base, ntsc
 
 
-def xml_premiere(bloques: list[dict], pre: dict, destino: Path, nombre: str = "Recorte") -> Path:
+def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: str = "Recorte",
+                 fuente: dict | None = None) -> Path | str:
     """Secuencia con los bloques en orden (y la intro/outro de la sección si existen), lista para importar en
-    Premiere (Archivo → Importar). Un clip de video y dos de audio (estéreo) por bloque."""
+    Premiere (Archivo → Importar). Un clip de video y dos de audio (estéreo) por bloque.
+
+    `fuente` (versión web, sin el video a mano): {"nombre", "fps", "ancho", "alto", "duracion"} del crudo. El XML
+    apunta solo al nombre del archivo y Premiere pide ubicarlo («Vincular medios»); no lleva intro ni outro.
+    Con `destino=None` devuelve el texto en vez de guardarlo."""
     from xml.sax.saxutils import escape
 
     fuentes: dict[str, dict] = {}
-    for b in bloques:
-        v = ruta(b["video"])
-        fuentes.setdefault(str(v), sondear(v))
-    info0 = fuentes[str(ruta(bloques[0]["video"]))]
+    if fuente:
+        info_v = {"duracion": float(fuente.get("duracion") or 0), "ancho": int(fuente["ancho"]),
+                  "alto": int(fuente["alto"]), "fps": float(fuente["fps"]), "audio": True, "muestreo": 48000}
+        info_v["duracion"] = max(info_v["duracion"], max(b["out_s"] for b in bloques) + 1)
+        bloques = [{**b, "video": fuente["nombre"]} for b in bloques]
+        fuentes[fuente["nombre"]] = info_v
+        _ruta = Path
+    else:
+        _ruta = ruta
+        for b in bloques:
+            v = ruta(b["video"])
+            fuentes.setdefault(str(v), sondear(v))
+    info0 = fuentes[str(_ruta(bloques[0]["video"]))]
     tb, ntsc = _rate(info0["fps"])
     fps = info0["fps"]
     items: list[tuple[Path, dict, float, float, str]] = []  # (archivo, info, in_s, out_s, nombre)
-    intro, outro = ruta(pre.get("intro")), ruta(pre.get("outro"))
+    intro, outro = (None, None) if fuente else (ruta(pre.get("intro")), ruta(pre.get("outro")))
     if intro and intro.is_file():
         si = sondear(intro)
         items.append((intro, si, 0.0, si["duracion"], "Intro"))
     for b in bloques:
-        v = ruta(b["video"])
+        v = _ruta(b["video"])
         items.append((v, fuentes[str(v)], b["in_s"], b["out_s"], f"{b['n']:02d} {b.get('rol') or 'bloque'}"))
     if outro and outro.is_file():
         so = sondear(outro)
@@ -469,7 +483,8 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path, nombre: str = "R
         frames = int(round(info["duracion"] * fps))
         audio = (f"<audio><samplecharacteristics><depth>16</depth><samplerate>{info['muestreo']}</samplerate>"
                  f"</samplecharacteristics><channelcount>2</channelcount></audio>") if info["audio"] else ""
-        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{escape(_url(p))}</pathurl>'
+        url = escape(p.name) if fuente else escape(_url(p))
+        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>'
                 f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate><duration>{frames}</duration>"
                 f"<media><video><samplecharacteristics><width>{info['ancho']}</width><height>{info['alto']}</height>"
                 f"</samplecharacteristics></video>{audio}</media></file>")
@@ -494,9 +509,35 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path, nombre: str = "R
            f"<pixelaspectratio>square</pixelaspectratio><rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
            f"</samplecharacteristics></format><track>{''.join(v_clips)}</track></video>"
            f"<audio><track>{''.join(a1)}</track><track>{''.join(a2)}</track></audio></media></sequence></xmeml>\n")
+    if destino is None:
+        return xml
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(xml, encoding="utf-8")
     return destino
+
+
+def _tc_cuadros(t: float, fps: float) -> str:
+    base = round(fps)
+    f = int(round(t * fps))
+    return f"{f // (3600 * base):02d}:{f // (60 * base) % 60:02d}:{f // base % 60:02d}:{f % base:02d}"
+
+
+def edl(bloques: list[dict], fps: float, clip: str, titulo: str = "Recorte") -> str:
+    """Lista de cortes CMX3600 (.edl): la importan Premiere, DaVinci y Avid. Cada bloque = un evento de video y
+    audio sobre el mismo crudo, uno detrás del otro en la secuencia."""
+    rollo = re.sub(r"[^A-Za-z0-9]", "", Path(clip).stem.upper())[:8] or "AX"
+    lineas = [f"TITLE: {titulo[:70]}", "FCM: NON-DROP FRAME", ""]
+    t = 0.0
+    for i, b in enumerate(bloques, 1):
+        dur = b["out_s"] - b["in_s"]
+        lineas.append(f"{i:03d}  {rollo:<8} AA/V  C        {_tc_cuadros(b['in_s'], fps)} {_tc_cuadros(b['out_s'], fps)} "
+                      f"{_tc_cuadros(t, fps)} {_tc_cuadros(t + dur, fps)}")
+        lineas.append(f"* FROM CLIP NAME: {clip}")
+        if b.get("rol"):
+            lineas.append(f"* COMMENT: {b['n']:02d} {b['rol']}")
+        lineas.append("")
+        t += dur
+    return "\r\n".join(lineas) + "\r\n"
 
 
 # ---------------------------------------------------------------- consola

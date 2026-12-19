@@ -1,0 +1,325 @@
+"""Recorte rápido en la web (Render): sin crudos ni render, pero útil para cualquiera del equipo.
+
+1. Abrir la herramienta completa en la compu de edición (link a la app local + iniciador .bat).
+2. Preparar cortes desde la web: audio liviano (< 25 MB) o transcripción pegada → bloques propuestos (IA por el
+   orquestador central, con respaldo local) → guion aprobado → guion .txt, timecodes .csv, EDL y XML para Premiere,
+   y los cortes .json que la app local importa sobre el crudo.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import logging
+import os
+import re
+import tempfile
+from pathlib import Path
+
+import streamlit as st
+
+from herramientas.editor_secciones import editor as ed
+
+log = logging.getLogger(__name__)
+PUERTO_LOCAL = 8501
+URL_LOCAL = f"http://localhost:{PUERTO_LOCAL}/recorte"
+INICIADOR = Path(__file__).resolve().parents[1] / "herramientas" / "abrir_editor_local.bat"
+TOPE_MB = 25
+FPS = {"25": 25.0, "29,97": 29.97, "30": 30.0, "24": 24.0, "23,976": 23.976, "50": 50.0, "59,94": 59.94, "60": 60.0}
+RESOLUCIONES = {"1920 × 1080 (horizontal HD)": (1920, 1080), "3840 × 2160 (horizontal 4K)": (3840, 2160),
+                "1080 × 1920 (vertical)": (1080, 1920), "2160 × 3840 (vertical 4K)": (2160, 3840)}
+_TC = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?"
+
+
+# ---------------------------------------------------------------- 1 · abrir en la compu de edición
+def abrir_en_local() -> None:
+    with st.container(border=True):
+        st.markdown("**En la compu de edición** · preview 720p, XML para Premiere y master en alta trabajan con el "
+                    "crudo original, así que corren en la app local.")
+        a, b = st.columns(2, gap="small")
+        with a:
+            st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/computer:", type="primary",
+                           width="stretch", help=f"Abre {URL_LOCAL}: funciona si la app local está corriendo.")
+        with b:
+            if INICIADOR.exists():
+                st.download_button("Descargar iniciador (.bat)", INICIADOR.read_bytes(), file_name=INICIADOR.name,
+                                   mime="application/octet-stream", icon=":material/download:", width="stretch",
+                                   key="rw_bat")
+        st.caption("**Primera vez:** descargá el iniciador y guardalo dentro de la carpeta de la app (la que tiene "
+                   "`app.py`). **Después:** doble clic en `abrir_editor_local.bat`, que levanta la app y abre Recorte "
+                   "rápido; si ya está abierta, alcanza con «Abrir en mi compu».")
+
+
+# ---------------------------------------------------------------- material → frases con tiempos
+def _frases_de_texto(texto: str) -> tuple[list[dict], bool]:
+    """SRT, o líneas con timecode al principio («[00:01:15] …», «01:15 - 01:22 Texto…»). Sin tiempos: por oración."""
+    texto = texto.replace("\r\n", "\n").strip()
+    frases: list[dict] = []
+    if re.search(r"\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->", texto):  # SRT / VTT
+        for bloque in re.split(r"\n\s*\n", texto):
+            m = re.search(rf"({_TC})\s*-->\s*({_TC})", bloque)
+            if not m:
+                continue
+            cuerpo = " ".join(x.strip() for x in bloque[m.end():].splitlines() if x.strip())
+            cuerpo = re.sub(r"<[^>]+>", "", cuerpo).strip()
+            if cuerpo:
+                frases.append({"ini": ed.segundos(m.group(1).replace(",", ".")),
+                               "fin": ed.segundos(m.group(2).replace(",", ".")), "texto": cuerpo})
+        return frases, bool(frases)
+    patron = re.compile(rf"^\s*\[?\s*({_TC})\s*(?:[-–—a]+\s*({_TC}))?\s*\]?\s*[-–—:|]?\s*(.*)$")
+    con_tc = []
+    for linea in texto.splitlines():
+        m = patron.match(linea)
+        if m and m.group(3).strip():
+            con_tc.append((ed.segundos(m.group(1).replace(",", ".")),
+                           ed.segundos(m.group(2).replace(",", ".")) if m.group(2) else None,
+                           re.sub(r"^(Hablante|Speaker)\s*\d+\s*:\s*", "", m.group(3).strip())))
+        elif con_tc and linea.strip():  # continuación de la línea anterior
+            i, f, t = con_tc[-1]
+            con_tc[-1] = (i, f, f"{t} {linea.strip()}")
+    if len(con_tc) >= 2:
+        for k, (i, f, t) in enumerate(con_tc):
+            fin = f if f is not None else (con_tc[k + 1][0] if k + 1 < len(con_tc) else i + max(2.0, len(t.split()) / 2.5))
+            frases.append({"ini": i, "fin": max(fin, i + 0.5), "texto": t})
+        return frases, True
+    t = 0.0  # sin tiempos: se estiman (2,5 palabras por segundo) solo para ordenar y medir
+    for o in re.split(r"(?<=[.!?…])\s+", re.sub(r"\s+", " ", texto)):
+        if o.strip():
+            d = max(1.5, len(o.split()) / 2.5)
+            frases.append({"ini": round(t, 2), "fin": round(t + d, 2), "texto": o.strip()})
+            t += d
+    return frases, False
+
+
+def _frases_de_audio(archivo) -> list[dict]:
+    import momentos_entrevista as me
+
+    datos = archivo.getvalue()
+    tipo = me.detect_audio_mime(datos[:16], nombre=archivo.name)
+    fd, nombre = tempfile.mkstemp(suffix=Path(archivo.name).suffix or ".mp3", prefix="amb_rw_")
+    os.close(fd)
+    tmp = Path(nombre)
+    try:
+        tmp.write_bytes(datos)
+        del datos
+        dg = me.transcribir_con_respaldo(tmp, tipo)
+        return [{"ini": float(u["inicio"]), "fin": float(u["fin"]), "texto": u["texto"]} for u in me.intervenciones(dg)]
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- bloques
+def _texto_entre(frases: list[dict], a: float, z: float) -> str:
+    return " ".join(f["texto"] for f in frases if f["fin"] > a + 0.05 and f["ini"] < z - 0.05)
+
+
+def _bloques(filas: list[dict], frases: list[dict]) -> tuple[list[dict], list[str]]:
+    res, errores = [], []
+    for k, r in enumerate(filas, 1):
+        if not str(r.get("in") or "").strip() or not str(r.get("out") or "").strip():
+            continue
+        try:
+            a, z = ed.segundos(r["in"]), ed.segundos(r["out"])
+        except (ValueError, TypeError, ed.ErrorEditor):
+            errores.append(f"Fila {k}: no entiendo el in/out («{r.get('in')}» / «{r.get('out')}»).")
+            continue
+        if z <= a:
+            errores.append(f"Fila {k}: el out tiene que ser posterior al in.")
+            continue
+        res.append({"n": len(res) + 1, "rol": str(r.get("rol") or "").strip(), "in_s": round(a, 3), "out_s": round(z, 3),
+                    "dur_s": round(z - a, 1), "texto": _texto_entre(frases, a, z)})
+    return res, errores
+
+
+def _filas(bloques: list[dict]) -> list[dict]:
+    return [{"rol": b.get("rol", ""), "in": ed.tc(b["in"]), "out": ed.tc(b["out"])} for b in bloques]
+
+
+def _mmss(t: float) -> str:
+    return f"{int(t // 60)}:{t % 60:04.1f}"
+
+
+# ---------------------------------------------------------------- exportaciones
+def _guion(bloques: list[dict], titulo: str, seccion: str, con_tiempos: bool) -> str:
+    total = sum(b["dur_s"] for b in bloques)
+    out = [f"GUION APROBADO · {titulo}", f"Sección: {seccion} · {len(bloques)} bloques · {_mmss(total)}", ""]
+    for b in bloques:
+        tiempos = f"  [{ed.tc(b['in_s'])} → {ed.tc(b['out_s'])} · {b['dur_s']:.1f} s]" if con_tiempos else ""
+        out += [f"{b['n']:02d}. {(b['rol'] or 'bloque').upper()}{tiempos}", b["texto"] or "(sin texto)", ""]
+    if not con_tiempos:
+        out.append("Los tiempos no salieron del material (no tenía timecodes): marcá los in/out en el crudo.")
+    return "\n".join(out)
+
+
+def _csv(bloques: list[dict], fps: float) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Bloque", "Rol", "In", "Out", "In (cuadros)", "Out (cuadros)", "Duración (s)", "Qué dice"])
+    for b in bloques:
+        w.writerow([b["n"], b["rol"], ed.tc(b["in_s"]), ed.tc(b["out_s"]), ed._tc_cuadros(b["in_s"], fps),
+                    ed._tc_cuadros(b["out_s"], fps), f"{b['dur_s']:.1f}".replace(".", ","), b["texto"]])
+    return "\ufeff" + buf.getvalue()  # BOM: Excel abre bien las tildes
+
+
+def _cortes_json(bloques: list[dict], seccion: str, crudo: str) -> str:
+    return json.dumps({"origen": "web", "seccion": seccion, "video": crudo,
+                       "bloques": [{"rol": b["rol"], "in": ed.tc(b["in_s"]), "out": ed.tc(b["out_s"])} for b in bloques]},
+                      ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------- vista
+def preparar_cortes() -> None:
+    from audiovisual.pagina import _proponer  # misma propuesta (IA + respaldo) que la versión local
+
+    s = st.session_state
+    presets = ed.cargar_presets()
+    with st.container(border=True):
+        st.markdown("**Preparar cortes desde la web** · subí el audio o pegá la transcripción: sale la propuesta de "
+                    "bloques, el guion aprobado y los archivos para Premiere o CapCut.")
+        c1, c2 = st.columns([1, 1.6], vertical_alignment="bottom")
+        with c1:
+            seccion = st.selectbox("Sección", list(presets), format_func=lambda k: presets[k].get("nombre", k),
+                                   key="rw_seccion")
+        with c2:
+            fuente = st.segmented_control("Material", ["Subir audio", "Pegar transcripción"], default="Subir audio",
+                                          key="rw_fuente") or "Subir audio"
+        if fuente == "Subir audio":
+            arch = st.file_uploader(f"Audio liviano (.mp3, .wav, .m4a · hasta {TOPE_MB} MB)",
+                                    type=["mp3", "wav", "m4a", "aac", "ogg", "mpeg", "mp4"], key="rw_audio", max_upload_size=TOPE_MB,
+                                    help="Exportá solo el audio del crudo (en Premiere: Archivo → Exportar → Medios → "
+                                         "MP3). Una hora de entrevista en MP3 mono pesa unos 15 MB.")
+            if arch is not None:
+                mb = arch.size / 1e6
+                if mb > TOPE_MB:
+                    st.error(f"El audio pesa {mb:.0f} MB y el tope es {TOPE_MB} MB: exportalo en MP3 mono 64 kb/s.")
+                else:
+                    huella = hashlib.md5(arch.getvalue()[:2_000_000] + str(arch.size).encode()).hexdigest()
+                    if s.get("rw_huella") != huella:
+                        if st.button("Transcribir", icon=":material/graphic_eq:", type="primary", key="rw_transcribir"):
+                            with st.spinner("Transcribiendo el audio (1 o 2 minutos por hora de entrevista)…"):
+                                try:
+                                    frases = _frases_de_audio(arch)
+                                    s.update(rw_frases=frases, rw_con_tiempos=True, rw_huella=huella,
+                                             rw_titulo=Path(arch.name).stem.split(".")[0])
+                                    s.pop("rw_bloques", None)
+                                except Exception as e:
+                                    log.warning("recorte web: transcripción falló", exc_info=True)
+                                    st.error(f"No se pudo transcribir: {str(e)[:300]}")
+                            st.rerun()
+        else:
+            texto = st.text_area("Transcripción o guion", height=180, key="rw_texto",
+                                 placeholder="Pegá un .srt o líneas con timecode, por ejemplo:\n[00:01:15] Arrancamos "
+                                             "en 2010 con un solo local…\n[00:01:32] La clave fue…")
+            if st.button("Usar este texto", icon=":material/check:", type="primary", key="rw_usar",
+                         disabled=len(texto.strip()) < 40):
+                frases, con_tiempos = _frases_de_texto(texto)
+                s.update(rw_frases=frases, rw_con_tiempos=con_tiempos, rw_huella="texto:" + str(hash(texto)),
+                         rw_titulo=s.get("rw_titulo") or "Entrevista")
+                s.pop("rw_bloques", None)
+                st.rerun()
+    frases = s.get("rw_frases")
+    if not frases:
+        return
+    con_tiempos = s.get("rw_con_tiempos", True)
+    pre = ed.preset(seccion)
+    duracion = max(f["fin"] for f in frases)
+    with st.container(border=True):
+        st.markdown(f"**Material listo** · {len(frases)} frases · {_mmss(duracion)}"
+                    + ("" if con_tiempos else " · **sin timecodes** (tiempos estimados)"))
+        if not con_tiempos:
+            st.caption("El texto no trae tiempos: la propuesta sirve como guion, pero los in/out son estimados. Para "
+                       "timecodes, EDL y XML pegá un .srt o líneas con timecode, o subí el audio.")
+        with st.expander("Ver transcripción", icon=":material/subject:"):
+            st.text("\n".join(f"[{ed.tc(f['ini'])}] {f['texto']}" for f in frases)[:20000])
+        f1, f2 = st.columns([1, 2], vertical_alignment="bottom")
+        with f1:
+            formato = st.segmented_control("Formato", ["Horizontal", "Vertical"], default="Horizontal",
+                                           key="rw_formato") or "Horizontal"
+        with f2:
+            indicacion = st.text_input("Indicación (opcional)", key="rw_indicacion",
+                                       placeholder="Ej.: arrancá con la historia del local y cerrá con los planes")
+        dv = pre.get("duracion_vertical_s") or [45, 60]
+        vmin, vmax = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
+        objetivo = (vmin + vmax) / 2 if formato == "Vertical" else float(pre.get("duracion_horizontal_s") or 240)
+        objetivo = min(objetivo, duracion * 0.9)
+        if st.button(f"Proponer bloques (~{_mmss(objetivo)})", icon=":material/auto_awesome:", type="primary",
+                     key="rw_proponer"):
+            with st.spinner("Armando la propuesta…"):
+                nuevos, nota = _proponer(frases, objetivo, indicacion)
+            s["rw_bloques"] = nuevos
+            s["rw_v"] = s.get("rw_v", 0) + 1
+            s["rw_nota"] = nota
+            s.pop("rw_aprobado", None)
+            st.rerun()
+    if "rw_bloques" not in s:
+        return
+    with st.container(border=True):
+        st.markdown("**Bloques** · editá rol, in y out (segundos o `00:01:15.2`); el texto se arma solo.")
+        if s.get("rw_nota"):
+            st.caption(s.pop("rw_nota"))
+        editados = st.data_editor(_filas(s["rw_bloques"]) or [{"rol": "", "in": "", "out": ""}], num_rows="dynamic",
+                                  width="stretch", hide_index=True, key=f"rw_editor::{s.get('rw_v', 0)}",
+                                  column_config={"rol": st.column_config.TextColumn("Rol", width="small"),
+                                                 "in": st.column_config.TextColumn("In"),
+                                                 "out": st.column_config.TextColumn("Out")})
+        bloques, errores = _bloques(editados, frases)
+        for e in errores:
+            st.warning(e)
+        if not bloques:
+            st.caption("Cargá al menos un bloque.")
+            return
+        total = sum(b["dur_s"] for b in bloques)
+        st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
+                       "Seg.": b["dur_s"], "Qué dice": b["texto"][:160]} for b in bloques],
+                     hide_index=True, width="stretch")
+        st.markdown(f"Total **{_mmss(total)}** · objetivo {_mmss(objetivo)}")
+        if st.button("Aprobar guion", icon=":material/task_alt:", type="primary", key="rw_aprobar"):
+            s["rw_aprobado"] = bloques
+    aprobado = s.get("rw_aprobado")
+    if not aprobado:
+        return
+    if [(b["in_s"], b["out_s"], b["rol"]) for b in aprobado] != [(b["in_s"], b["out_s"], b["rol"]) for b in bloques]:
+        st.caption(":material/info: Cambiaste bloques después de aprobar: tocá «Aprobar guion» otra vez para "
+                   "actualizar los archivos.")
+    _descargas(aprobado, presets[seccion].get("nombre", seccion), seccion, con_tiempos)
+
+
+def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiempos: bool) -> None:
+    s = st.session_state
+    titulo = s.get("rw_titulo") or "Entrevista"
+    base = re.sub(r"[^\w\-]+", "_", f"{titulo}_{seccion}").strip("_")[:60]
+    with st.container(border=True):
+        st.markdown("**Guion aprobado · archivos para editar**")
+        st.download_button("Guion aprobado (.txt)", _guion(bloques, titulo, nombre_seccion, con_tiempos),
+                           file_name=f"{base}_guion.txt", mime="text/plain", icon=":material/description:",
+                           key="rw_d_guion")
+        if not con_tiempos:
+            return
+        c1, c2, c3 = st.columns([1.4, 0.8, 1.4], vertical_alignment="bottom")
+        with c1:
+            crudo = st.text_input("Nombre del crudo", key="rw_crudo", placeholder="Ej.: C0002.MP4",
+                                  help="El archivo original de la cámara: Premiere lo pide al abrir el XML y lo "
+                                       "vincula por este nombre.")
+        with c2:
+            fps_txt = st.selectbox("Cuadros por segundo", list(FPS), key="rw_fps")
+        with c3:
+            res_txt = st.selectbox("Resolución del crudo", list(RESOLUCIONES), key="rw_res")
+        crudo = (crudo or "").strip() or f"{titulo}.mp4"
+        fps = FPS[fps_txt]
+        ancho, alto = RESOLUCIONES[res_txt]
+        xml = ed.xml_premiere(bloques, {}, None, base, fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
+                                                                "duracion": max(b["out_s"] for b in bloques) + 1})
+        d1, d2, d3, d4 = st.columns(4, gap="small")
+        d1.download_button("XML Premiere", xml, file_name=f"{base}.xml", mime="application/xml",
+                           icon=":material/movie:", width="stretch", key="rw_d_xml")
+        d2.download_button("EDL (Premiere / DaVinci)", ed.edl(bloques, fps, crudo, base), file_name=f"{base}.edl",
+                           mime="text/plain", icon=":material/list:", width="stretch", key="rw_d_edl")
+        d3.download_button("Timecodes (.csv)", _csv(bloques, fps), file_name=f"{base}_timecodes.csv",
+                           mime="text/csv", icon=":material/table:", width="stretch", key="rw_d_csv")
+        d4.download_button("Cortes para la app local", _cortes_json(bloques, seccion, crudo),
+                           file_name=f"{base}_cortes.json", mime="application/json", icon=":material/upload_file:",
+                           width="stretch", key="rw_d_json")
+        st.caption("**Premiere:** Archivo → Importar → el .xml y, cuando lo pida, ubicá el crudo («Vincular medios»). "
+                   "**CapCut:** no importa XML ni EDL: usá el .csv de timecodes para marcar los cortes. "
+                   "**App local:** el .json se importa en Recorte rápido sobre el crudo y de ahí sale preview o master.")
