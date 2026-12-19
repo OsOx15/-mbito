@@ -276,7 +276,8 @@ def leer_cortes(archivo: str | os.PathLike) -> tuple[str, list[dict]]:
 
 # ---------------------------------------------------------------- render (preview y master comparten el grafo)
 def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, vertical: bool,
-           extras: list[tuple[int, float, bool]], primera_entrada: int, mosca: int | None) -> str:
+           extras: list[tuple[int, float, bool]], primera_entrada: int, mosca: int | None,
+           fundido_outro: float = 0.0) -> str:
     """Un input por bloque (con -ss rápido): trim/atrim relativos, setpts/asetpts, micro-fundidos en cada unión
     y concat. `extras`: [(input, duracion, tiene_audio)] para intro (antes) y outro (después)."""
     if vertical:
@@ -290,7 +291,9 @@ def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, 
     def pieza(idx_in: int, inicio: float, dur: float, tiene_audio: bool, n: str, fundir: bool) -> None:
         partes.append(f"[{idx_in}:v]trim=start={inicio:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,{enc}[v{n}]")
         if tiene_audio:
-            a = f"[{idx_in}:a]atrim=start={inicio:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,{aud}"
+            # apad: si el audio del archivo es unos ms más corto que su video, se completa con silencio
+            a = (f"[{idx_in}:a]atrim=start={inicio:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,{aud},"
+                 f"apad=whole_dur={dur:.3f}")
         else:
             a = f"anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3f},{aud}"
         if fundir and xf > 0:
@@ -304,12 +307,36 @@ def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, 
         pieza(idx, 0, dur, au, f"i{k}", False)
     for k, b in enumerate(bloques):
         pieza(primera_entrada + k, b["_off"], b["dur_s"], b["_audio"], f"b{k}", True)
-    for k, (idx, dur, au) in enumerate(despues):
-        pieza(idx, 0, dur, au, f"o{k}", False)
-    n = len(etiquetas)
-    partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vc][ac]")
+    dur_intro = sum(e[1] for e in antes)
+    dur_cuerpo = dur_intro + sum(b["dur_s"] for b in bloques)
+    fin_contenido = dur_cuerpo
+    if despues and fundido_outro > 0:
+        # el video entra al outro con un fundido (como el clip original de la sección): el cuerpo y el outro
+        # se superponen `fundido_outro` segundos, en imagen (xfade) y en sonido (acrossfade)
+        n = len(etiquetas)
+        partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vcu][acu]")
+        etiquetas.clear()
+        for k, (idx, dur, au) in enumerate(despues):
+            pieza(idx, 0, dur, au, f"o{k}", False)
+        n = len(etiquetas)
+        if n > 1:
+            partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vo][ao]")
+        else:
+            partes.append(f"[vo0]null[vo];[ao0]anull[ao]")
+        f = min(fundido_outro, dur_cuerpo / 2)
+        fin_contenido = dur_cuerpo - f
+        partes.append(f"[vcu]tpad=stop_mode=clone:stop_duration=0.2,fps={fps_txt},settb=AVTB[vcp];[vo]fps={fps_txt},settb=AVTB[vop];"
+                      f"[vcp][vop]xfade=transition=fade:duration={f:.3f}:offset={fin_contenido:.3f}[vc]")
+        partes.append(f"[acu][ao]acrossfade=d={f:.3f}:c1=tri:c2=tri,apad[ac]")  # apad + -shortest: termina con el video
+    else:
+        for k, (idx, dur, au) in enumerate(despues):
+            pieza(idx, 0, dur, au, f"o{k}", False)
+        n = len(etiquetas)
+        partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vc][ac]")
     if mosca is not None:
-        partes.append(f"[{mosca}:v]scale=-1:{max(alto // 14, 40)}[mo];[vc][mo]overlay=W-w-{ancho // 30}:{alto // 30}[vout]")
+        # la mosca va solo sobre el contenido: la intro y el outro ya traen su marca (una sola por pieza)
+        partes.append(f"[{mosca}:v]scale=-1:{max(alto // 14, 40)}[mo];[vc][mo]overlay=W-w-{ancho // 30}:{alto // 30}:"
+                      f"enable='between(t,{dur_intro:.3f},{fin_contenido:.3f})'[vout]")
     else:
         partes.append("[vc]null[vout]")
     return ";".join(partes)
@@ -357,13 +384,17 @@ def _armar(bloques: list[dict], pre: dict, destino: Path, *, calidad: str, verti
     if mosca and mosca.is_file():
         entradas += ["-i", str(mosca)]
         idx_mosca = idx
-    grafo = _grafo(bloques, ancho, alto, fps_txt, float(pre["crossfade_s"]), vertical, extras, primera, idx_mosca)
+    fundido = float(pre.get("fundido_outro_s") or 0) if calidad == "master" else 0.0
+    grafo = _grafo(bloques, ancho, alto, fps_txt, float(pre["crossfade_s"]), vertical, extras, primera, idx_mosca,
+                   fundido)
     if calidad == "preview":
         cod = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac", "-b:a", "128k", "-ar", "48000"]
     else:
         cod = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-fps_mode", "cfr"]
     destino.parent.mkdir(parents=True, exist_ok=True)
+    if fundido > 0 and any(e[0] >= primera + len(bloques) for e in extras):
+        cod += ["-shortest"]  # el audio del fundido viene rellenado: se corta donde termina el video
     cmd = ["ffmpeg", "-y", "-hide_banner", "-v", "error", *entradas, "-filter_complex", grafo,
            "-map", "[vout]", "-map", "[ac]", *cod, "-movflags", "+faststart", str(destino)]
     avisar(f"Renderizando {destino.name}…")

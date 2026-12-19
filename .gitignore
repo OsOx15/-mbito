@@ -51,6 +51,7 @@ brand_kit/referencia/
 
 # Excepción: clips livianos de la landing Enfoques 2027 (se sirven en /ambito/enfoques-2027)
 !comercial/landing/video/*.mp4
+!media_kits/**/*.mp4
 # editor de secciones: caché de análisis y salidas junto a los videos
 .editor_cache/
 editor_salidas/

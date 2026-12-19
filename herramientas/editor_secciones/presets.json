@@ -3,10 +3,11 @@
   "secciones": {
     "enfoques": {
       "nombre": "Enfoques",
-      "intro": "C:/Users/ASUS/Downloads/ENFOQUES_IN_OUT_16x9.mp4",
-      "outro": null,
-      "intro_vertical": "C:/Users/ASUS/Downloads/ENFOQUES_IN_OUT_9x16.mp4",
-      "outro_vertical": null,
+      "intro": "media_kits/enfoques/enfoques_intro.mp4",
+      "outro": "media_kits/enfoques/enfoques_outro.mp4",
+      "intro_vertical": "media_kits/enfoques/enfoques_intro_9x16.mp4",
+      "outro_vertical": "media_kits/enfoques/enfoques_outro_9x16.mp4",
+      "fundido_outro_s": 0.6,
       "mosca": null,
       "duracion_horizontal_s": 240,
       "duracion_vertical_s": [45, 60],
@@ -14,7 +15,7 @@
       "padding_fin_s": 0.45,
       "crossfade_s": 0.10,
       "zocalos": [],
-      "notas": "Ciclo de encuentros. Una sola marca por pieza: si la intro ya lleva el logo, sin mosca."
+      "notas": "Ciclo de encuentros. Intro (16,1 s / 12,6 s en vertical) y outro (7,1 s) separados de ENFOQUES_IN_OUT; el video entra al outro con un fundido de 0,6 s. Sin mosca: la intro y el outro ya llevan la marca."
     },
     "a_fuego_fuerte": {
       "nombre": "A fuego fuerte",
