@@ -1,0 +1,335 @@
+"""
+Pestaña Audiovisual: Recorte rápido, Proyectos y Media Kits (el Analista de audio sigue en app.py).
+
+Recorte rápido usa herramientas/editor_secciones/editor.py, que trabaja con los videos de la computadora de edición:
+elegir sección (preset), carpeta y video → analizar una sola vez (audio liviano + transcripción + silencios, en caché)
+→ bloques (a mano o propuestos con IA por services/ai_client.py) → preview 720p, XML para Premiere o master en alta.
+En Render no hay videos ni ffmpeg para esto: la vista lo explica y no se rompe.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from pathlib import Path
+
+import streamlit as st
+
+import iconos
+from herramientas.editor_secciones import editor as ed
+
+log = logging.getLogger(__name__)
+CARPETA_DEFECTO = "contenidos/Videos"
+MODOS = ["Preview rápido", "Exportar XML Premiere", "Render Master"]
+EN_SERVIDOR = bool(os.getenv("RENDER"))
+
+
+def _barra(titulo: str, sub: str) -> None:
+    st.markdown(iconos.barra(titulo, sub, "video"), unsafe_allow_html=True)
+
+
+def _aviso_servidor(que: str) -> bool:
+    """En Render los videos no están: se explica en una línea y se corta la vista."""
+    if EN_SERVIDOR:
+        st.info(f"{que} trabaja con los videos de la computadora de edición. Abrí la app en esa compu "
+                "(la versión local) para usarlo; en la web no hay crudos ni render.", icon=":material/computer:")
+        return True
+    if not ed.hay_ffmpeg():
+        st.warning("Falta ffmpeg en esta computadora: sin él no se puede analizar ni renderizar.", icon=":material/warning:")
+        return True
+    return False
+
+
+def _mb(p: Path) -> str:
+    try:
+        return f"{p.stat().st_size / 1e6:,.0f} MB".replace(",", ".")
+    except OSError:
+        return "—"
+
+
+# ---------------------------------------------------------------- Recorte rápido
+def _archivo_cortes(video: Path) -> Path:
+    return video.parent / ed.CACHE / f"{video.stem}_cortes.json"
+
+
+def _cargar_bloques(video: Path) -> list[dict]:
+    f = _archivo_cortes(video)
+    if f.exists():
+        try:
+            return json.loads(f.read_text(encoding="utf-8")).get("bloques", [])
+        except (OSError, ValueError):
+            log.warning("cortes ilegibles: %s", f)
+    return []
+
+
+def _guardar_bloques(video: Path, bloques: list[dict]) -> None:
+    f = _archivo_cortes(video)
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({"video": str(video), "bloques": bloques}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+ESQUEMA_BLOQUES = {
+    "type": "object",
+    "properties": {"bloques": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"desde": {"type": "integer"}, "hasta": {"type": "integer"}, "rol": {"type": "string"}},
+        "required": ["desde", "hasta", "rol"]}}},
+    "required": ["bloques"],
+}
+SISTEMA_BLOQUES = (
+    "Sos editor de video de Ámbito. Recibís las frases numeradas de una entrevista con su tiempo. Elegí bloques "
+    "de frases CONSECUTIVAS (desde y hasta son números de frase, inclusive) que armen un corte fluido: arranque con "
+    "la frase más potente (gancho), ideas completas, sin muletillas ni repeticiones, cierre con peso. Los bloques "
+    "van en el orden en que se verán (pueden saltar en el tiempo). Respetá la duración objetivo (±10 %) y la "
+    "indicación de la persona. rol: una palabra (gancho, contexto, idea, cierre…). Respondé solo el JSON."
+)
+
+
+def _proponer(frases: list[dict], objetivo: float, indicacion: str) -> tuple[list[dict], str]:
+    """IA por el orquestador central; si no responde, reparto local: las frases más largas en orden hasta el objetivo."""
+    from services import ai_client
+
+    lineas = "\n".join(f"{i}. [{f['ini']:.1f}-{f['fin']:.1f}] {f['texto']}" for i, f in enumerate(frases))
+    contenido = (f"DURACIÓN OBJETIVO: {objetivo:.0f} segundos\nINDICACIÓN: {indicacion or 'sin indicación'}\n\n"
+                 f"FRASES:\n{lineas[:60000]}")
+    try:
+        datos, motor = ai_client.pedir_json(SISTEMA_BLOQUES, contenido, ESQUEMA_BLOQUES, perfil="redaccion",
+                                            max_tokens=4000)
+        res = []
+        for b in datos.get("bloques", []):
+            a, z = int(b["desde"]), int(b["hasta"])
+            if 0 <= a <= z < len(frases):
+                res.append({"in": round(frases[a]["ini"], 3), "out": round(frases[z]["fin"], 3),
+                             "rol": str(b.get("rol", ""))[:20]})
+        if res:
+            return res, f"Propuesta de la IA ({motor})."
+    except Exception:
+        log.warning("recorte: la IA no propuso bloques", exc_info=True)
+    orden = sorted(range(len(frases)), key=lambda i: frases[i]["fin"] - frases[i]["ini"], reverse=True)
+    elegidas, total = [], 0.0
+    for i in orden:
+        if total >= objetivo:
+            break
+        elegidas.append(i)
+        total += frases[i]["fin"] - frases[i]["ini"]
+    res = [{"in": round(frases[i]["ini"], 3), "out": round(frases[i]["fin"], 3), "rol": "idea"} for i in sorted(elegidas)]
+    return res, "La IA no respondió: propuesta local con las frases más largas, en orden. Revisala."
+
+
+def recorte() -> None:
+    _barra("Recorte rápido", "Sección · video · bloques · preview, XML o master")
+    if _aviso_servidor("El Recorte rápido"):
+        return
+    presets = ed.cargar_presets()
+    s = st.session_state
+    c1, c2, c3 = st.columns([1, 1.3, 1.5], vertical_alignment="bottom")
+    with c1:
+        seccion = st.selectbox("Sección", list(presets), format_func=lambda k: presets[k].get("nombre", k), key="rr_seccion")
+    with c2:
+        carpeta = st.text_input("Carpeta del video", value=s.get("rr_carpeta", CARPETA_DEFECTO), key="rr_carpeta",
+                                help="Ruta en esta computadora. Puede ser relativa a la carpeta de la app.")
+    videos = ed.videos_en(carpeta)
+    with c3:
+        if not videos:
+            st.selectbox("Video", ["(no hay videos en esa carpeta)"], disabled=True, key="rr_video_vacio")
+            return
+        video = st.selectbox("Video", videos, format_func=lambda p: f"{p.name} · {_mb(p)}", key="rr_video")
+    pre = ed.preset(seccion)
+
+    # 1 · análisis (una sola vez por video)
+    an = ed.analisis_cacheado(video)
+    with st.container(border=True):
+        if an:
+            st.markdown(f"**1 · Análisis listo** · {an['duracion'] / 60:.1f} min · {len(an['palabras'])} palabras · "
+                        f"{len(an['silencios'])} silencios detectados")
+            if an.get("aviso"):
+                st.caption(an["aviso"])
+        else:
+            st.markdown("**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano, lo transcribe "
+                        "con el modelo local y marca los silencios.")
+            if st.button("Analizar video", icon=":material/graphic_eq:", type="primary", key="rr_analizar"):
+                with st.status("Analizando…", expanded=True) as estado:
+                    try:
+                        ed.analizar(video, avisar=st.write)
+                        estado.update(label="Análisis listo", state="complete")
+                    except ed.ErrorEditor as e:
+                        estado.update(label=str(e), state="error")
+                        return
+                st.rerun()
+            return
+
+    # 2 · bloques
+    clave = f"rr_bloques::{video}"
+    if clave not in s:
+        s[clave] = _cargar_bloques(video)
+    with st.container(border=True):
+        st.markdown("**2 · Bloques** · in y out en segundos o timecode (`00:01:15.2`). Los bordes se ajustan solos "
+                    "para no cortar palabras.")
+        with st.expander("Proponer bloques con IA", icon=":material/auto_awesome:"):
+            f1, f2 = st.columns([1, 2], vertical_alignment="bottom")
+            with f1:
+                formato = st.segmented_control("Formato", ["Horizontal", "Vertical"], default="Horizontal", key="rr_fmt_ia")
+            with f2:
+                indicacion = st.text_input("Indicación", key="rr_indicacion",
+                                           placeholder="Ej.: arrancá con la filosofía del chef y cerrá con la estrella")
+            dv = pre.get("duracion_vertical_s") or [45, 60]
+            vmin, vmax = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
+            objetivo = (vmin + vmax) / 2 if formato == "Vertical" else float(pre.get("duracion_horizontal_s") or 240)
+            objetivo = min(objetivo, an["duracion"] * 0.9)
+            st.caption(f"Duración objetivo: {objetivo:.0f} s ({presets[seccion].get('nombre', seccion)}, {(formato or 'Horizontal').lower()}).")
+            if st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
+                with st.spinner("Armando la propuesta…"):
+                    nuevos, nota = _proponer(an["frases"], objetivo, indicacion)
+                s[clave] = nuevos
+                s[clave + "::v"] = s.get(clave + "::v", 0) + 1  # tabla nueva: descarta ediciones viejas
+                s["rr_nota"] = nota
+                _guardar_bloques(video, nuevos)
+                st.rerun()
+            if not an.get("frases"):
+                st.caption("Sin transcripción no se puede proponer: cargá los bloques a mano.")
+        if s.get("rr_nota"):
+            st.caption(s.pop("rr_nota"))
+        filas = [{"rol": b.get("rol", ""), "in": str(b.get("in", "")), "out": str(b.get("out", ""))} for b in s[clave]]
+        editados = st.data_editor(filas or [{"rol": "", "in": "", "out": ""}], num_rows="dynamic", width="stretch",
+                                  key=f"rr_editor::{video}::{s.get(clave + '::v', 0)}", hide_index=True,
+                                  column_config={"rol": st.column_config.TextColumn("Rol", width="small"),
+                                                 "in": st.column_config.TextColumn("In"),
+                                                 "out": st.column_config.TextColumn("Out")})
+        limpios = [r for r in editados if str(r.get("in") or "").strip() and str(r.get("out") or "").strip()]
+        if st.button("Guardar bloques", icon=":material/save:", key="rr_guardar"):
+            s[clave] = limpios
+            _guardar_bloques(video, limpios)
+            st.toast("Bloques guardados junto al video.")
+    if not limpios:
+        st.caption("Cargá al menos un bloque para ver el corte.")
+        return
+    try:
+        validos = ed.validar(limpios, an, pre, str(video))
+    except (ed.ErrorEditor, ValueError) as e:
+        st.error(f"Revisá los bloques: {e}")
+        return
+
+    # 3 · revisión y salida
+    total = sum(b["dur_s"] for b in validos)
+    with st.container(border=True):
+        st.markdown(f"**3 · Corte ajustado** · {len(validos)} bloques · **{total // 60:.0f}:{total % 60:04.1f}** "
+                    f"(objetivo horizontal {pre.get('duracion_horizontal_s', 0) / 60:.0f} min)")
+        st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
+                       "Seg.": b["dur_s"], "Qué dice": b["texto"][:140], "Ajustes": "; ".join(b["avisos"])}
+                      for b in validos], hide_index=True, width="stretch")
+        m1, m2, m3 = st.columns([2, 1, 1], vertical_alignment="bottom")
+        with m1:
+            modo = st.segmented_control("Modo", MODOS, default=MODOS[0], key="rr_modo") or MODOS[0]
+        with m2:
+            vertical = st.toggle("Vertical 9:16", key="rr_vertical")
+        with m3:
+            generar = st.button("Generar", icon=":material/movie:", type="primary", width="stretch", key="rr_generar")
+        if modo == MODOS[2]:
+            st.caption("El master se hace en alta, con la intro y el outro de la sección: puede tardar varios minutos.")
+        if generar:
+            out = ed.salidas_dir(video)
+            tag = f"{video.stem}_{seccion}" + ("_vertical" if vertical else "")
+            try:
+                with st.status(f"{modo}…", expanded=False) as estado:
+                    if modo == MODOS[0]:
+                        res = ed.preview(validos, pre, out / f"{tag}_preview.mp4", vertical, avisar=st.write)
+                        s["rr_resultado"] = {"tipo": "preview", "archivo": str(res)}
+                    elif modo == MODOS[1]:
+                        res = ed.xml_premiere(validos, pre, out / f"{tag}.xml", tag)
+                        s["rr_resultado"] = {"tipo": "xml", "archivo": str(res)}
+                    else:
+                        res = ed.master(validos, pre, out / f"{tag}_master.mp4", vertical, avisar=st.write)
+                        s["rr_resultado"] = {"tipo": "master", **res}
+                    estado.update(label="Listo", state="complete")
+            except ed.ErrorEditor as e:
+                st.error(str(e))
+        r = s.get("rr_resultado")
+        if r and Path(r["archivo"]).exists():
+            p = Path(r["archivo"])
+            st.markdown(f"Guardado en `{p}`")
+            if r["tipo"] == "preview":
+                st.video(str(p))
+            elif r["tipo"] == "xml":
+                st.download_button("Descargar XML para Premiere", p.read_bytes(), file_name=p.name, mime="application/xml",
+                                   icon=":material/download:", key="rr_bajar_xml")
+                st.caption("En Premiere: Archivo → Importar → elegí el .xml. La secuencia trae los bloques en orden.")
+            else:
+                ok = r.get("sincro_ok")
+                (st.success if ok else st.error)(
+                    f"Video {r['video_s']:.2f} s · audio {r['audio_s']:.2f} s · diferencia {r['diferencia_s']:.3f} s "
+                    + ("· sincro correcta" if ok else "· revisar sincro"))
+
+
+# ---------------------------------------------------------------- Proyectos
+DOCS = {".pdf", ".md", ".txt", ".srt", ".docx"}
+IMGS = {".jpg", ".jpeg", ".png"}
+
+
+def proyectos() -> None:
+    _barra("Proyectos", "Guiones · storyboards · entregas finales")
+    if _aviso_servidor("Proyectos"):
+        return
+    carpeta = ed.ruta(st.text_input("Carpeta de proyectos", value=CARPETA_DEFECTO, key="pr_carpeta"))
+    lista = sorted(p for p in carpeta.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))) if carpeta and carpeta.is_dir() else []
+    if not lista:
+        st.caption("Cada subcarpeta es un proyecto (por ejemplo «A fuego fuerte», con sus carpetas crudos/ y guion/).")
+        return
+    for proy in lista:
+        archivos = [p for p in proy.rglob("*") if p.is_file() and ed.CACHE not in p.parts]
+        entregas = [p for p in proy.iterdir() if p.is_file() and p.suffix.lower() in ed.EXT_VIDEO]
+        crudos = [p for p in archivos if p.suffix.lower() in ed.EXT_VIDEO and p not in entregas and ed.SALIDAS not in p.parts]
+        docs = [p for p in archivos if p.suffix.lower() in DOCS]
+        imgs = [p for p in archivos if p.suffix.lower() in IMGS]
+        with st.expander(f"{proy.name} · {len(entregas)} entregas · {len(crudos)} crudos · {len(docs)} documentos",
+                         icon=":material/folder_open:"):
+            if entregas:
+                st.markdown("**Entregas finales**")
+                for p in entregas:
+                    st.markdown(f"- `{p.name}` · {_mb(p)}")
+            if docs:
+                st.markdown("**Guion y documentos**")
+                cols = st.columns(3)
+                for i, p in enumerate(docs):
+                    with cols[i % 3]:
+                        if p.stat().st_size < 25e6:
+                            st.download_button(p.name, p.read_bytes(), file_name=p.name, icon=":material/description:",
+                                               key=f"pr_doc::{p}", width="stretch")
+            for p in imgs[:2]:
+                st.image(str(p), caption=p.name, width="stretch")
+            if crudos:
+                st.caption(f"Crudos: {len(crudos)} archivos · {sum(p.stat().st_size for p in crudos) / 1e9:.1f} GB · "
+                           f"`{crudos[0].parent}`")
+
+
+# ---------------------------------------------------------------- Media Kits
+PIEZAS_KIT = [("intro", "Intro 16:9"), ("outro", "Outro 16:9"), ("intro_vertical", "Intro 9:16"),
+              ("outro_vertical", "Outro 9:16"), ("mosca", "Mosca / overlay")]
+
+
+def media_kits() -> None:
+    _barra("Media Kits", "Intros · outros · zócalos y overlays por sección")
+    presets = ed.cargar_presets()
+    for clave, p in presets.items():
+        with st.container(border=True):
+            st.markdown(f"**{p.get('nombre', clave)}** · horizontal {int(p.get('duracion_horizontal_s', 0)) // 60} min · "
+                        f"vertical {'–'.join(str(x) for x in p.get('duracion_vertical_s', []))} s · aire "
+                        f"{p.get('padding_inicio_s')} / {p.get('padding_fin_s')} s · fundido {p.get('crossfade_s')} s")
+            filas = []
+            for k, nombre in PIEZAS_KIT:
+                r = ed.ruta(p.get(k))
+                estado = "Sin definir" if not r else ("Listo" if r.exists() else "No está en este equipo")
+                filas.append({"Pieza": nombre, "Estado": estado, "Archivo": r.name if r else "—"})
+            for z in p.get("zocalos") or []:
+                r = ed.ruta(z)
+                filas.append({"Pieza": "Zócalo", "Estado": "Listo" if r and r.exists() else "No está en este equipo",
+                              "Archivo": r.name if r else str(z)})
+            st.dataframe(filas, hide_index=True, width="stretch")
+            if p.get("notas"):
+                st.caption(p["notas"])
+            if not EN_SERVIDOR:
+                intro = ed.ruta(p.get("intro"))
+                if intro and intro.exists() and intro.stat().st_size < 150e6:
+                    with st.expander("Ver intro"):
+                        st.video(str(intro))
+    st.caption("Para sumar o cambiar piezas de un kit, editá herramientas/editor_secciones/presets.json "
+               "(rutas absolutas o relativas a la carpeta de la app).")

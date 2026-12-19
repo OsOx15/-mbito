@@ -1,0 +1,50 @@
+{
+  "_ayuda": "Perfiles por sección para Audiovisual → Recorte rápido. Rutas absolutas o relativas a la carpeta de la app (ÁMBITO AP). Duraciones en segundos. intro/outro/mosca son opcionales (null = no se usa).",
+  "secciones": {
+    "enfoques": {
+      "nombre": "Enfoques",
+      "intro": "C:/Users/ASUS/Downloads/ENFOQUES_IN_OUT_16x9.mp4",
+      "outro": null,
+      "intro_vertical": "C:/Users/ASUS/Downloads/ENFOQUES_IN_OUT_9x16.mp4",
+      "outro_vertical": null,
+      "mosca": null,
+      "duracion_horizontal_s": 240,
+      "duracion_vertical_s": [45, 60],
+      "padding_inicio_s": 0.30,
+      "padding_fin_s": 0.45,
+      "crossfade_s": 0.10,
+      "zocalos": [],
+      "notas": "Ciclo de encuentros. Una sola marca por pieza: si la intro ya lleva el logo, sin mosca."
+    },
+    "a_fuego_fuerte": {
+      "nombre": "A fuego fuerte",
+      "intro": null,
+      "outro": null,
+      "intro_vertical": null,
+      "outro_vertical": null,
+      "mosca": null,
+      "duracion_horizontal_s": 600,
+      "duracion_vertical_s": [45, 60],
+      "padding_inicio_s": 0.30,
+      "padding_fin_s": 0.45,
+      "crossfade_s": 0.10,
+      "zocalos": [],
+      "notas": "Documental de cocina: respiraciones largas, cortes en planos generales."
+    },
+    "jueves_de_ceos": {
+      "nombre": "Jueves de CEOs",
+      "intro": null,
+      "outro": null,
+      "intro_vertical": null,
+      "outro_vertical": null,
+      "mosca": null,
+      "duracion_horizontal_s": 1200,
+      "duracion_vertical_s": [45, 60],
+      "padding_inicio_s": 0.30,
+      "padding_fin_s": 0.45,
+      "crossfade_s": 0.10,
+      "zocalos": [],
+      "notas": "Entrevista larga: bloques temáticos de 2 a 4 minutos, cortes solo al final de frase."
+    }
+  }
+}

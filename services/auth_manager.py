@@ -31,7 +31,7 @@ ARCHIVO_LOCAL = Path(__file__).resolve().parent.parent / "resultados" / "usuario
 _candado = threading.Lock()
 
 SECCIONES = {  # clave -> nombre visible
-    "audio": "Analista de Audio",
+    "audio": "Audiovisual (análisis de audio, recorte, proyectos, media kits)",
     "editorial": "Analista Editorial",
     "contenidos": "Contenidos",
     "presentaciones": "Presentaciones",

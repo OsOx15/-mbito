@@ -116,6 +116,8 @@ ILUSTRACIONES = {
     "agenda": '<rect class="c" x="3.5" y="5" width="19" height="5" rx="1.5"/><rect class="t" x="3.5" y="5" width="19" height="17.5" rx="2"/>'
               '<path class="t" d="M3.5 10h19M8.5 3v4M17.5 3v4"/><circle class="a" cx="9" cy="15" r="1.3"/>'
               '<circle class="a" cx="13" cy="15" r="1.3"/><path class="a" d="M16 18.5h3"/>',
+    "video": '<rect class="c" x="3.5" y="7" width="13" height="10" rx="1.5"/><rect class="t" x="3.5" y="6" width="14" height="14" rx="2"/>'
+             '<path class="t" d="m17.5 11 5-3v10l-5-3"/><path class="a" d="m9 10.5 4 2.5-4 2.5z"/>',
     "editorial": '<path class="c" d="M7 3.5h8.5L19.5 7.5v4H7z"/><path class="t" d="M7 3.5h8.5L19.5 7.5v15H7z"/>'
                  '<path class="t" d="M15.5 3.5v4h4"/><path class="a" d="M10 14h6.5M10 17h6.5M10 20h4"/>',
 }

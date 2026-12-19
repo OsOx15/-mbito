@@ -1012,6 +1012,24 @@ def pagina_comercial() -> None:
     propuestas.mostrar()
 
 
+def pagina_recorte() -> None:
+    from audiovisual import pagina as audiovisual  # se carga recién al abrir la pestaña
+
+    audiovisual.recorte()
+
+
+def pagina_proyectos() -> None:
+    from audiovisual import pagina as audiovisual
+
+    audiovisual.proyectos()
+
+
+def pagina_mediakits() -> None:
+    from audiovisual import pagina as audiovisual
+
+    audiovisual.media_kits()
+
+
 def pagina_admin() -> None:
     from services import panel_admin
 
@@ -1026,30 +1044,48 @@ def sin_secciones() -> None:
                  "habilite las que necesites.")
 
 
-# (función, título, ruta, sección que hace falta)
+# (función, título, ruta, sección que hace falta). El orden es el del menú: la primera habilitada es la de inicio.
 SECCIONES_APP = [
-    (pagina_guionado, "Analista Audio", "guionado", "audio"),
-    (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
-    (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
+    (pagina_agenda, "Agenda", "agenda", "agenda"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
     (pagina_cerebro, "Cerebro Editorial", "cerebro", "cerebro"),
-    (pagina_agenda, "Agenda", "agenda", "agenda"),
+    (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
+    (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
+    (pagina_recorte, "Recorte rápido", "recorte", "audio"),
+    (pagina_guionado, "Analista Audio", "guionado", "audio"),
+    (pagina_proyectos, "Proyectos", "proyectos", "audio"),
+    (pagina_mediakits, "Media Kits", "media-kits", "audio"),
     (pagina_admin, "Panel Admin", "admin", "admin"),
 ]
 
-
-# menú: (etiqueta corta, ícono). Bloque izquierdo en este orden; el Panel Admin va a la derecha con Julito y la sesión.
-MENU = {
-    "planilla": ("Planillas", ":material/table_chart:"),
-    "contenidos": ("Contenidos", ":material/palette:"),
-    "cerebro": ("Cerebro Editorial", ":material/neurology:"),
+# Menú en 5 pestañas. Cada una agrupa rutas que ya existían (siguen funcionando los links y Julito):
+# (clave, etiqueta, ícono, rutas en orden de subpestaña, línea que explica la sección)
+GRUPOS = [
+    ("planificacion", "Planificación", ":material/event_note:", ["agenda", "planilla"],
+     "Eventos clave del año y las planillas de trabajo de cada área."),
+    ("editorial", "Editorial", ":material/article:", ["cerebro", "analista-editorial"],
+     "Qué notas rinden hoy y cómo convertir una nota en placas, carrusel y copy."),
+    ("contenidos", "Contenidos", ":material/palette:", ["contenidos"],
+     "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito."),
+    ("comercial", "Comercial", ":material/slideshow:", ["comercial"],
+     "Presentaciones, documentos oficiales y la landing de Enfoques 2027."),
+    ("audiovisual", "Audiovisual", ":material/smart_display:", ["recorte", "guionado", "proyectos", "media-kits"],
+     "Recortes asistidos, análisis de entrevistas, proyectos y kits de cada sección."),
+]
+GRUPO_DE = {r: g[0] for g in GRUPOS for r in g[3]}
+# subpestañas: (etiqueta, ícono)
+SUBMENU = {
     "agenda": ("Agenda", ":material/calendar_month:"),
-    "comercial": ("Comercial", ":material/slideshow:"),
-    "guionado": ("Audio", ":material/graphic_eq:"),
-    "analista-editorial": ("Editorial", ":material/article:"),
-    "admin": ("Panel Admin", ":material/tune:"),
+    "planilla": ("Planillas", ":material/table_chart:"),
+    "cerebro": ("Cerebro", ":material/neurology:"),
+    "analista-editorial": ("Analista de notas", ":material/edit_note:"),
+    "recorte": ("Recorte rápido", ":material/content_cut:"),
+    "guionado": ("Analista de audio", ":material/graphic_eq:"),
+    "proyectos": ("Proyectos", ":material/folder_open:"),
+    "media-kits": ("Media Kits", ":material/layers:"),
 }
+MENU = {"admin": ("Panel Admin", ":material/tune:")}  # el Panel Admin va a la derecha, con la sesión
 
 
 def _paginas_permitidas() -> list:
@@ -1059,7 +1095,7 @@ def _paginas_permitidas() -> list:
     lista = [(f, t, r) for f, t, r, sec in SECCIONES_APP if am.puede(u, sec)]
     if not lista:
         return [st.Page(sin_secciones, title="Sin secciones", url_path="sin-secciones", default=True)]
-    return [st.Page(f, title=t, url_path=r, default=(i == 0), icon=MENU.get(r, ("", None))[1])
+    return [st.Page(f, title=t, url_path=r, default=(i == 0), icon=(SUBMENU.get(r) or MENU.get(r) or ("", None))[1])
             for i, (f, t, r) in enumerate(lista)]
 
 
@@ -1070,19 +1106,9 @@ actual = st.navigation(PAGINAS, position="hidden")
 RUTA = actual.url_path or RUTA_INICIO  # la página de inicio no tiene ruta propia en la URL
 st.session_state["amb_paginas"] = {p.url_path or RUTA_INICIO: p for p in PAGINAS}  # para st.switch_page / page_link desde otras vistas
 
-# la línea que explica cada sección, centrada debajo del menú
-INCISOS = {
-    "guionado": "Subí tus entrevistas en audio y encontrá sus mejores momentos para redes.",
-    "analista-editorial": "Pegá una nota y obtené placas, carrusel, dato duro y copy con el criterio de Ámbito.",
-    "contenidos": "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito.",
-    "planilla": "Organizá el trabajo de cada área: piezas en curso, listas y publicadas.",
-    "cerebro": "Qué notas están rindiendo hoy en la web y cómo mejorar cada pieza antes o después de publicar.",
-    "agenda": "Eventos clave en cuatro calendarios, con radar automático a las 12 y a las 0 y envío a Google Calendar.",
-    "comercial": "Pegá un texto, elegí cuántas diapositivas y el estilo, y descargá la presentación en PDF.",
-    "admin": "Aprobá pedidos de acceso y definí qué secciones usa cada persona.",
-}
-
-
+# la línea que explica cada pestaña principal, centrada debajo del menú (el Panel Admin tiene la suya)
+INCISOS = {g[0]: g[4] for g in GRUPOS}
+INCISOS["admin"] = "Aprobá pedidos de acceso y definí qué secciones usa cada persona."
 
 
 def _link_menu(pagina) -> None:
@@ -1091,6 +1117,29 @@ def _link_menu(pagina) -> None:
     activo = pagina.url_path == actual.url_path
     with st.container(key=f"amb_nav_{ruta.replace('-', '_')}" + ("_activo" if activo else ""), width="content"):
         st.page_link(pagina, label=etiqueta, icon=icono, width="content")
+
+
+def _link_grupo(grupo, paginas: list) -> None:
+    """Pestaña principal: abre la última subpestaña que la persona usó en ese grupo (o la primera habilitada)."""
+    clave, etiqueta, icono = grupo[0], grupo[1], grupo[2]
+    ultima = st.session_state.setdefault("amb_ultima_sub", {}).get(clave)
+    destino = next((p for p in paginas if (p.url_path or RUTA_INICIO) == ultima), paginas[0])
+    activo = GRUPO_DE.get(RUTA) == clave
+    with st.container(key=f"amb_nav_{clave}" + ("_activo" if activo else ""), width="content"):
+        st.page_link(destino, label=etiqueta, icon=icono, width="content")
+
+
+def _submenu(paginas: list) -> None:
+    """Subpestañas livianas del grupo abierto (solo si tiene más de una habilitada)."""
+    if len(paginas) < 2:
+        return
+    with st.container(key="amb_sub", horizontal=True, gap=None, vertical_alignment="center"):
+        for p in paginas:
+            ruta = p.url_path or RUTA_INICIO
+            etiqueta, icono = SUBMENU.get(ruta, (p.title, None))
+            activo = ruta == RUTA
+            with st.container(key=f"amb_subnav_{ruta.replace('-', '_')}" + ("_activo" if activo else ""), width="content"):
+                st.page_link(p, label=etiqueta, icon=icono, width="content")
 
 
 def _cambiar_mi_clave() -> None:
@@ -1160,8 +1209,11 @@ def cabecera() -> None:
     sobre el mismo eje que el logo. A Julito se lo abre con su botón flotante. Si la ventana es angosta, la barra de
     secciones se desliza de costado."""
     por_ruta = {p.url_path or RUTA_INICIO: p for p in PAGINAS}
-    secciones = [por_ruta[r] for r in MENU if r in por_ruta and r != "admin"]
-    secciones += [p for r, p in por_ruta.items() if r not in MENU]  # «Sin secciones» u otra que no esté en el menú
+    grupos = [(g, [por_ruta[r] for r in g[3] if r in por_ruta]) for g in GRUPOS]
+    grupos = [(g, ps) for g, ps in grupos if ps]  # solo las pestañas con alguna sección habilitada
+    sueltas = [p for r, p in por_ruta.items() if r not in GRUPO_DE and r != "admin"]  # «Sin secciones»
+    if RUTA in GRUPO_DE:
+        st.session_state.setdefault("amb_ultima_sub", {})[GRUPO_DE[RUTA]] = RUTA
     with st.container(key="amb_top", horizontal=True, gap=None, vertical_alignment="center"):
         st.markdown(f'<div class="amb-logo"><img src="data:image/png;base64,{logo_b64()}" alt="ámbito"></div>',
                     unsafe_allow_html=True)
@@ -1170,11 +1222,14 @@ def cabecera() -> None:
                 _link_menu(por_ruta["admin"])
             _usuario_menu()
     with st.container(key="amb_menu", horizontal=True, gap=None, vertical_alignment="center"):
-        for pagina in secciones:
+        for g, ps in grupos:
+            _link_grupo(g, ps)
+        for pagina in sueltas:
             _link_menu(pagina)
+    _submenu(next((ps for g, ps in grupos if g[0] == GRUPO_DE.get(RUTA)), []))
     global AVISO_RESPALDO
     AVISO_RESPALDO = st.empty()  # se llena al final de la corrida si respondió un motor de respaldo
-    inciso = INCISOS.get(RUTA)  # la página de inicio no tiene ruta propia
+    inciso = INCISOS.get(GRUPO_DE.get(RUTA, RUTA))  # una línea por pestaña principal
     if RUTA == "comercial" and st.session_state.get("com_modo") == "Landing Enfoques 2027":
         inciso = None  # la línea de Comercial habla de presentaciones: en la landing sobra
     if inciso:
