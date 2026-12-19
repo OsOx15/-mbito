@@ -474,3 +474,26 @@ tr.pz.pz-mov td:last-child{box-shadow:inset -3px 2px 0 var(--c),inset 0 -2px 0 v
 @media(min-width:761px) and (max-width:1000px){.pl5.pl3 col.k2{width:30%}.pl5.pl3 col.k4{width:30%}.pl5.pl3 col.k6{width:18%}.pl5.pl3 col.k5{width:22%}
   .fql{font-size:9px}.fqv b{font-size:13px}}
 @media(max-width:760px){.fqk{grid-template-columns:1fr 1fr}}
+
+/* separador sutil entre semanas (por la fecha que ordena la fila) */
+.pl5 tr.wk td{padding:12px 12px 3px!important;border:0!important;border-bottom:1px solid color-mix(in srgb,var(--st1) 30%,var(--br))!important;background:transparent!important}
+.pl5 tr.wk span{font:700 10.5px/1 Lato,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);opacity:.85}
+.pl5 tr.wk+tr.pz td{border-top:0!important}
+.pl5 tr.wk-late td{border-bottom-color:color-mix(in srgb,var(--rojo,#DC2626) 35%,var(--br))!important}.pl5 tr.wk-late span{color:var(--rojo,#DC2626)}
+@media(max-width:760px){.pl5 tr.wk{display:block;padding:0}.pl5 tr.wk td{padding:12px 12px 4px!important}.pl5 tr.wk td::before{content:none}}
+/* selector de estado: control principal, más visible y cómodo */
+.pl5 td select.sts{flex:0 0 auto!important;min-width:132px;border:1px solid!important;border-left-width:5px!important;border-radius:999px!important;padding-left:12px!important;padding-right:30px!important;font-size:13.5px!important;box-shadow:0 1px 2px rgba(15,23,42,.06);transition:box-shadow .15s,transform .15s}
+.pl5 td select.sts:hover{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent)}
+.pl5 td select.sts:focus-visible{outline:2px solid #0088cd;outline-offset:2px}
+.pl5 td select.sts.s1{border-color:rgba(2,132,199,.45)!important;border-left-color:var(--st1)!important}
+.pl5 td select.sts.s2{border-color:rgba(217,119,6,.5)!important;border-left-color:var(--st2)!important}
+.pl5 td select.sts.s3,.pl5 td select.sts.s4{border-color:rgba(5,150,105,.45)!important;border-left-color:var(--st3)!important}
+.pl5 td select.sts.s1{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230284C7' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-position:right 11px center!important}
+.pl5 td select.sts.s2{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23D97706' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-position:right 11px center!important}
+.pl5 td select.sts.s3,.pl5 td select.sts.s4{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23059669' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-position:right 11px center!important}
+:root:root[data-modo=dark] .pl5 td select.sts{box-shadow:none}
+:root:root[data-modo=dark] .pl5 td select.sts.s1{border-color:rgba(56,189,248,.45)!important;border-left-color:var(--st1)!important}
+:root:root[data-modo=dark] .pl5 td select.sts.s2{border-color:rgba(251,191,36,.45)!important;border-left-color:var(--st2)!important}
+:root:root[data-modo=dark] .pl5 td select.sts.s3,:root:root[data-modo=dark] .pl5 td select.sts.s4{border-color:rgba(52,211,153,.45)!important;border-left-color:var(--st3)!important}
+/* pieza recién creada */
+.nuevo-tag{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;background:var(--st1);color:#fff;font:700 10.5px/1 Lato,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
