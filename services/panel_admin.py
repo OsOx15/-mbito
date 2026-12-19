@@ -330,6 +330,17 @@ def _motores() -> None:
     _auditoria()
 
 
+def _filtros(yo: dict) -> None:
+    """Control de Filtros & Aprendizaje (motor de 4 filtros del Oráculo)."""
+    try:
+        from herramientas.filtros_calidad import vista
+
+        vista.admin(yo)
+    except Exception:
+        logging.exception("panel admin: control de filtros")
+        st.warning("No se pudo mostrar el control de filtros ahora.")
+
+
 def _pill(ok: bool, si: str = "OK", no: str = "Falla") -> str:
     return f'<span class="amb-con{" on" if ok else " mal"}"><i></i>{si if ok else no}</span>'
 
@@ -378,6 +389,8 @@ def _panel(yo: dict) -> None:
     _google_calendar()
     st.divider()
     _marfeel(yo)
+    st.divider()
+    _filtros(yo)
     st.divider()
     _motores()
     if yo["email"] == am.CUENTA_EQUIPO:

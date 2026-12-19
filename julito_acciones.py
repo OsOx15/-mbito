@@ -477,15 +477,16 @@ def _oraculo(a: dict, u: dict | None) -> dict:
     canal = a.get("canal") if a.get("canal") in oraculo.CANALES else "Web / Home"
     titulo, bajada, texto, imagenes, tipo = (a.get("titulo") or "").strip(), "", (a.get("texto_pieza") or "").strip(), [], "nota"
     url = (a.get("url") or "").strip()
-    medido = ""
+    medido, metricas = "", None
     if url:
         from services import extractor_url
 
         try:  # métricas reales sin gastar cuota: caché del Radar o del ranking; en vivo solo con cupo libre
             from services import marfeel_client
 
-            m = marfeel_client.metricas_url(url)
-            medido = " ".join(x for x in (marfeel_client.texto_metricas(m), marfeel_client.comparar(m) if m else "") if x)
+            metricas = marfeel_client.metricas_url(url)
+            medido = " ".join(x for x in (marfeel_client.texto_metricas(metricas),
+                                          marfeel_client.comparar(metricas) if metricas else "") if x)
         except Exception:
             logging.info("Julito: sin métricas de Marfeel para el link", exc_info=True)
 
@@ -519,14 +520,36 @@ def _oraculo(a: dict, u: dict | None) -> dict:
                         r.get("veredicto") or oraculo.semaforo(total), r["puntajes"], r.get("rasgos", ""), total)
     except Exception:
         logging.info("Julito: no se guardó en el historial del Oráculo", exc_info=True)
-    lineas = [f"**{total}/100 · {oraculo.semaforo(total)}** ({canal})"]
-    if medido:
-        lineas.append(f"Rendimiento real en Marfeel: {medido}")
-    lineas += [f"• {oraculo.CRITERIOS[k]}: {r['puntajes'].get(k, '—')}" for k in oraculo.CRITERIOS]
-    for f in (r.get("fortalezas") or [])[:2]:
-        lineas.append(f"+ {f.get('punto', '')}")
-    for d in (r.get("debilidades") or [])[:2]:
-        lineas.append(f"− {d.get('punto', '')} → {d.get('ajuste', '')}")
+    # motor de 4 filtros (Editorial, Marfeel, Agenda, Metricool): mismo puntaje que el Oráculo y queda en el historial
+    m = None
+    try:
+        from herramientas.filtros_calidad import motor
+
+        m = motor.evaluar({"titulo": titulo, "bajada": bajada, "texto": texto, "canal": canal, "tipo": tipo,
+                           "n_imagenes": len(imagenes), "url": url, "medido": metricas or {},
+                           "ia": None if r.get("respaldo") else r},
+                          "existente" if url else "nueva", origen="julito", autor=_autor(u))
+    except Exception:
+        logging.info("Julito: no corrió el motor de filtros", exc_info=True)
+    if m and m.get("global") is not None:
+        from herramientas.filtros_calidad.base import NOMBRES
+
+        lineas = [f"**{m['global']}/100 · {m['etiqueta']}** ({canal} · {'pieza existente' if url else 'pieza nueva'})"]
+        if medido:
+            lineas.append(f"Rendimiento real en Marfeel: {medido}")
+        lineas.append(" · ".join(f"{NOMBRES[k]} {f['score']}" for k, f in m["filtros"].items()
+                                 if f.get("activo") and f.get("score") is not None))
+        for i, sg in enumerate(m.get("sugerencias") or [], 1):
+            lineas.append(f"{i}. {sg['accion']} (+{sg['impacto']} pts · {', '.join(sg['filtros'])})")
+    else:
+        lineas = [f"**{total}/100 · {oraculo.semaforo(total)}** ({canal})"]
+        if medido:
+            lineas.append(f"Rendimiento real en Marfeel: {medido}")
+        lineas += [f"• {oraculo.CRITERIOS[k]}: {r['puntajes'].get(k, '—')}" for k in oraculo.CRITERIOS]
+        for f in (r.get("fortalezas") or [])[:2]:
+            lineas.append(f"+ {f.get('punto', '')}")
+        for d in (r.get("debilidades") or [])[:2]:
+            lineas.append(f"− {d.get('punto', '')} → {d.get('ajuste', '')}")
     if (r.get("propuestas") or [{}])[0].get("titular"):
         lineas.append(f"Propuesta: «{r['propuestas'][0]['titular']}»")
     return {"hecho": "\n".join(lineas), "ir": "cerebro"}

@@ -131,6 +131,12 @@ def _analizar(usuario: dict | None) -> None:
         logging.exception("Oráculo: imagen ilegible")
         s["orc_error"] = "Alguna imagen no se pudo leer. Probá con PNG, JPG o WEBP."
         return
+    try:
+        from services import respaldo_local as _rl
+
+        medidas = [_rl.medir_imagen(i) for i in imagenes]  # resolución y contraste para el filtro editorial
+    except Exception:
+        medidas = []
     canal = s.get("orc_canal") or oraculo.CANALES[0]
     medido = _metricas_marfeel(nota.get("url") or s.get("orc_url", "")) if nota else None
     comparacion = _comparacion(medido)
@@ -172,6 +178,18 @@ def _analizar(usuario: dict | None) -> None:
         r["fuente"]["marfeel"] = _texto_marfeel(medido)
     r["comparacion"] = comparacion
     r.update({"canal": canal, "tipo": tipo, "n": n, "aviso": aviso})
+    # motor de 4 filtros: todo análisis pasa por acá y queda en historial_analisis
+    estado = s.get("orc_estado") or ("existente" if nota else "nueva")
+    pieza = {"titulo": titulo, "bajada": bajada, "texto": texto, "canal": canal, "tipo": tipo, "n_imagenes": n,
+             "medidas": medidas, "tema": s.get("orc_tema", "").strip() or r.get("tema", ""),
+             "url": (nota or {}).get("url", ""), "medido": medido or {},
+             "ia": None if r.get("respaldo") else r}
+    try:
+        from herramientas.filtros_calidad import motor
+
+        r["motor"] = motor.evaluar(pieza, estado, origen="oraculo", autor=_autor(usuario))
+    except Exception:
+        logging.exception("Oráculo: no corrió el motor de filtros")
     s["orc_resultado"] = r
 
 
@@ -206,6 +224,9 @@ def _resultado(r: dict) -> None:
         st.html(f'<div class="amb-orc-fuente"><span>{"Publicación leída" if f.get("red") else "Nota leída"} del link{" · " + html.escape(f["medio"]) if f["medio"] else ""}'
                 f'{" · con imagen principal" if f.get("imagen") else ""}</span><a href="{html.escape(f["url"])}" '
                 f'target="_blank" rel="noopener">{html.escape(f["titulo"] or f["url"])}</a></div>')
+    if m := r.get("motor"):
+        _resultado_motor(r, m)
+        return
     barras = "".join(
         f'<div class="amb-orc-b"><span>{html.escape(n)}</span><b>{r["puntajes"][k]}</b>'
         f'<i><u class="{_nivel(int(r["puntajes"][k]))[1]}" style="width:{r["puntajes"][k]}%"></u></i></div>'
@@ -256,6 +277,43 @@ def _resultado(r: dict) -> None:
     st.caption("Escala: 80 a 100 muy buen potencial · 60 a 79 bien, puede mejorar · menos de 60 flojo. "
                + (f"Guardado en el historial (#{r['id']}): cuando se publique, marcá abajo cómo rindió y el "
                   "Oráculo aprende." if r.get("id") else ""))
+
+
+def _resultado_motor(r: dict, m: dict) -> None:
+    """Desglose del motor de 4 filtros + lo que solo aporta la IA (propuestas para copiar y diagnóstico por parte)."""
+    from herramientas.filtros_calidad import vista
+
+    real = (r.get("fuente") or {}).get("marfeel", "")
+    extra = ((f'<div class="amb-orc-real"><b>Rendimiento real en Marfeel</b>{html.escape(real)}</div>' if real else "")
+             + (f'<div class="amb-orc-cmp">{html.escape(r["comparacion"])}</div>' if r.get("comparacion") else ""))
+    vista.resultado(m, extra)
+    if r.get("respaldo"):
+        st.caption(":material/offline_bolt: Modo respaldo activo · la lectura del Oráculo se hizo con reglas locales")
+    if r.get("aviso"):
+        st.caption(r["aviso"])
+    props = r.get("propuestas", [])
+    if props:
+        st.html('<div class="amb-orc-bloque cp"><h5>Propuestas listas para copiar</h5>'
+                '<p class="amb-orc-tip">Tocá el ícono de copiar arriba a la derecha de cada propuesta.</p></div>')
+        cols = st.columns(max(1, min(3, len(props))), gap="small")
+        for i, (col, p) in enumerate(zip(cols, props), 1):
+            with col:
+                st.caption(f"Propuesta {i}")
+                st.code(f"{p['titular']}\n\n{p['copy']}" if p.get("copy") else p["titular"], language=None,
+                        wrap_lines=True)
+    if r.get("resumen") or r.get("diagnostico"):
+        with st.expander("Lectura del Oráculo " + ("slide por slide" if r["n"] > 1 else "parte por parte"),
+                         icon=":material/troubleshoot:"):
+            if r.get("resumen"):
+                st.markdown(r["resumen"])
+            for d in r.get("diagnostico") or []:
+                st.markdown(f'<div class="amb-orc-dg"><b>{html.escape(d["parte"])}</b>'
+                            f'<p><span class="ok">Funciona:</span> {html.escape(d["funciona"])}</p>'
+                            f'<p><span class="no">Frena:</span> {html.escape(d["frena"])}</p></div>', unsafe_allow_html=True)
+    ids = " y ".join(x for x in (f"#{r['id']} del Oráculo" if r.get("id") else "",
+                                 f"#{m['id_historial']} de filtros" if m.get("id_historial") else "") if x)
+    if ids:
+        st.caption(f"Guardado en el historial ({ids}). Cuando se publique, marcá abajo cómo rindió y el Oráculo aprende.")
 
 
 def _marcar(id_: int) -> None:
@@ -391,6 +449,14 @@ def mostrar(usuario: dict | None) -> None:
                              type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key="orc_archivos")
             st.text_area("Copy que va con la imagen (opcional)", key="orc_texto", height=80,
                          placeholder="Ej.: Las 5 claves del nuevo esquema cambiario: deslizá para ver")
+        if s.get("orc_estado_de") != modo:  # por defecto: un link es una pieza ya publicada
+            s["orc_estado"] = "existente" if modo == MODOS[0] else "nueva"
+            s["orc_estado_de"] = modo
+        st.segmented_control("¿La pieza ya salió?", ["nueva", "existente"], key="orc_estado",
+                             format_func={"nueva": "Pieza nueva · antes de publicar",
+                                          "existente": "Pieza existente · ya publicada"}.get,
+                             help="Nueva: prioriza prevenir y ajustar antes de salir. Existente: qué replicar y qué "
+                                  "mejorar si se reutiliza o republica.")
         a, b = st.columns([2, 1], vertical_alignment="bottom")
         with a:
             st.segmented_control("¿Dónde se va a publicar?", list(DESTINOS), format_func=DESTINOS.get, key="orc_canal")
