@@ -1229,3 +1229,11 @@ html[data-modo="dark"] .amb-pl-grupo { color:#E2E8F0; } html[data-modo="dark"] .
 .st-key-amb_subnav_marfeel_a_redes a::after, .st-key-amb_subnav_marfeel_a_redes_activo a::after { content:"CMs y redes"; }
 html[data-modo="dark"] [class*="st-key-amb_subnav_analista_editorial"] a::after,
 html[data-modo="dark"] [class*="st-key-amb_subnav_marfeel_a_redes"] a::after { background:rgba(56,189,248,.14); color:#7DD3FC; }
+
+/* filtro Marfeel: filas con valor de referencia general (no suman ni restan) */
+.amb-fc-det tr.ref td{color:#64748B}
+.amb-fc-det tr.ref td b{font-weight:600;color:#64748B}
+:root[data-modo=dark] .amb-fc-det tr.ref td,:root[data-modo=dark] .amb-fc-det tr.ref td b,
+[data-theme=dark] .amb-fc-det tr.ref td,[data-theme=dark] .amb-fc-det tr.ref td b{color:#94A3B8}
+.amb-fc-cols thead td{font-weight:700;color:var(--titulo)}
+.amb-fc-cols code{font-size:.78rem}

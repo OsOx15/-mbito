@@ -93,6 +93,12 @@ def datos(forzar: bool = False) -> dict:
     d["ctx"] = _leer_config("cerebro_contexto")
     d["indices"] = _leer_config(CLAVE_INDICES)
     try:
+        from services import marfeel_client
+
+        d["et_id"] = bool(marfeel_client.metrica_et())
+    except Exception:
+        d["et_id"] = False
+    try:
         from services import marfeel as cerebro_marfeel
 
         d["criterios"] = cerebro_marfeel.criterios()
@@ -316,8 +322,8 @@ def importar_indices(archivo: bytes, nombre: str, autor: str) -> dict:
     for k in marfeel.INDICES:
         vals = [f[k] for f in filas if f[k] is not None]
         promedios[k] = round(sum(vals) / len(vals), 2) if vals else None
-    g = {"fecha": time.strftime("%Y-%m-%d %H:%M"), "fuente": nombre, "filas": filas, "promedios": promedios,
-         "columnas": sorted(set(mapa.values()))}
+    g = {"fecha": _ahora_art(), "fuente": nombre, "filas": filas, "promedios": promedios,
+         "por_seccion": marfeel.por_seccion(filas), "columnas": sorted(set(mapa.values()))}
     from services import plantillas_config
 
     plantillas_config.guardar(CLAVE_INDICES, g, autor)
@@ -327,3 +333,39 @@ def importar_indices(archivo: bytes, nombre: str, autor: str) -> dict:
 
 def indices_guardados() -> dict:
     return _leer_config(CLAVE_INDICES)
+
+
+def _ahora_art() -> str:
+    try:
+        from zoneinfo import ZoneInfo
+
+        return dt.datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return time.strftime("%Y-%m-%d %H:%M")
+
+
+def antiguedad(fecha: str) -> tuple[int | None, str]:
+    """Días desde la última carga del reporte de Compass y un texto corto («hoy», «hace 3 días»)."""
+    try:
+        d = (_hoy() - dt.date.fromisoformat(str(fecha)[:10])).days
+    except (TypeError, ValueError):
+        return None, ""
+    return d, "hoy" if d <= 0 else "ayer" if d == 1 else f"hace {d} días"
+
+
+# columnas que espera el importador (el nombre exacto de la primera; también acepta los alias de _COLUMNAS)
+COLUMNAS_EJEMPLO = [
+    ("titulo", "Título de la nota", "texto", "Uno de los tres es obligatorio"),
+    ("seccion", "Sección (economia, politica…)", "texto", "Recomendada: arma el promedio por tema"),
+    ("url", "URL de la nota", "texto", ""),
+    ("ctr_recirculacion", "CTR / recirculación", "% (ej. 12,4)", "Opcional"),
+    ("scroll_depth", "Scroll depth promedio", "% (ej. 58)", "Opcional"),
+    ("engagement_time", "Engagement time promedio", "segundos (ej. 41)", "Opcional"),
+    ("tasa_de_retorno", "Tasa de retorno (usuarios recurrentes)", "% (ej. 33)", "Opcional"),
+    ("discover_social", "Tráfico de Discover y redes", "% (ej. 9,5)", "Opcional"),
+]
+CSV_EJEMPLO = ("titulo,seccion,url,ctr_recirculacion,scroll_depth,engagement_time,tasa_de_retorno,discover_social\n"
+               "\"El dólar blue cerró en alza\",economia,https://www.ambito.com/economia/dolar-blue-cerro-alza-n0000001,"
+               "14.2,61.5,38,31.0,8.4\n"
+               "\"Qué se vota en el Senado esta semana\",politica,https://www.ambito.com/politica/que-se-vota-senado-semana-n0000002,"
+               "11.8,55.0,44,27.5,5.1\n")

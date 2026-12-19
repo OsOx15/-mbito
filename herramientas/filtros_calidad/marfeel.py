@@ -80,6 +80,35 @@ def _medidas(datos: dict) -> list[dict]:
     return out
 
 
+def por_seccion(filas: list[dict]) -> dict:
+    """Promedio de cada índice por sección del reporte de Compass: {seccion: {indice: valor, "n": filas}}."""
+    acc: dict = {}
+    for f in filas or []:
+        sec = normal(f.get("seccion") or "").strip() or _seccion(f.get("url") or "")
+        if not sec:
+            continue
+        a = acc.setdefault(sec, {"n": 0})
+        a["n"] += 1
+        for k in INDICES:
+            v = _num(f.get(k))
+            if v is not None:
+                a.setdefault("_" + k, []).append(v)
+    return {sec: {"n": a["n"], **{k: round(sum(a["_" + k]) / len(a["_" + k]), 2) for k in INDICES if a.get("_" + k)}}
+            for sec, a in acc.items()}
+
+
+def frescura(ind: dict) -> str:
+    """«Compass actualizado hace 3 días» (o el aviso de que falta / está viejo)."""
+    if not ind.get("filas"):
+        return "Compass sin cargar: subí el reporte semanal en el Panel Admin"
+    from .motor import antiguedad
+
+    dias, txt = antiguedad(ind.get("fecha", ""))
+    if dias is None:
+        return "Compass cargado"
+    return f"Compass actualizado {txt}" + (" · conviene renovarlo (1 vez por semana)" if dias > 7 else "")
+
+
 def _n_notas(n: int) -> str:
     return "1 nota" if n == 1 else f"{n} notas"
 
@@ -156,7 +185,7 @@ def evaluar(p: dict, datos: dict) -> dict:
         partes.append((s, 2))
         detalle.append({"indice": INDICES["et"], "valor": f"{round(et_val)} s",
                         "referencia": f"{round(et_ref)} s promedio del diario"
-                                      + ("" if et_pieza is not None else f" · {len(ets)} notas del tema")})
+                                      + ("" if et_pieza is not None else f" · {_n_notas(len(ets))} del tema")})
         if s >= 62:
             fort.append(f"El tema retiene: {round(et_val)} s de lectura contra {round(et_ref)} s del promedio.")
         elif s < 45:
@@ -164,11 +193,15 @@ def evaluar(p: dict, datos: dict) -> dict:
                             "promedio de Ámbito.", "Sumá contexto, cifras y una voz experta para sostener la lectura.",
                             round((55 - s) / 2 + 4, 1)))
     else:
-        motivo = ("Marfeel no informa tiempo de lectura: falta cargar el id de la métrica en el Panel Admin"
-                  if not any(n.get("et") for n in medidas) else "No hay notas del tema con tiempo de lectura")
-        ref = (f" · referencia {round(et_ref)} s" + ("" if _num(bench.get("et_medio")) or _num(prom.get("et"))
-                                                       else " (criterio del Cerebro)")) if et_ref else ""
-        detalle.append({"indice": INDICES["et"], "valor": "sin dato", "referencia": motivo + ref})
+        et_ref = et_ref or 25.0
+        real = _num(bench.get("et_medio")) or _num(prom.get("et"))
+        if not datos.get("et_id") and not any(n.get("et") for n in medidas) and not hay_import:
+            motivo = "falta cargar el id de la métrica en el Panel Admin"
+        else:
+            motivo = "no hay notas del tema con tiempo de lectura"
+        detalle.append({"indice": INDICES["et"], "valor": f"ref. {round(et_ref)} s", "ref": True,
+                        "referencia": ("promedio del diario" if real else "criterio del Cerebro")
+                                      + f" · valor de referencia general, no suma ni resta ({motivo})"})
 
     # ---- índices importados (CTR, scroll, retorno) + social
     def indice(k: str, nombre: str, peso: float, grupo: str, accion_baja: str):
@@ -176,13 +209,22 @@ def evaluar(p: dict, datos: dict) -> dict:
         ref = _num(prom.get(k))
         if k == "social":
             ref = ref or _num(crit.get("social_bajo"))
+        origen_vals = _n_notas(len(vals))
+        if not vals and ref and hay_import:
+            # el tema no está en el reporte: promedio de su sección (benchmark histórico de la categoría)
+            tabla = ind.get("por_seccion") or por_seccion(ind.get("filas") or [])
+            secs = [x for x in (tema, _seccion(p.get("url") or "")) if x]
+            fila = next((v for sec, v in tabla.items() for x in secs if (sec in x or x in sec) and v.get(k) is not None), None)
+            if fila:
+                vals = [fila[k]]
+                origen_vals = f"promedio de la sección ({fila['n']} notas)"
         if vals and ref:
             v = sum(vals) / len(vals)
             s = _relativo(v, ref)
             partes.append((s, peso))
             sufijo = " %" if k in ("scroll", "social", "retorno", "ctr") else ""
             detalle.append({"indice": nombre, "valor": f"{v:.1f}{sufijo}".replace(".", ","),
-                            "referencia": f"{ref:.1f}{sufijo} referencia".replace(".", ",") + f" · {len(vals)} notas"})
+                            "referencia": f"{ref:.1f}{sufijo} promedio del diario".replace(".", ",") + f" · {origen_vals}"})
             if s < 42:
                 deb.append(item(f"{k}_bajo", grupo, f"{nombre} del tema por debajo del promedio de Ámbito.",
                                 accion_baja, round((52 - s) / 2 + 3, 1)))
@@ -207,24 +249,34 @@ def evaluar(p: dict, datos: dict) -> dict:
             if k == "ctr" and medidas and not del_tema:
                 motivo = "Tema nuevo: no hay notas medidas del tema"
                 r = _mediana([n["ppu"] for n in medidas])
-                ref = None
+                ref = ref if hay_import else None
                 if r:
                     motivo += f" · el diario promedia {r:.2f}".replace(".", ",") + " pág./usuario"
             elif not hay_import and k != "social":
-                motivo = "Falta importar el reporte de Compass en el Panel Admin"
+                motivo = "Falta subir el reporte semanal de Compass (Panel Admin → Control de Filtros)"
             elif k == "social":
                 motivo = "Marfeel no informa redes por nota"
             else:
                 motivo = "Tema nuevo: no hay notas medidas del tema"
-            refs = []
-            if ref:
-                umbral = k == "social" and not _num(prom.get(k))
-                refs.append((f"umbral {ref:.0f} % del Cerebro" if umbral else f"referencia {ref:.1f} %").replace(".", ","))
             traf = bench.get("trafico") or {}
-            if k == "social" and traf:
-                refs.append(f"el diario recibe {traf.get('social', 0):.1f} % de redes y {traf.get('search', 0):.1f} % "
-                            "de buscadores y Discover".replace(".", ","))
-            detalle.append({"indice": nombre, "valor": "sin dato", "referencia": " · ".join([motivo] + refs)})
+            if k == "social":
+                # Marfeel no lo da por nota: siempre la referencia global del diario
+                if traf:
+                    v_txt = "ref. diario"
+                    r_txt = (f"{traf.get('search', 0):.1f} % Discover/buscadores · {traf.get('social', 0):.1f} % redes"
+                             .replace(".", ",") + " · valor de referencia general (Marfeel no lo informa por nota)")
+                else:
+                    v_txt = f"ref. {ref:.0f} %" if ref else "ref. diario"
+                    r_txt = "umbral de redes del Cerebro · valor de referencia general (Marfeel no lo informa por nota)"
+                detalle.append({"indice": nombre, "valor": v_txt, "ref": True, "referencia": r_txt})
+                return
+            if ref and hay_import:
+                sufijo = " %" if k != "et" else " s"
+                detalle.append({"indice": nombre, "valor": "ref. " + f"{ref:.1f}{sufijo}".replace(".", ","), "ref": True,
+                                "referencia": "promedio del diario en Compass · el tema y su sección no figuran en el "
+                                              "reporte, así que no suma ni resta"})
+                return
+            detalle.append({"indice": nombre, "valor": "sin dato", "referencia": motivo})
 
     indice("ctr", INDICES["ctr"], 1, "cuerpo", "Sumá enlaces a notas relacionadas y un cierre que invite a seguir leyendo.")
     indice("scroll", INDICES["scroll"], 1, "cuerpo", "Subí el dato principal al primer párrafo y cortá el texto con intertítulos.")
@@ -275,10 +327,11 @@ def evaluar(p: dict, datos: dict) -> dict:
         else:
             explic = ("Todavía no hay datos de Marfeel guardados: hace falta que el Cerebro traiga el Radar o el benchmark, "
                       "o importar los índices en el Panel Admin.")
-        return resultado("marfeel", None, explic, fort, deb, opo, detalle)
+        return resultado("marfeel", None, explic + f" {frescura(ind)}.", fort, deb, opo, detalle)
     score = sum(s * w for s, w in partes) / sum(w for _, w in partes)
-    con_dato = sum(1 for d in detalle if d["valor"] != "sin dato" and d["indice"] in INDICES.values())
-    explic = (f"{con_dato} de 5 índices con dato" + (f" · {len(similares)} notas del mismo tema" if similares else "")
+    con_dato = sum(1 for d in detalle if d["valor"] != "sin dato" and not d.get("ref") and d["indice"] in INDICES.values())
+    explic = (f"{con_dato} de 5 índices con dato propio del tema" + (f" · {_n_notas(len(similares))} del mismo tema" if similares else "")
               + (f" · cruce con {_n_notas(len(del_tema))} medidas por {via}" if del_tema else "")
-              + (" · incluye el rendimiento real de la pieza" if modo == "existente" and medido.get("pv") else "") + ".")
+              + (" · incluye el rendimiento real de la pieza" if modo == "existente" and medido.get("pv") else "")
+              + f" · {frescura(ind)}.")
     return resultado("marfeel", score, explic, fort, deb, opo, detalle)

@@ -11,7 +11,7 @@ import math
 
 import streamlit as st
 
-from . import config, motor
+from . import config, marfeel, motor
 from .base import NOMBRES, ORDEN
 
 QUE_MIRA = {
@@ -106,7 +106,7 @@ def resultado(r: dict, debajo_cabecera: str = "") -> None:
                       f'<p class="exp">{html.escape(f.get("explicacion_corta", ""))}</p>']
             if f.get("detalle"):
                 partes.append('<table class="amb-fc-det"><tbody>' + "".join(
-                    f'<tr><td>{html.escape(d["indice"])}</td><td><b>{html.escape(str(d["valor"]))}</b></td>'
+                    f'<tr{" class=ref" if d.get("ref") else ""}><td>{html.escape(d["indice"])}</td><td><b>{html.escape(str(d["valor"]))}</b></td>'
                     f'<td>{html.escape(str(d.get("referencia") or ""))}</td></tr>' for d in f["detalle"]) + '</tbody></table>')
             cols = []
             for nombre, lista, cls in (("Fortalezas", f.get("fortalezas"), "ok"),
@@ -196,18 +196,68 @@ def admin(yo: dict) -> None:
 
 
 def _indices(yo: dict) -> None:
+    """Reporte semanal de Marfeel Compass (scroll, retorno, recirculación) e id de Engagement Time. Todo queda en Neon."""
     g = motor.indices_guardados()
-    with st.expander("Índices de Marfeel para el filtro de rendimiento (CSV o JSON)", icon=":material/upload_file:"):
-        st.caption("El benchmark y el Radar ya aportan engagement time y redes. Para sumar CTR / recirculación, scroll y "
-                   "tasa de retorno, exportá desde Compass un reporte por nota o por sección y subilo acá (columnas: "
-                   "título, sección o URL, y los índices que tenga). Reemplaza al anterior.")
+    nombres = lambda cols: ", ".join(marfeel.INDICES[c] for c in cols if c in marfeel.INDICES)
+    with st.container(border=True, key="fc_compass"):
+        st.markdown("##### :material/upload_file: Marfeel Compass · índices semanales")
         if g.get("filas"):
-            st.caption(f":material/check_circle: {len(g['filas'])} filas de «{html.escape(g.get('fuente', ''))}» · "
-                       f"{g.get('fecha', '')} · índices: {', '.join(g.get('columnas', []))}")
-        arch = st.file_uploader("Reporte de Compass", type=["csv", "json"], key="fc_indices", label_visibility="collapsed")
-        if arch is not None and st.button("Importar índices", icon=":material/upload:", key="fc_importar"):
+            dias, txt = motor.antiguedad(g.get("fecha", ""))
+            secs = len(g.get("por_seccion") or {})
+            linea = (f"Benchmark actualizado: **{txt}** ({g.get('fecha', '')}) · {len(g['filas'])} notas"
+                     + (f" en {secs} secciones" if secs else "") + f" · índices: {nombres(g.get('columnas', []))}")
+            if dias is not None and dias > 7:
+                st.warning(linea + ". Se recomienda actualizarlo 1 vez por semana.", icon=":material/history:")
+            else:
+                st.success(linea + ". Se recomienda actualizarlo 1 vez por semana.", icon=":material/check_circle:")
+        else:
+            st.info("Todavía no se cargó ningún reporte. Sin él, Scroll Depth y Tasa de retorno salen «sin dato». "
+                    "Con una carga por semana alcanza: queda guardado en la base y lo usan todos los análisis.",
+                    icon=":material/info:")
+        st.caption("En Compass: Explore → reporte por nota (o por sección) de los últimos 7 días → Exportar CSV. "
+                   "Tiene que traer estas columnas (el nombre puede ser este o el que exporta Compass en inglés: "
+                   "title, section, scroll depth, return rate, etc.). Cada carga reemplaza a la anterior.")
+        st.html('<table class="amb-fc-det amb-fc-cols"><thead><tr><td>Columna</td><td>Qué es</td><td>Formato</td><td></td>'
+                '</tr></thead><tbody>' + "".join(
+                    f"<tr><td><code>{a}</code></td><td>{html.escape(b)}</td><td>{html.escape(c)}</td><td>{html.escape(d)}</td></tr>"
+                    for a, b, c, d in motor.COLUMNAS_EJEMPLO) + "</tbody></table>")
+        st.download_button("Descargar CSV de ejemplo", motor.CSV_EJEMPLO.encode("utf-8"), "compass_ejemplo.csv",
+                           "text/csv", icon=":material/download:", key="fc_ejemplo")
+        arch = st.file_uploader("Reporte de Compass (CSV o JSON)", type=["csv", "json"], key="fc_indices")
+        if arch is not None and st.button("Importar índices", icon=":material/upload:", key="fc_importar", type="primary"):
             try:
                 n = motor.importar_indices(arch.getvalue(), arch.name, yo.get("email", ""))
-                st.success(f"Listo: {len(n['filas'])} filas importadas ({', '.join(n['columnas'])}).")
+                st.success(f"Listo: {len(n['filas'])} notas importadas en {len(n.get('por_seccion') or {})} secciones "
+                           f"({nombres(n['columnas'])}). Desde ahora los análisis las usan.")
             except Exception as e:
                 st.error(str(e))
+        _engagement(yo)
+
+
+def _engagement(yo: dict) -> None:
+    """Id de la métrica de Engagement Time (se guarda una sola vez en Neon; MARFEEL_METRICA_ET en Render gana)."""
+    import os
+
+    from services import marfeel, marfeel_client
+
+    st.markdown("**Engagement Time (tiempo de lectura)**")
+    env = os.getenv("MARFEEL_METRICA_ET", "").strip()
+    actual = marfeel_client.metrica_et()
+    if env:
+        st.caption(f":material/check_circle: Configurado en Render (MARFEEL_METRICA_ET): `{env}`. Para cambiarlo, "
+                   "editá esa variable en Render.")
+        return
+    st.caption(("Valor actual: `" + actual + "`. ") if actual else
+               "Todavía no está cargado: mientras tanto el filtro usa de referencia los 25 s del Cerebro. ")
+    st.caption("Dónde encontrarlo: en Compass abrí Explore, agregá la métrica de tiempo de lectura (Engagement time) y "
+               "tocá «Get JSON API»: copiá el valor de «metrics».")
+    with st.form("fc_et", border=False):
+        nuevo = st.text_input("Id de la métrica de Engagement Time", actual, key="fc_et_id",
+                              placeholder="ej.: averageEngagedTime")
+        if st.form_submit_button("Guardar id", icon=":material/save:"):
+            try:
+                marfeel.guardar_metrica_et(nuevo, str(yo.get("nombre") or yo.get("email") or ""))
+                motor.datos(forzar=True)
+                st.success("Guardado. Los próximos análisis y la próxima actualización del benchmark lo usan.")
+            except Exception as e:
+                st.error(f"No se pudo guardar ({e}).")
