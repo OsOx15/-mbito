@@ -44,6 +44,7 @@ def evaluar(p: dict) -> dict:
     social = fmt in ("placa", "carrusel", "reel", "copy", "x")
     puntos = 100.0
     fort: list[str] = []
+    cumple: list[str] = []  # reglas de base que la pieza respeta: completan las fortalezas si hay pocas
     deb: list[dict] = []
     opo: list[dict] = []
 
@@ -78,15 +79,22 @@ def evaluar(p: dict) -> dict:
         if _apertura_vaga(tit):
             restar("apertura_vaga", "titular", "El titular arranca con una fórmula vaga («Lo que…», «Mirá…»).",
                    "Empezá por el sujeto o el dato: qué pasó y a quién le pega.", 8)
-        if any(c in tit.lower() for c in CLICKBAIT) or any(c in _sin(tit) for c in CLICKBAIT):
+        else:
+            cumple.append("Arranca por el sujeto o el dato, sin fórmulas vagas: se entiende de qué se trata de entrada.")
+        clickbait = any(c in tit.lower() for c in CLICKBAIT) or any(c in _sin(tit) for c in CLICKBAIT)
+        if clickbait:
             restar("clickbait", "titular", "El titular usa palabras de clickbait que no van con el tono de Ámbito.",
                    "Reemplazalas por el hecho concreto: el dato convence más que el adjetivo.", 10)
-        if _gritos(tit):
+        gritos = _gritos(tit)
+        if gritos:
             restar("mayusculas", "titular", "Hay palabras enteras en mayúscula en el titular.",
                    "Escribilo en caja normal: la mayúscula sostenida se lee como grito.", 6)
-        if re.search(r"[!¡]", tit) or "??" in tit:
+        exclama = bool(re.search(r"[!¡]", tit) or "??" in tit)
+        if exclama:
             restar("exclamaciones", "titular", "El titular tiene signos de exclamación.",
                    "Sacá los signos de exclamación: el tono de Ámbito es sobrio e informativo.", 5)
+        if not (clickbait or gritos or exclama):
+            cumple.append("Tono sobrio de Ámbito: sin clickbait, sin exclamaciones ni mayúsculas sostenidas.")
         if tit.endswith("?") and fmt == "nota_web":
             opo.append(item("titular_pregunta", "titular", "El titular es una pregunta.",
                             "Si la nota tiene la respuesta, ponela en el titular: rinde más que la pregunta.", 4))
@@ -95,6 +103,8 @@ def evaluar(p: dict) -> dict:
     todo = " ".join((tit, bajada, texto))
     if EMOJI.search(todo):
         restar("emojis", "identidad", "La pieza usa emojis.", "Sacá los emojis: la identidad de Ámbito no los usa.", 8)
+    elif todo.strip():
+        cumple.append("Sin emojis: respeta la identidad visual de Ámbito.")
     if len(re.findall(r"#\w+", texto)) > 5:
         restar("hashtags", "identidad", "Hay más de 5 hashtags en el copy.", "Dejá 2 o 3 hashtags temáticos.", 4)
 
@@ -136,6 +146,22 @@ def evaluar(p: dict) -> dict:
                    f"Dejá el copy en menos de {tope} palabras y la primera línea como gancho.", 6)
         elif texto:
             fort.append("Copy de largo cómodo para el feed.")
+        if fmt in ("placa", "carrusel") and tit and bajada:
+            from .base import raices
+
+            rt, rb = raices(tit), raices(bajada)
+            if rt and len(rt & rb) / len(rt) <= .6:
+                fort.append("Jerarquía clara: la volanta o el texto de apoyo suman información en vez de repetir el título.")
+        if fmt == "placa" and tit and palabras(tit) <= 18:
+            fort.append("Un solo mensaje por placa: se lee en un vistazo en el feed.")
+        if fmt == "carrusel" and texto:
+            bloques = [x for x in re.split(r"\n\s*\n", texto) if x.strip()]
+            largos = [palabras(x) for x in bloques]
+            if bloques and max(largos) <= 45:
+                fort.append(f"Densidad equilibrada: cada slide se lee en pocos segundos (hasta {max(largos)} palabras).")
+            cifras = len(re.findall(r"\d[\d.,]*", texto))
+            if cifras >= 2:
+                fort.append(f"El desarrollo trae {cifras} datos concretos que sostienen el recorrido de los slides.")
         if fmt == "carrusel":
             if n_img < 3:
                 restar("carrusel_corto", "formato", "Un carrusel de menos de 3 slides rinde como una placa.",
@@ -161,6 +187,8 @@ def evaluar(p: dict) -> dict:
         elif medidas:
             fort.append("Buen contraste en las imágenes.")
 
+    if len(fort) < 4:  # que siempre se vea por qué suma: primero lo propio de la pieza, después las reglas de base
+        fort += cumple[:4 - len(fort)]
     reglas = max(0.0, min(100.0, puntos))
     explic = f"Reglas de Ámbito para {FORMATOS.get(fmt, fmt).lower()}: largo y gancho del titular, jerarquía, densidad e identidad."
     # ---- lectura visual de la IA (si la hubo): suma lo que las reglas no ven dentro de la imagen

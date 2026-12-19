@@ -13,6 +13,7 @@ motor reparte su peso entre los demás.
 from __future__ import annotations
 
 import math
+import re
 
 from .base import item, normal, raices, resultado
 
@@ -53,6 +54,61 @@ def _notas(datos: dict) -> list[dict]:
     return out
 
 
+def _es_nota(url: str) -> bool:
+    u = (url or "").split("?")[0].rstrip("/")
+    return "ambito.com/" in u and "/mexico" not in u and "/contenidos/" not in u and u.rsplit("/", 1)[-1].count("-") >= 3
+
+
+def _seccion(url: str) -> str:
+    partes = [x for x in re.sub(r"^https?://[^/]+", "", url or "").split("/") if x]
+    return normal(partes[0].replace("-", " ")).strip() if len(partes) > 1 else ""
+
+
+def _medidas(datos: dict) -> list[dict]:
+    """Las notas con lecturas reales que ya guardó el Cerebro: Radar (24 h) y benchmark (30 días). De cada una:
+    url, título, sección, páginas vistas, usuarios y páginas por usuario (relectura / recirculación)."""
+    out, vistas = [], set()
+    for ventana, urls in (("24 h", (datos.get("radar") or {}).get("urls")), ("30 días", (datos.get("bench") or {}).get("urls"))):
+        for url, f in (urls or {}).items():
+            f = list(f or []) + [None] * 4
+            if not _es_nota(url) or (url, ventana) in vistas or not _num(f[0]):
+                continue
+            vistas.add((url, ventana))
+            pv, us = _num(f[0]), _num(f[1])
+            out.append({"url": url, "titulo": f[3] or "", "seccion": _seccion(url), "pv": pv, "usuarios": us,
+                        "et": _num(f[2]), "ppu": pv / us if pv and us else None, "ventana": ventana})
+    return out
+
+
+def _n_notas(n: int) -> str:
+    return "1 nota" if n == 1 else f"{n} notas"
+
+
+def _mediana(vals: list[float]) -> float | None:
+    vals = sorted(v for v in vals if v is not None)
+    return vals[len(vals) // 2] if vals else None
+
+
+def _similares(p: dict, clave: set, notas: list[dict]) -> tuple[list[dict], str]:
+    """Cruce de la pieza con notas medidas: URL exacta, después palabras clave (2 o más en común) y, si no hay,
+    la misma sección o tema (el benchmark histórico de esa categoría)."""
+    url = (p.get("url") or "").split("?")[0].rstrip("/")
+    if url:
+        exactas = [n for n in notas if n["url"].split("?")[0].rstrip("/") == url]
+        if exactas:
+            return exactas, "la misma nota"
+    por_palabras = [n for n in notas if len(clave & raices(n.get("titulo") or "")) >= 2]
+    if por_palabras:
+        return por_palabras, "palabras clave"
+    secciones = {x for x in (normal(p.get("tema") or "").strip(), _seccion(p.get("url") or "")) if x}
+    if secciones:
+        por_seccion = [n for n in notas if n.get("seccion") and any(n["seccion"] in s or s in n["seccion"]
+                                                                      for s in secciones)]
+        if por_seccion:
+            return por_seccion, "sección"
+    return [], ""
+
+
 def evaluar(p: dict, datos: dict) -> dict:
     piezas = " ".join(str(p.get(k) or "") for k in ("titulo", "bajada", "tema")) + " " + str(p.get("texto") or "")[:400]
     clave = raices(piezas)
@@ -67,6 +123,9 @@ def evaluar(p: dict, datos: dict) -> dict:
         return len(clave & raices(n.get("titulo") or "")) >= 2
 
     similares = [n for n in _notas(datos) if coincide(n)]
+    medidas = _medidas(datos)
+    del_tema, via = _similares(p, clave, medidas)
+    hay_import = bool(ind.get("filas"))
     partes: list[tuple[float, float]] = []  # (puntaje, peso)
     detalle, fort, deb, opo = [], [], [], []
     modo = p.get("modo") or "nueva"
@@ -81,9 +140,9 @@ def evaluar(p: dict, datos: dict) -> dict:
             s = _relativo(float(medido["pv"]), ref)
             partes.append((s, 3))
             if veces >= 1.3:
-                fort.append(f"Rindió {veces:.1f} veces la nota típica de Ámbito: el formato y el tema se pueden replicar.")
+                fort.append(f"Rindió {veces:.1f}".replace(".", ",") + " veces la nota típica de Ámbito: el formato y el tema se pueden replicar.")
             elif veces < .7:
-                deb.append(item("real_bajo", "titular", f"Rindió {veces:.1f} veces la nota típica (menos de lo esperado).",
+                deb.append(item("real_bajo", "titular", f"Rindió {veces:.1f}".replace(".", ",") + " veces la nota típica (menos de lo esperado).",
                                 "Si la republicás, cambiá titular e imagen: el tema puede andar, la presentación no.",
                                 round((70 - s) / 2 + 6, 1)))
 
@@ -105,8 +164,11 @@ def evaluar(p: dict, datos: dict) -> dict:
                             "promedio de Ámbito.", "Sumá contexto, cifras y una voz experta para sostener la lectura.",
                             round((55 - s) / 2 + 4, 1)))
     else:
-        detalle.append({"indice": INDICES["et"], "valor": "sin dato",
-                        "referencia": f"{round(et_ref)} s promedio del diario" if et_ref else ""})
+        motivo = ("Marfeel no informa tiempo de lectura: falta cargar el id de la métrica en el Panel Admin"
+                  if not any(n.get("et") for n in medidas) else "No hay notas del tema con tiempo de lectura")
+        ref = (f" · referencia {round(et_ref)} s" + ("" if _num(bench.get("et_medio")) or _num(prom.get("et"))
+                                                       else " (criterio del Cerebro)")) if et_ref else ""
+        detalle.append({"indice": INDICES["et"], "valor": "sin dato", "referencia": motivo + ref})
 
     # ---- índices importados (CTR, scroll, retorno) + social
     def indice(k: str, nombre: str, peso: float, grupo: str, accion_baja: str):
@@ -126,14 +188,69 @@ def evaluar(p: dict, datos: dict) -> dict:
                                 accion_baja, round((52 - s) / 2 + 3, 1)))
             elif s >= 65:
                 fort.append(f"{nombre} del tema por encima del promedio de Ámbito.")
+        elif k == "ctr" and del_tema and medidas:
+            # sin import: la recirculación se aproxima con páginas por usuario (relectura y clics a otras notas)
+            v = _mediana([n["ppu"] for n in del_tema])
+            r = _mediana([n["ppu"] for n in medidas])
+            if v and r:
+                s = _relativo(v, r)
+                partes.append((s, peso))
+                detalle.append({"indice": nombre, "valor": f"{v:.2f}".replace(".", ",") + " pág./usuario",
+                                "referencia": f"{r:.2f}".replace(".", ",") + " mediana del diario"
+                                              + f" · aprox. con {_n_notas(len(del_tema))} ({via})"})
+                if s < 42:
+                    deb.append(item("ctr_bajo", grupo, "Las notas del tema casi no generan lecturas extra por usuario.",
+                                    accion_baja, round((52 - s) / 2 + 3, 1)))
+                elif s >= 60:
+                    fort.append("Las notas del tema generan más lecturas por usuario que la nota típica: invitan a seguir leyendo.")
         else:
-            detalle.append({"indice": nombre, "valor": "sin dato", "referencia": ""})
+            if k == "ctr" and medidas and not del_tema:
+                motivo = "Tema nuevo: no hay notas medidas del tema"
+                r = _mediana([n["ppu"] for n in medidas])
+                ref = None
+                if r:
+                    motivo += f" · el diario promedia {r:.2f}".replace(".", ",") + " pág./usuario"
+            elif not hay_import and k != "social":
+                motivo = "Falta importar el reporte de Compass en el Panel Admin"
+            elif k == "social":
+                motivo = "Marfeel no informa redes por nota"
+            else:
+                motivo = "Tema nuevo: no hay notas medidas del tema"
+            refs = []
+            if ref:
+                umbral = k == "social" and not _num(prom.get(k))
+                refs.append((f"umbral {ref:.0f} % del Cerebro" if umbral else f"referencia {ref:.1f} %").replace(".", ","))
+            traf = bench.get("trafico") or {}
+            if k == "social" and traf:
+                refs.append(f"el diario recibe {traf.get('social', 0):.1f} % de redes y {traf.get('search', 0):.1f} % "
+                            "de buscadores y Discover".replace(".", ","))
+            detalle.append({"indice": nombre, "valor": "sin dato", "referencia": " · ".join([motivo] + refs)})
 
     indice("ctr", INDICES["ctr"], 1, "cuerpo", "Sumá enlaces a notas relacionadas y un cierre que invite a seguir leyendo.")
     indice("scroll", INDICES["scroll"], 1, "cuerpo", "Subí el dato principal al primer párrafo y cortá el texto con intertítulos.")
     indice("retorno", INDICES["retorno"], 1, "tema", "Convertilo en serie o seguimiento: el tema por sí solo no fideliza.")
     indice("social", INDICES["social"], 1, "formato", "Armale una versión para redes (placa o carrusel): el tema llega poco desde redes y Discover.")
     detalle.sort(key=lambda d: list(INDICES.values()).index(d["indice"]))
+    if del_tema and modo != "existente":
+        v24 = [n["pv"] for n in del_tema if n["ventana"] == "24 h"]
+        base = datos.get("base_pv") or {}
+        if v24 and base.get("24h"):
+            v, ref, ventana = _mediana(v24), base["24h"], "24 h"
+        else:
+            v, ref, ventana = _mediana([n["pv"] for n in del_tema]), base.get("30d"), "30 días"
+        if v and ref:
+            s = _relativo(v, ref)
+            partes.append((s, 2))
+            detalle.append({"indice": "Lecturas de notas del tema", "valor": f"{round(v):,} pv".replace(",", "."),
+                            "referencia": f"{round(ref):,} nota típica del diario ({ventana})".replace(",", ".")
+                                          + f" · {_n_notas(len(del_tema))} por {via}"})
+            if s >= 62:
+                ej = max(del_tema, key=lambda n: n["pv"] or 0)
+                fort.append(f"El tema se lee {v / ref:.1f} veces más que la nota típica (ej.: «{ej['titulo'][:70]}»).".replace(".", ",", 1))
+            elif s < 40:
+                deb.append(item("tema_poco_leido", "tema", f"Las notas del tema se leen menos que la nota típica ({round(v):,} pv).".replace(",", "."),
+                                "Buscale un ángulo de servicio o de impacto en el bolsillo: así como está, el tema convoca poco.",
+                                round((50 - s) / 2 + 3, 1)))
 
     # ---- historial del tema: notas que rindieron bien o rebotaron
     buenas = [n for n in similares if n.get("lado") == "bien"]
@@ -147,16 +264,21 @@ def evaluar(p: dict, datos: dict) -> dict:
             deb.append(item("tema_rebota", "tema", f"{len(malas)} nota(s) del mismo tema rebotaron hace poco.",
                             "Buscale un ángulo distinto (servicio, impacto en el bolsillo o un dato nuevo) para no "
                             "repetir lo que ya no funcionó.", round(8 + 4 * len(malas), 1)))
-    elif clave and _notas(datos):
+    elif clave and (_notas(datos) or medidas) and not del_tema:
         opo.append(item("tema_nuevo", "tema", "El tema no aparece entre las notas medidas recientemente.",
                         "Puede ser una oportunidad: si es exclusivo o anticipa algo, destacalo en el titular.", 3))
 
     if not partes:
-        return resultado("marfeel", None, "Todavía no hay datos de Marfeel para cruzar con esta pieza: se necesitan "
-                         "el benchmark o el Radar del Cerebro, o los índices importados en el Panel Admin.",
-                         fort, deb, opo, detalle)
+        if medidas:
+            explic = (f"Tema nuevo: no aparece entre las {len(medidas)} notas medidas por Marfeel (ni por palabras clave "
+                      "ni por sección), así que no hay rendimiento previo para comparar.")
+        else:
+            explic = ("Todavía no hay datos de Marfeel guardados: hace falta que el Cerebro traiga el Radar o el benchmark, "
+                      "o importar los índices en el Panel Admin.")
+        return resultado("marfeel", None, explic, fort, deb, opo, detalle)
     score = sum(s * w for s, w in partes) / sum(w for _, w in partes)
-    con_dato = sum(1 for d in detalle if d["valor"] != "sin dato")
+    con_dato = sum(1 for d in detalle if d["valor"] != "sin dato" and d["indice"] in INDICES.values())
     explic = (f"{con_dato} de 5 índices con dato" + (f" · {len(similares)} notas del mismo tema" if similares else "")
+              + (f" · cruce con {_n_notas(len(del_tema))} medidas por {via}" if del_tema else "")
               + (" · incluye el rendimiento real de la pieza" if modo == "existente" and medido.get("pv") else "") + ".")
     return resultado("marfeel", score, explic, fort, deb, opo, detalle)

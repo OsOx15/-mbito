@@ -84,6 +84,7 @@ def datos(forzar: bool = False) -> dict:
 
         d["bench"] = marfeel_client.benchmark()
         rad = marfeel_client._radar_guardado()
+        d["radar"] = rad
         valores = sorted((f[0] or 0) for u, f in (rad.get("urls") or {}).items()
                          if u.rsplit("/", 1)[-1].count("-") >= 3 and "/mexico/" not in u and "/contenidos/" not in u)
         d["base_pv"] = {"24h": valores[len(valores) // 2] if valores else None, "30d": d["bench"].get("p50")}
@@ -160,6 +161,49 @@ def sugerencias(filtros: dict, pesos: dict, global_: int | None, modo: str, maxi
     return salida[:maximo]
 
 
+def _puntos(p: dict) -> int:
+    """Cuántos puntos desarrollables trae la pieza: datos concretos y bloques de texto (párrafos o slides)."""
+    import re
+
+    texto = " ".join(str(p.get(k) or "") for k in ("bajada", "texto"))
+    cifras = len(set(re.findall(r"\d[\d.,]*\s*%?", texto)))
+    bloques = len([x for x in re.split(r"\n\s*\n", str(p.get("texto") or "")) if len(x.split()) >= 6])
+    return max(cifras, bloques)
+
+
+def veredicto(p: dict, filtros: dict, g: int | None) -> dict:
+    """Formato ideal para distribuir la pieza: Carrusel, Placa única o Ambas, con el motivo en una frase."""
+    from .base import tiene_cifra
+
+    ag = filtros.get("agenda") or {}
+    ev = next((d for d in ag.get("detalle") or [] if d.get("indice") == "Evento de la agenda"
+               and d.get("valor") not in (None, "", "sin cruce")), None)
+    agenda_fuerte = bool(ev) and (ag.get("score") or 0) >= 75
+    mf = filtros.get("marfeel") or {}
+    lectura = any(f.startswith(("El tema retiene", "Las notas del tema generan más lecturas", "Scroll Depth"))
+                  for f in mf.get("fortalezas") or [])
+    n = _puntos(p)
+    tit = (p.get("titulo") or "").strip()
+    corto = 0 < len(tit) <= 75 and tiene_cifra(tit)
+    if g is not None and g >= 80 and agenda_fuerte:
+        return {"formato": "Ambas", "motivo": f"Puntaje alto y pega con «{ev['valor'][:60]}» ({ev['referencia'].split(' ·')[0]}): "
+                                              "placa para el impacto y carrusel para explicar el contexto."}
+    if n >= 3 or lectura or agenda_fuerte:
+        if lectura:
+            motivo = "El tema sostiene la lectura en Marfeel: hay público para recorrer varios slides."
+        elif n >= 3:
+            motivo = (f"Tiene {n} datos o bloques para desarrollar: da para un recorrido de slides." if n <= 8 else
+                      f"Trae muchos datos y bloques para desarrollar ({n}): da para un carrusel de 5 a 8 slides.")
+        else:
+            motivo = f"Pega con «{ev['valor'][:60]}»: el carrusel deja explicar el contexto del evento."
+        return {"formato": "Carrusel", "motivo": motivo}
+    if corto:
+        return {"formato": "Placa única", "motivo": "La fuerza está en un dato de titular corto y directo: rinde como "
+                                                     "lectura rápida en el feed y en Discover."}
+    return {"formato": "Placa única", "motivo": "Mensaje único y con pocos datos para desarrollar: mejor una placa clara "
+                                                 "que un carrusel que se quede corto."}
+
+
 def evaluar(pieza: dict, modo: str = "nueva", origen: str = "", autor: str = "", guardar: bool = True) -> dict:
     """Corre los filtros sobre la pieza y devuelve el resultado completo (y lo guarda en el historial).
     pieza: titulo, bajada, texto, canal, tema, tipo, n_imagenes, medidas, url, medido (métricas reales), ia."""
@@ -189,7 +233,7 @@ def evaluar(pieza: dict, modo: str = "nueva", origen: str = "", autor: str = "",
     r = {"modo": modo, "formato": p["formato"], "global": g, "etiqueta": nombre, "clase": clase, "filtros": filtros,
          "pesos_usados": pesos, "pesos_config": conf["pesos"][modo], "activos": conf["activos"],
          "sugerencias": sugerencias({k: f for k, f in filtros.items() if f["activo"]}, pesos, g, modo),
-         "ms": round((time.perf_counter() - t0) * 1000)}
+         "veredicto": veredicto(p, filtros, g), "ms": round((time.perf_counter() - t0) * 1000)}
     if guardar:
         try:
             r["id_historial"] = historial.guardar(autor, origen, r, p)

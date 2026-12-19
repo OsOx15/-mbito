@@ -60,6 +60,13 @@ def _barra(k: str, f: dict, peso: float | None) -> str:
             f'<b>{nota}</b><i><u class="{clase}" style="width:{ancho}%"></u></i></div>')
 
 
+def _veredicto(v: dict | None) -> str:
+    if not v:
+        return ""
+    return (f'<div class="amb-fc-ver"><span>Formato recomendado</span><b>{html.escape(v["formato"])}'
+            + (" (placa + carrusel)" if v["formato"] == "Ambas" else "") + f'</b><p>{html.escape(v["motivo"])}</p></div>')
+
+
 def resultado(r: dict, debajo_cabecera: str = "") -> None:
     """Muestra el resultado de motor.evaluar(). `debajo_cabecera`: HTML opcional (ej. rendimiento real en Marfeel)."""
     g, clase = r.get("global"), r.get("clase", "aj")
@@ -69,7 +76,8 @@ def resultado(r: dict, debajo_cabecera: str = "") -> None:
         f'<div class="amb-orc-tab amb-fc-tab {clase}"><div class="amb-orc-g">{_velocimetro(g, clase)}'
         f'<em><i></i>{html.escape(r["etiqueta"])}</em>'
         f'<p><span class="amb-fc-modo {r["modo"]}">{modo_txt}</span> {html.escape(FORMATOS.get(r["formato"], r["formato"]))}</p></div>'
-        f'<div class="amb-orc-bs">{barras}{debajo_cabecera}</div></div>', unsafe_allow_html=True)
+        f'<div class="amb-orc-bs">{barras}{debajo_cabecera}</div>{_veredicto(r.get("veredicto"))}</div>',
+        unsafe_allow_html=True)
     sug = r.get("sugerencias") or []
     titulo = "Antes de publicar" if r["modo"] == "nueva" else "Si la reutilizás o republicás"
     if sug:
