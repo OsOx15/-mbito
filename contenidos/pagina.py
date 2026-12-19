@@ -36,27 +36,14 @@ TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
         "f();addEventListener('storage',function(e){if(e.key===K)f()})})()</script>")  # sigue el botón claro/oscuro de la app
 
 
-# el cuadro toma el alto de la herramienta (se baja con la página) y la vista previa acompaña al bajar
-DESPLIEGUE = ("<script>(function(){var f=window.frameElement;if(!f)return;var P=window.parent,D=document,U=0,R=0;"
-              "function w(){return D.querySelector('.wrap')}"
-              "function seguir(){if(!f.isConnected){P.document.removeEventListener('scroll',pedir,true);return}"
-              "var m=D.querySelector('.mid'),W=w();if(!m||!W)return;"
-              "if(P.innerWidth<=960){m.style.transform='';m.dataset.d=0;return}"
-              "var d0=parseFloat(m.dataset.d)||0,nt=m.getBoundingClientRect().top-d0,libre=W.getBoundingClientRect().bottom-nt-m.offsetHeight;"
-              "var vh=P.innerHeight,mh=m.offsetHeight,meta=mh<=vh-24?12:vh-96-mh;"  # alta: queda pegada abajo, sobre los botones fijos
-              "var d=Math.max(0,Math.min(libre,meta-f.getBoundingClientRect().top-nt));"
-              "m.dataset.d=d;m.style.transform=d?'translateY('+d+'px)':''}"
-              "function alto(){D.documentElement.style.setProperty('--alto-vista',P.innerHeight+'px');var W=w();if(!W)return;"
-              "var h=Math.ceil(W.getBoundingClientRect().bottom+scrollY)+6;"
-              "if(Math.abs(h-U)>1){U=h;f.style.setProperty('height',h+'px','important')}seguir()}"
-              "function pedir(){if(R)return;R=P.requestAnimationFrame(function(){R=0;seguir()})}"
-              "addEventListener('load',function(){var W=w();if(W)new ResizeObserver(alto).observe(W);alto()});"
-              "P.addEventListener('resize',alto);P.document.addEventListener('scroll',pedir,{capture:true,passive:true})})()</script>")
+# orden visual del editor (alto de ventana, placa fija, miniaturas y panel en 3 grupos): ver web/ordenar.js
+def _ordenar_js() -> str:
+    return "<script>" + (WEB / "ordenar.js").read_text(encoding="utf-8") + "</script>"
 
 
 def version_herramienta(nombre: str) -> float:
     """Fecha más nueva entre la herramienta, su estilo y los assets: sirve de clave de caché."""
-    archivos = [WEB / nombre, WEB / "estilo_app.css"]
+    archivos = [WEB / nombre, WEB / "estilo_app.css", WEB / "ordenar.js"]
     for carpeta in CARPETAS_ASSETS.values():
         archivos += [a for a in carpeta.iterdir() if a.is_file()]
     return max(a.stat().st_mtime for a in archivos)
@@ -70,7 +57,7 @@ def html_herramienta(nombre: str) -> str:
     import iconos
 
     texto = texto.replace("</head>", f"<style>\n{estilo}\n</style>{TEMA}{iconos.script_js()}</head>", 1)
-    texto = iconos.marcas(texto.replace("</body>", f"{DESPLIEGUE}</body>", 1))
+    texto = iconos.marcas(texto.replace("</body>", f"{_ordenar_js()}</body>", 1))
 
     def url(m):
         ruta = CARPETAS_ASSETS[m.group(1)] / m.group(2)
@@ -204,12 +191,12 @@ def mostrar() -> None:
                     'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
-    version = max((WEB / archivo).stat().st_mtime, (WEB / "estilo_app.css").stat().st_mtime)
+    version = max((WEB / x).stat().st_mtime for x in (archivo, "estilo_app.css", "ordenar.js"))
     col_principal, col_chat = st.columns([2, 1], gap="medium")
     with col_chat:
         asistente(archivo)
     with col_principal, st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta
-        components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=False)
+        components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=True)
     envio = st.session_state.pop("asis_envio", None)  # lo que armó el asistente: una sola vez
     if envio and envio.get("plantilla") == {"redes.html": "redes", "jueves.html": "jueves"}[archivo]:
         _entregar_precarga(envio)

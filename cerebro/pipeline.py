@@ -265,12 +265,19 @@ def _enviar(r: dict, op: str, tema: str) -> None:
         return
     s["contenido_prefill"] = prefill
     s["contenidos_herramienta"] = armado.HERRAMIENTA["redes"]
-    s["ed_aviso_contenidos"] = {"id": id_pieza, "plantilla": "redes", "origen": "De Marfeel a redes"}
+    s["ed_aviso_contenidos"] = {"id": id_pieza, "plantilla": "redes", "origen": "Marfeel → Redes"}
     destino = (s.get("amb_paginas") or {}).get("contenidos")
     if destino is None:
         st.info(f"La pieza {id_pieza} quedó en la Planilla. Abrí Contenidos para armarla.")
         return
     st.switch_page(destino)
+
+
+def _elegir_op(clave_op: str, k_este: str, k_otro: str) -> None:
+    """Un solo elemento elegido entre los dos grupos: al tocar uno se apaga el otro. Tocar el elegido no lo apaga."""
+    s = st.session_state
+    if s.get(k_este):
+        s[clave_op] = s[k_este]
 
 
 def _propuestas(usuario: dict | None) -> None:
@@ -299,10 +306,26 @@ def _propuestas(usuario: dict | None) -> None:
     ops = _opciones(r)
     clave_op = f"pl_op_{_k(activa)}"
     mejor = max(ops, key=lambda o: ((r["motor"].get(o) or {}).get("global") or 0))
-    op = st.segmented_control("Opción", ops, default=s.get(clave_op) or mejor, key=clave_op,
-                              format_func=lambda o: _nombre(o, r), label_visibility="collapsed") or mejor
+    op = s.get(clave_op) if s.get(clave_op) in ops else "carrusel"  # el carrusel (pieza completa) va primero
+    placas = [o for o in ops if o != "carrusel"]
+    k_car, k_pla = f"pl_g_car_{_k(activa)}", f"pl_g_pla_{_k(activa)}"
+    s[k_car] = "carrusel" if op == "carrusel" else None
+    s[k_pla] = op if op != "carrusel" else None
+    st.caption("Elegí un carrusel de varios slides o una placa única. Cada una tiene su propio puntaje.")
+    with st.container(key="pl_grupos", horizontal=True, vertical_alignment="bottom", gap="medium"):
+        with st.container(key="pl_grupo_car", width="content"):
+            st.markdown('<p class="amb-pl-grupo">Carrusel <span>pieza completa</span></p>', unsafe_allow_html=True)
+            st.segmented_control("Carrusel", ["carrusel"], key=k_car, format_func=lambda o: _nombre(o, r),
+                                 label_visibility="collapsed", on_change=_elegir_op, args=(clave_op, k_car, k_pla))
+        with st.container(key="pl_grupo_pla", width="content"):
+            st.markdown('<p class="amb-pl-grupo">Placas individuales <span>alternativa de 1 imagen</span></p>',
+                        unsafe_allow_html=True)
+            st.segmented_control("Placas", placas, key=k_pla, format_func=lambda o: _nombre(o, r),
+                                 label_visibility="collapsed", on_change=_elegir_op, args=(clave_op, k_pla, k_car))
     if op == mejor:
-        st.caption(":material/star: La de mejor puntaje para esta nota.")
+        st.caption(":material/star: Es la opción de mejor puntaje para esta nota.")
+    else:
+        st.caption(f":material/star: Mejor puntaje: {_nombre(mejor, r)}.")
     with st.container(border=True, key="pl_opcion"):
         m = r["motor"].get(op)
         if m:

@@ -1215,3 +1215,17 @@ html[data-modo="dark"] .amb-pl-nota small, html[data-modo="dark"] .amb-pl-pv sma
 html[data-modo="dark"] .amb-fc-ver { background:rgba(56,189,248,.08); border-left-color:#38BDF8; }
 html[data-modo="dark"] .amb-fc-ver b { color:#7DD3FC; }
 html[data-modo="dark"] .amb-fc-ver span, html[data-modo="dark"] .amb-fc-ver p { color:#CBD5E1; }
+/* Marfeel → Redes: carrusel y placas en dos grupos (cerebro/pipeline.py) */
+.amb-pl-grupo { margin:0 0 4px !important; font:800 .72rem var(--sans); letter-spacing:.06em; text-transform:uppercase; color:var(--titulo); }
+.amb-pl-grupo span { font-weight:600; text-transform:none; letter-spacing:0; color:var(--tenue); margin-left:4px; }
+.st-key-pl_grupo_pla { padding-left:18px; border-left:1px solid var(--borde); }
+html[data-modo="dark"] .amb-pl-grupo { color:#E2E8F0; } html[data-modo="dark"] .amb-pl-grupo span { color:#94A3B8; }
+/* Editorial: para quién es cada subpestaña */
+.st-key-amb_subnav_analista_editorial a::after, .st-key-amb_subnav_analista_editorial_activo a::after,
+.st-key-amb_subnav_marfeel_a_redes a::after, .st-key-amb_subnav_marfeel_a_redes_activo a::after {
+  margin-left:6px; padding:1px 7px; border-radius:999px; font:700 .62rem/1.5 var(--sans); letter-spacing:.04em;
+  text-transform:uppercase; background:color-mix(in srgb,var(--az) 10%,transparent); color:var(--az); }
+.st-key-amb_subnav_analista_editorial a::after, .st-key-amb_subnav_analista_editorial_activo a::after { content:"Periodistas"; }
+.st-key-amb_subnav_marfeel_a_redes a::after, .st-key-amb_subnav_marfeel_a_redes_activo a::after { content:"CMs y redes"; }
+html[data-modo="dark"] [class*="st-key-amb_subnav_analista_editorial"] a::after,
+html[data-modo="dark"] [class*="st-key-amb_subnav_marfeel_a_redes"] a::after { background:rgba(56,189,248,.14); color:#7DD3FC; }

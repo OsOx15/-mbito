@@ -986,7 +986,7 @@ def pagina_cerebro() -> None:
 def pagina_pipeline() -> None:
     from cerebro import pipeline  # se carga recién al abrir la pestaña
 
-    st.markdown(iconos.barra("De Marfeel a redes", "Nota · propuestas con puntaje · ajuste · Contenidos", "cerebro"),
+    st.markdown(iconos.barra("Marfeel → Redes", "Nota · propuestas con puntaje · ajuste · Contenidos", "cerebro"),
                 unsafe_allow_html=True)
     pipeline.mostrar(st.session_state.get("usuario"))
 
@@ -1057,7 +1057,7 @@ SECCIONES_APP = [
     (pagina_agenda, "Agenda", "agenda", "agenda"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
     (pagina_cerebro, "Cerebro Editorial", "cerebro", "cerebro"),
-    (pagina_pipeline, "De Marfeel a redes", "marfeel-a-redes", "editorial"),
+    (pagina_pipeline, "Marfeel → Redes", "marfeel-a-redes", "editorial"),
     (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
     (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
@@ -1088,7 +1088,7 @@ SUBMENU = {
     "agenda": ("Agenda", ":material/calendar_month:"),
     "planilla": ("Planillas", ":material/table_chart:"),
     "cerebro": ("Cerebro", ":material/neurology:"),
-    "marfeel-a-redes": ("De Marfeel a redes", ":material/conversion_path:"),
+    "marfeel-a-redes": ("Marfeel → Redes", ":material/conversion_path:"),
     "analista-editorial": ("Analista de notas", ":material/edit_note:"),
     "recorte": ("Recorte rápido", ":material/content_cut:"),
     "guionado": ("Analista de audio", ":material/graphic_eq:"),
@@ -1119,6 +1119,12 @@ st.session_state["amb_paginas"] = {p.url_path or RUTA_INICIO: p for p in PAGINAS
 # la línea que explica cada pestaña principal, centrada debajo del menú (el Panel Admin tiene la suya)
 INCISOS = {g[0]: g[4] for g in GRUPOS}
 INCISOS["admin"] = "Aprobá pedidos de acceso y definí qué secciones usa cada persona."
+# en Editorial cada subpestaña dice para quién es, así periodistas y redes no se mezclan
+INCISOS_SUB = {
+    "cerebro": "Para toda la redacción: qué notas rinden hoy y cómo mejorar cada pieza antes de publicarla.",
+    "marfeel-a-redes": "Para CMs y jefe de redes: de lo más leído en Marfeel a carruseles y placas con puntaje.",
+    "analista-editorial": "Para periodistas: pegá tu nota y salen placas, carrusel, dato duro y copy.",
+}
 
 
 def _link_menu(pagina) -> None:
@@ -1239,7 +1245,7 @@ def cabecera() -> None:
     _submenu(next((ps for g, ps in grupos if g[0] == GRUPO_DE.get(RUTA)), []))
     global AVISO_RESPALDO
     AVISO_RESPALDO = st.empty()  # se llena al final de la corrida si respondió un motor de respaldo
-    inciso = INCISOS.get(GRUPO_DE.get(RUTA, RUTA))  # una línea por pestaña principal
+    inciso = INCISOS_SUB.get(RUTA) or INCISOS.get(GRUPO_DE.get(RUTA, RUTA))  # una línea por pestaña
     if RUTA == "comercial" and st.session_state.get("com_modo") == "Landing Enfoques 2027":
         inciso = None  # la línea de Comercial habla de presentaciones: en la landing sobra
     if inciso:
