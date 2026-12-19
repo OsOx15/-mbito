@@ -30,10 +30,11 @@ def _cambiar(email: str, texto: str, **cambios) -> None:
 
 def _pendientes(lista: list[dict]) -> None:
     pend = [u for u in lista if u["estado"] == "pending"]
-    st.markdown(f"#### Solicitudes pendientes ({len(pend)})")
     if not pend:
-        st.caption("No hay pedidos de acceso esperando.")
+        st.html('<p class="amb-adm-vacio"><span class="amb-con on"><i></i>Sin solicitudes pendientes</span> '
+                'No hay pedidos de acceso esperando.</p>')
         return
+    st.markdown(f"#### Solicitudes pendientes ({len(pend)})")
     for u in pend:
         with st.container(border=True):
             c1, c2, c3 = st.columns([5, 1.3, 1.3], vertical_alignment="center")
@@ -77,52 +78,70 @@ def _clave(email: str) -> None:
     _cambiar(email, "Clave actualizada. Si es de otra persona, pasásela por un canal privado.", clave=nueva)
 
 
-def _usuarios(lista: list[dict], yo: str) -> None:
-    resto = [u for u in lista if u["estado"] != "pending"]
+def _conexiones(lista: list[dict]) -> dict:
+    """{email: (en línea, texto)} de los usuarios que no están pendientes."""
     try:
         pres = am.presencias()
     except Exception:  # sin la base, la tabla igual se muestra
         logging.warning("Panel Admin: no se pudo leer la presencia", exc_info=True)
         pres = {}
     ahora = time.time()
-    conex = {u["email"]: am.conexion(*pres.get(u["email"], (None, False)), ahora=ahora) for u in resto}
+    return {u["email"]: am.conexion(*pres.get(u["email"], (None, False)), ahora=ahora)
+            for u in lista if u["estado"] != "pending"}
+
+
+def _badges(items: list[str], todas: bool = False) -> str:
+    if todas:
+        return '<span class="amb-bdg todas">Todas</span>'
+    if not items:
+        return '<span class="amb-bdg vacio">—</span>'
+    return "".join(f'<span class="amb-bdg">{html.escape(x)}</span>' for x in items)
+
+
+def _usuarios(lista: list[dict], yo: str, conex: dict) -> None:
+    resto = [u for u in lista if u["estado"] != "pending"]
     en_linea = sum(1 for v in conex.values() if v[0])
     st.markdown(f"#### Usuarios ({len(resto)})" + (f" · {en_linea} en línea" if en_linea else ""))
     if not resto:
         st.caption("Todavía no hay usuarios aprobados.")
         return
-    filas = [{"Nombre": u["nombre"], "Email": u["email"], "Conexión": conex[u["email"]], "Rol": "Admin" if u["rol"] == "admin" else "Usuario",
-              "Estado": ESTADO_TXT.get(u["estado"], u["estado"]),
-              "Secciones": "Todas" if u["rol"] == "admin" else
-              ", ".join(n for s, n in am.SECCIONES.items() if am.puede({"permisos": u.get("permisos") or {}}, s)) or "—",
-              "Planillas": "Todas" if u["rol"] == "admin" else
-              ", ".join(AREA_OPC.get(a, a) for a in (u.get("permisos") or {}).get("areas", [])) or "—",
-              "Diseñadora": "Sí" if (u.get("permisos") or {}).get("disenadora") else "",
-              "Agenda Manager": "Admin" if u["rol"] == "admin" else
-              "Sí" if (u.get("permisos") or {}).get("agenda_manager") else ""}
-             for u in resto]
-    # tabla HTML (no st.dataframe): sigue el modo claro/oscuro de la app, que el grid de Streamlit no toma
-    cols = list(filas[0])
-    def _celda(c, v):
-        if c != "Conexión":
-            return f"<td>{html.escape(str(v))}</td>"
-        on, txt = v
-        if on:
-            return '<td><span class="amb-con on"><i></i>En línea</span></td>'
-        return f'<td><span class="amb-con"><i></i>Desconectado<small>{html.escape(txt)}</small></span></td>'
-
-    cuerpo = "".join("<tr>" + "".join(_celda(c, f[c]) for c in cols) + "</tr>" for f in filas)
-    st.html(f'<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr>'
-            + "".join(f"<th>{html.escape(c)}</th>" for c in cols) + f"</tr></thead><tbody>{cuerpo}</tbody></table></div>")
+    # el buscador va arriba de la tabla: elegir a alguien abre su ficha acá mismo
     emails = [u["email"] for u in resto]
     nombres = {u["email"]: f"{u['nombre']} · {u['email']}" for u in resto}
     e = st.selectbox("Elegí a quién editar", emails, index=None, format_func=nombres.get, key="adm_elegido",
                      placeholder="Buscá por nombre o email")
-    if not e:
-        return
-    u = next(x for x in resto if x["email"] == e)
+    if e:
+        _ficha(next(x for x in resto if x["email"] == e), yo)
+    total_secc = len(am.SECCIONES)
+
+    def _fila(u: dict) -> str:
+        p = u.get("permisos") or {}
+        admin = u["rol"] == "admin"
+        secc = [n for s_, n in am.SECCIONES.items() if am.puede({"permisos": p}, s_)]
+        areas = [AREA_OPC.get(a, a) for a in p.get("areas", [])]
+        on, txt = conex[u["email"]]
+        con = ('<span class="amb-con on"><i></i>En línea</span>' if on else
+               f'<span class="amb-con"><i></i>Desconectado<small>{html.escape(txt)}</small></span>')
+        si = '<span class="amb-bdg si">Sí</span>'
+        return (f'<tr><td><b>{html.escape(u["nombre"])}</b><small class="amb-adm-mail">{html.escape(u["email"])}</small></td>'
+                f'<td>{con}</td><td>{"Admin" if admin else "Usuario"}</td>'
+                f'<td><span class="amb-est {u["estado"]}">{ESTADO_TXT.get(u["estado"], u["estado"])}</span></td>'
+                f'<td class="bdgs">{_badges(secc, admin or len(secc) == total_secc)}</td>'
+                f'<td class="bdgs">{_badges(areas, admin or "todas" in p.get("areas", []))}</td>'
+                f'<td>{si if p.get("disenadora") else ""}</td>'
+                f'<td>{"Admin" if admin else si if p.get("agenda_manager") else ""}</td></tr>')
+
+    # tabla HTML (no st.dataframe): sigue el modo claro/oscuro de la app, que el grid de Streamlit no toma
+    cab = "".join(f"<th>{c}</th>" for c in ("Usuario", "Conexión", "Rol", "Estado", "Secciones", "Planillas",
+                                             "Diseñadora", "Agenda Manager"))
+    st.html(f'<div class="amb-tabla-w amb-adm-us"><table class="amb-tabla"><thead><tr>{cab}</tr></thead><tbody>'
+            + "".join(_fila(u) for u in resto) + "</tbody></table></div>")
+
+
+def _ficha(u: dict, yo: str) -> None:
+    e = u["email"]
     p = u.get("permisos") or {}
-    with st.container(border=True):
+    with st.container(border=True, key="adm_ficha"):
         st.markdown(f"**{html.escape(u['nombre'])}** · {html.escape(e)} · "
                     f"{ESTADO_TXT.get(u['estado'], u['estado'])}", unsafe_allow_html=True)
         c1, c2 = st.columns([1, 2])
@@ -255,15 +274,8 @@ def _marfeel_render(yo: dict, c: dict) -> None:
                     st.success(marfeel.probar())
                 except marfeel.ErrorMarfeel as e:
                     st.error(str(e))
-    with st.expander("Opciones avanzadas (opcional)", icon=":material/tune:"):
-        with st.form("adm_mf_avanzado", border=False):
-            metrica = st.text_input("ID de la métrica de Engagement Time", c.get("metrica_et", ""), key="adm_mf_et",
-                                    placeholder="El id que muestra Compass → Explore → «Get JSON API»",
-                                    help="Con este id el Radar, el benchmark y el Oráculo suman el tiempo de lectura "
-                                         "real. MARFEEL_METRICA_ET en Render tiene prioridad.")
-            if st.form_submit_button("Guardar", icon=":material/save:"):
-                marfeel.guardar_metrica_et(metrica, autor)
-                st.success("Guardado.")
+    st.caption("El id de Engagement Time y el reporte semanal de Compass están más abajo, en «Marfeel Compass · "
+               "índices semanales».")
 
 
 def _benchmark_marfeel(yo: dict) -> None:
@@ -327,7 +339,6 @@ def _motores() -> None:
         for i, m in enumerate(ai_client.estado_motores(), 1))
     st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>#</th><th>Motor</th><th>Proveedor</th>'
             f'<th>Estado</th></tr></thead><tbody>{filas}</tbody></table></div>')
-    _auditoria()
 
 
 def _filtros(yo: dict) -> None:
@@ -345,6 +356,7 @@ def _pill(ok: bool, si: str = "OK", no: str = "Falla") -> str:
     return f'<span class="amb-con{" on" if ok else " mal"}"><i></i>{si if ok else no}</span>'
 
 
+@st.fragment
 def _auditoria() -> None:
     """Prueba funcional real de cada servicio (pedidos chicos, sin escribir datos)."""
     from services import auditoria
@@ -371,6 +383,44 @@ def _auditoria() -> None:
             f'<th>Tiempo</th><th>Detalle</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
+def _kpis(lista: list[dict], conex: dict, res: dict | None) -> None:
+    """Fila de 4 tarjetas: análisis guardados, promedio pieza nueva, benchmark de Marfeel y usuarios en línea."""
+    from services import marfeel_client as mc
+
+    tarjetas = []
+    if res and res.get("total"):
+        nv, ex = res["modos"].get("nueva") or {}, res["modos"].get("existente") or {}
+        tarjetas.append(("Análisis guardados", f"{res['total']:,}".replace(",", "."), "nuevos y existentes", ""))
+        sub = f"{nv.get('n', 0)} análisis"
+        if ex.get("promedio") is not None:
+            sub += f" · existentes: {ex['promedio']}"
+        tarjetas.append(("Promedio pieza nueva", str(nv.get("promedio") if nv.get("promedio") is not None else "—"), sub,
+                         _clase_pts(nv.get("promedio"))))
+    else:
+        tarjetas += [("Análisis guardados", "0", "se acumulan con cada evaluación", ""),
+                     ("Promedio pieza nueva", "—", "todavía sin análisis", "")]
+    try:
+        from herramientas.filtros_calidad import motor
+
+        b = mc.benchmark()
+        dias, txt = motor.antiguedad(b.get("fecha", "")) if b.get("fecha") else (None, "")
+        g = motor.indices_guardados()
+        dc, tc = motor.antiguedad(g.get("fecha", "")) if g.get("filas") else (None, "sin cargar")
+        clase = "no" if dias is None or dias > 2 or dc is None or dc > 7 else "ok"
+        tarjetas.append(("Benchmark Marfeel", txt or "sin datos", f"30 días · Compass semanal: {tc}", clase))
+    except Exception:
+        tarjetas.append(("Benchmark Marfeel", "—", "no se pudo leer", "no"))
+    en_linea = sum(1 for v in conex.values() if v[0])
+    tarjetas.append(("Usuarios en línea", str(en_linea), f"de {len(conex)} con acceso", "ok" if en_linea else ""))
+    st.html('<div class="amb-kpis">' + "".join(
+        f'<div class="amb-kpi {c}"><span>{html.escape(t)}</span><b>{html.escape(v)}</b><small>{html.escape(sub)}</small></div>'
+        for t, v, sub, c in tarjetas) + "</div>")
+
+
+def _clase_pts(v) -> str:
+    return "" if v is None else "ok" if v >= 80 else "aj" if v >= 60 else "no"
+
+
 def _panel(yo: dict) -> None:
     if msg := st.session_state.pop("adm_msg", None):
         st.success(msg)
@@ -382,21 +432,47 @@ def _panel(yo: dict) -> None:
         print(f"panel admin: {type(error).__name__}: {error}")
         st.error("No se pudo leer la lista de usuarios ahora. Probá de nuevo en un momento.")
         return
-    _pendientes(lista)
-    st.divider()
-    _usuarios(lista, yo["email"])
-    st.divider()
-    _google_calendar()
-    st.divider()
-    _marfeel(yo)
-    st.divider()
-    _filtros(yo)
-    st.divider()
-    _motores()
     if yo["email"] == am.CUENTA_EQUIPO:
         st.info("Entraste con la contraseña del equipo porque todavía no hay administradores. Configurá "
                 "ADMIN_EMAILS y ADMIN_DEFAULT_PASSWORD en Render (o aprobá a alguien y dale rol Admin): desde ese "
                 "momento cada persona entra con su email.")
+    conex = _conexiones(lista)
+    n_pend = sum(1 for u in lista if u["estado"] == "pending")
+    with st.container(key="adm_tabs"):
+        t_apr, t_fil, t_eq, t_sis = st.tabs([":material/insights: Aprendizaje", ":material/tune: Filtros & Marfeel",
+                                             ":material/group: Equipo & Permisos" + (f" · {n_pend}" if n_pend else ""),
+                                             ":material/settings: Sistema & Auditoría"])
+        with t_apr:
+            try:
+                from herramientas.filtros_calidad import vista
+
+                res = vista.resumen_seguro()
+                _kpis(lista, conex, res)
+                vista.aprendizaje(res)
+            except Exception:
+                logging.exception("panel admin: aprendizaje")
+                st.warning("No se pudo mostrar el aprendizaje ahora.")
+        with t_fil:
+            try:
+                from herramientas.filtros_calidad import vista
+
+                vista.admin_config(yo)
+                st.divider()
+                _marfeel(yo)
+                st.divider()
+                vista.indices(yo)
+            except Exception:
+                logging.exception("panel admin: filtros y Marfeel")
+                st.warning("No se pudo mostrar esta pestaña ahora.")
+        with t_eq:
+            _pendientes(lista)
+            _usuarios(lista, yo["email"], conex)
+        with t_sis:
+            _auditoria()
+            st.divider()
+            _motores()
+            st.divider()
+            _google_calendar()
 
 
 def mostrar(yo: dict) -> None:

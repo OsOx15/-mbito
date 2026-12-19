@@ -55,6 +55,11 @@ REGLAS = {
     "ctr_bajo": "Poca recirculación del tema", "scroll_bajo": "Poco scroll en el tema",
     "retorno_bajo": "El tema no fideliza", "social_bajo": "El tema llega poco desde redes",
     "tema_rebota": "El tema viene rebotando", "sin_agenda": "Sin cruce con la agenda",
+    "tema_poco_leido": "Las notas del tema se leen poco", "tema_nuevo": "Tema sin notas medidas",
+    "atemporal": "Tema atemporal", "nombrar_evento": "No nombra el evento de agenda",
+    "programar_evento": "Conviene programarla para el evento", "republicar_evento": "Conviene republicarla con el evento",
+    "sin_cifra": "Sin cifra o dato concreto", "sin_intertitulos": "Sin intertítulos",
+    "sin_tendencia": "Fuera de las tendencias del día", "titular_pregunta": "Titular en forma de pregunta",
 }
 
 
@@ -154,3 +159,28 @@ def resumen(n: int = 5000) -> dict:
         "reglas": [{"clave": c, "regla": REGLAS.get(c, c), "veces": v, "pct": round(100 * v / total) if total else 0}
                    for c, v in sorted(reglas.items(), key=lambda x: -x[1])[:8]],
     }
+
+
+def ultimos(n: int = 150) -> list[dict]:
+    """Los últimos análisis guardados, para la tabla auditable del Panel Admin (solo lectura)."""
+    cols = "id, creado, autor, origen, modo, formato, tema, titulo, puntaje_global, puntajes, reglas_restan, sugerencias"
+    if _neon() is not None:
+        def _sel(cur):
+            fecha = "to_char(creado AT TIME ZONE 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD HH24:MI')"
+            cur.execute("SELECT " + cols.replace("creado", fecha, 1) + " FROM historial_analisis ORDER BY id DESC LIMIT %s",
+                        (n,))
+            return cur.fetchall()
+        filas = _pg(_sel)
+    else:
+        with _candado, _sqlite() as con:
+            filas = con.execute(f"SELECT {cols} FROM historial_analisis ORDER BY id DESC LIMIT ?", (n,)).fetchall()
+    out = []
+    for f in filas:
+        rr = _json(f[10], []) or []
+        sug = _json(f[11], []) or []
+        out.append({"id": f[0], "creado": str(f[1] or "")[:16], "autor": f[2] or "", "origen": f[3] or "", "modo": f[4] or "",
+                    "formato": f[5] or "", "tema": f[6] or "", "titulo": f[7] or "", "global": f[8],
+                    "puntajes": _json(f[9], {}) or {}, "reglas": [REGLAS.get(c, c) for c in rr], "sugerencias": sug,
+                    "principal": (sug[0].get("accion") if sug and isinstance(sug[0], dict) else "")
+                                 or (REGLAS.get(rr[0], rr[0]) if rr else "")})
+    return out

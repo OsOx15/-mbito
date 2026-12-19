@@ -122,8 +122,13 @@ def resultado(r: dict, debajo_cabecera: str = "") -> None:
 # ---------------------------------------------------------------- Panel Admin
 
 def admin(yo: dict) -> None:
-    from . import historial
+    """Todo junto (compatibilidad): configuración, índices de Compass y aprendizaje."""
+    admin_config(yo)
+    indices(yo)
+    aprendizaje()
 
+
+def admin_config(yo: dict) -> None:
     st.markdown("#### :material/tune: Control de Filtros & Aprendizaje")
     st.caption("Todo análisis del Oráculo (y de Julito) pasa por estos filtros y queda guardado en el historial. "
                "Prendé o apagá cada filtro y ajustá cuánto pesa en cada modo: entre los prendidos tienen que sumar 100 %.")
@@ -160,25 +165,27 @@ def admin(yo: dict) -> None:
                 st.success("Listo: los próximos análisis usan estos filtros y pesos.")
             except Exception as e:
                 st.error(f"No se pudo guardar ({e}).")
-    _indices(yo)
-    st.markdown("##### Aprendizaje acumulado")
+
+
+def resumen_seguro() -> dict | None:
+    from . import historial
+
     try:
-        res = historial.resumen()
-    except Exception as e:
-        st.warning(f"No se pudo leer el historial ahora ({type(e).__name__}).")
+        return historial.resumen()
+    except Exception:
+        return None
+
+
+def aprendizaje(res: dict | None = None) -> None:
+    """Aprendizaje acumulado: promedio por formato, reglas que más restan y la tabla auditable de últimos análisis."""
+    st.markdown("##### Aprendizaje acumulado")
+    res = res or resumen_seguro()
+    if res is None:
+        st.warning("No se pudo leer el historial ahora. Probá de nuevo en un momento.")
         return
     if not res["total"]:
         st.caption("Todavía no hay análisis guardados. Se acumulan solos con cada evaluación del Oráculo.")
         return
-    nv, ex = res["modos"].get("nueva", {}), res["modos"].get("existente", {})
-    a, b, cc, d = st.columns(4)
-    a.metric("Análisis guardados", f"{res['total']:,}".replace(",", "."))
-    b.metric("Promedio piezas nuevas", nv.get("promedio") if nv else "—", help=f"{nv.get('n', 0)} análisis")
-    cc.metric("Promedio piezas existentes", ex.get("promedio") if ex else "—", help=f"{ex.get('n', 0)} análisis")
-    if nv.get("promedio") is not None and ex.get("promedio") is not None:
-        d.metric("Diferencia", f"{ex['promedio'] - nv['promedio']:+d} pts", help="Existentes menos nuevas")
-    else:
-        d.metric("Diferencia", "—")
     izq, der = st.columns(2, gap="medium")
     with izq:
         filas = "".join(f'<tr><td>{html.escape(FORMATOS.get(f["formato"], f["formato"]))}</td><td>{f["n"]}</td>'
@@ -193,9 +200,75 @@ def admin(yo: dict) -> None:
                         for x in res["reglas"]) or '<tr><td colspan="3">Ninguna todavía.</td></tr>'
         st.html('<p class="amb-fc-tt">Reglas que más veces restan</p><div class="amb-tabla-w"><table class="amb-tabla">'
                 f'<thead><tr><th>Regla</th><th>Veces</th><th>% de análisis</th></tr></thead><tbody>{filas}</tbody></table></div>')
+    _ultimos()
 
 
-def _indices(yo: dict) -> None:
+def _celda_pts(v) -> str:
+    return f'<td class="pts {_clase(v)}">{v if v is not None else "—"}</td>'
+
+
+@st.fragment
+def _ultimos() -> None:
+    """Tabla auditable de los últimos análisis, con filtro por formato y el detalle de uno."""
+    from . import historial
+
+    st.markdown("##### Últimos análisis")
+    try:
+        filas = historial.ultimos(150)
+    except Exception as e:
+        st.warning(f"No se pudo leer el historial ahora ({type(e).__name__}).")
+        return
+    formatos = ["Todos"] + sorted({FORMATOS.get(f["formato"], f["formato"]) for f in filas if f["formato"]})
+    a, b = st.columns([3, 1.2], vertical_alignment="bottom")
+    with a:
+        elegido = st.segmented_control("Formato", formatos, default="Todos", key="fc_ult_fmt")
+    with b:
+        modo = st.selectbox("Modo", ["Todos", "Nueva", "Existente"], key="fc_ult_modo")
+    vis = [f for f in filas if (elegido in (None, "Todos") or FORMATOS.get(f["formato"], f["formato"]) == elegido)
+           and (modo == "Todos" or config.NOMBRE_MODO.get(f["modo"], "").endswith(modo.lower()))][:40]
+    if not vis:
+        st.caption("No hay análisis con ese filtro.")
+        return
+    cab = "".join(f"<th>{h}</th>" for h in ("Fecha", "Formato", "Modo", "Global", *(NOMBRES[k] for k in ORDEN),
+                                             "Principal ajuste u oportunidad"))
+    cuerpo = "".join(
+        f'<tr><td class="fecha">{html.escape(f["creado"])}</td><td>{html.escape(FORMATOS.get(f["formato"], f["formato"]))}</td>'
+        f'<td><span class="amb-fc-modo {f["modo"]}">{"Nueva" if f["modo"] == "nueva" else "Existente"}</span></td>'
+        + _celda_pts(f["global"]) + "".join(_celda_pts(f["puntajes"].get(k)) for k in ORDEN)
+        + f'<td class="ppal" title="{html.escape(f["titulo"])}">{html.escape(f["principal"] or "—")}</td></tr>'
+        for f in vis)
+    st.html(f'<div class="amb-tabla-w amb-fc-ult"><table class="amb-tabla"><thead><tr>{cab}</tr></thead>'
+            f'<tbody>{cuerpo}</tbody></table></div>')
+    st.caption(f"Mostrando {len(vis)} de {len(filas)} análisis recientes. Pasá el mouse por el ajuste para ver el título.")
+    ids = {f["id"]: f for f in vis}
+    sel = st.selectbox("Ver el detalle de un análisis", list(ids), index=None, key="fc_ult_det",
+                       format_func=lambda i: f'{ids[i]["creado"]} · {FORMATOS.get(ids[i]["formato"], ids[i]["formato"])}'
+                                             f' · {ids[i]["global"] if ids[i]["global"] is not None else "—"} · '
+                                             f'{(ids[i]["titulo"] or ids[i]["tema"] or "sin título")[:70]}',
+                       placeholder="Elegí uno para ver sus sugerencias y reglas")
+    if sel is None:
+        return
+    f = ids[sel]
+    with st.container(border=True, key="fc_ult_card"):
+        st.markdown(f"**{html.escape(f['titulo'] or 'Sin título')}**")
+        st.caption(" · ".join(x for x in (f["creado"], config.NOMBRE_MODO.get(f["modo"], f["modo"]),
+                                          FORMATOS.get(f["formato"], f["formato"]), f["tema"],
+                                          f"origen: {f['origen']}" if f["origen"] else "",
+                                          f"por {f['autor']}" if f["autor"] else "") if x))
+        izq, der = st.columns(2, gap="medium")
+        with izq:
+            st.markdown("**Sugerencias que dio el motor**")
+            if f["sugerencias"]:
+                st.markdown("\n".join(f"{i}. {s.get('accion', '')} (+{s.get('impacto', 0)} pts)"
+                                       for i, s in enumerate(f["sugerencias"], 1)))
+            else:
+                st.caption("Ninguna: estaba lista para publicar.")
+        with der:
+            st.markdown("**Reglas que restaron**")
+            st.markdown("\n".join(f"- {r}" for r in f["reglas"]) if f["reglas"] else "Ninguna.")
+
+
+def indices(yo: dict) -> None:
     """Reporte semanal de Marfeel Compass (scroll, retorno, recirculación) e id de Engagement Time. Todo queda en Neon."""
     g = motor.indices_guardados()
     nombres = lambda cols: ", ".join(marfeel.INDICES[c] for c in cols if c in marfeel.INDICES)
