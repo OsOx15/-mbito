@@ -1195,3 +1195,14 @@ html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButto
   background:#13203C !important; border:1px solid #2A3F66 !important; color:#E2E8F0 !important; }
 html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButton"]:not(:is([class*="st-key-amb_nav"] *)):not(:is([class*="st-key-cer_t_"] *)) :is(p, span, svg, div) { color:#E2E8F0 !important; }
 html[data-modo="dark"] [data-testid="stMain"] button[data-testid="stPopoverButton"]:not(:is([class*="st-key-amb_nav"] *)):not(:is([class*="st-key-cer_t_"] *)):hover { background:#1B2D52 !important; border-color:#38BDF8 !important; }
+/* De Marfeel a redes (cerebro/pipeline.py) */
+.amb-pl-nota { display:flex; align-items:center; gap:12px; }
+.amb-pl-nota > span { flex:0 0 28px; height:28px; display:grid; place-items:center; border-radius:50%; background:var(--az);
+  color:#fff; font:800 .8rem var(--sans); }
+.amb-pl-nota b { display:block; font:700 .92rem/1.35 var(--sans); color:var(--titulo); }
+.amb-pl-nota small, .amb-pl-pv small { font:600 .72rem var(--sans); color:var(--tenue); text-transform:uppercase; letter-spacing:.04em; }
+.amb-pl-pv { text-align:right; } .amb-pl-pv b { display:block; font:800 1rem var(--sans); color:var(--titulo); }
+[class*="st-key-pl_nota_"] { padding:2px 4px !important; }
+html[data-modo="dark"] .amb-pl-nota > span { background:#0284C7; }
+html[data-modo="dark"] .amb-pl-nota b, html[data-modo="dark"] .amb-pl-pv b { color:#F1F5F9; }
+html[data-modo="dark"] .amb-pl-nota small, html[data-modo="dark"] .amb-pl-pv small { color:#94A3B8; }

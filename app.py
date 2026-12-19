@@ -983,6 +983,14 @@ def pagina_cerebro() -> None:
     cerebro.mostrar(st.session_state.get("usuario"))
 
 
+def pagina_pipeline() -> None:
+    from cerebro import pipeline  # se carga recién al abrir la pestaña
+
+    st.markdown(iconos.barra("De Marfeel a redes", "Nota · propuestas con puntaje · ajuste · Contenidos", "cerebro"),
+                unsafe_allow_html=True)
+    pipeline.mostrar(st.session_state.get("usuario"))
+
+
 def pagina_agenda() -> None:
     from agenda_editorial import pagina as agenda  # se carga recién al abrir la pestaña
 
@@ -1049,6 +1057,7 @@ SECCIONES_APP = [
     (pagina_agenda, "Agenda", "agenda", "agenda"),
     (pagina_planilla, "Planillas", "planilla", "planillas"),
     (pagina_cerebro, "Cerebro Editorial", "cerebro", "cerebro"),
+    (pagina_pipeline, "De Marfeel a redes", "marfeel-a-redes", "editorial"),
     (pagina_editorial, "Analista Editorial", "analista-editorial", "editorial"),
     (pagina_contenidos, "Contenidos", "contenidos", "contenidos"),
     (pagina_comercial, "Comercial", "comercial", "presentaciones"),
@@ -1064,7 +1073,7 @@ SECCIONES_APP = [
 GRUPOS = [
     ("planificacion", "Planificación", ":material/event_note:", ["agenda", "planilla"],
      "Eventos clave del año y las planillas de trabajo de cada área."),
-    ("editorial", "Editorial", ":material/article:", ["cerebro", "analista-editorial"],
+    ("editorial", "Editorial", ":material/article:", ["cerebro", "marfeel-a-redes", "analista-editorial"],
      "Qué notas rinden hoy y cómo convertir una nota en placas, carrusel y copy."),
     ("contenidos", "Contenidos", ":material/palette:", ["contenidos"],
      "Armá placas, carruseles y portadas con el sistema gráfico de Ámbito."),
@@ -1079,6 +1088,7 @@ SUBMENU = {
     "agenda": ("Agenda", ":material/calendar_month:"),
     "planilla": ("Planillas", ":material/table_chart:"),
     "cerebro": ("Cerebro", ":material/neurology:"),
+    "marfeel-a-redes": ("De Marfeel a redes", ":material/conversion_path:"),
     "analista-editorial": ("Analista de notas", ":material/edit_note:"),
     "recorte": ("Recorte rápido", ":material/content_cut:"),
     "guionado": ("Analista de audio", ":material/graphic_eq:"),

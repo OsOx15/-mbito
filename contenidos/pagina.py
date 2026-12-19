@@ -193,8 +193,9 @@ def mostrar() -> None:
     mr_ambito.ajustes_julito(st.session_state.get("usuario"))
     aviso = st.session_state.pop("ed_aviso_contenidos", None)
     if aviso and aviso.get("id"):
-        st.markdown('<div class="amb-nota">Pieza ' + html.escape(str(aviso["id"])) + ' precargada desde Analista Editorial'
-                    ' · En curso en Planilla (En edición)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="amb-nota">Pieza ' + html.escape(str(aviso["id"])) + ' precargada desde '
+                    + html.escape(str(aviso.get("origen") or "Analista Editorial"))
+                    + ' · En curso en Planilla (En edición)</div>', unsafe_allow_html=True)
         planilla = (st.session_state.get("amb_paginas") or {}).get("planilla")
         if planilla is not None:
             st.page_link(planilla, label="Ver en Planilla")
