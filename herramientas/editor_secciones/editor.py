@@ -63,6 +63,20 @@ def cargar_presets() -> dict:
     return json.loads(PRESETS.read_text(encoding="utf-8"))["secciones"]
 
 
+def meta_pieza(rel: str | None) -> dict | None:
+    """Duración, tamaño y fps de una pieza de marca: de presets.json («meta») o, si hay ffprobe, sondeándola."""
+    if not rel:
+        return None
+    m = (json.loads(PRESETS.read_text(encoding="utf-8")).get("meta") or {}).get(rel)
+    if m:
+        return m
+    r = ruta(rel)
+    try:
+        return sondear(r) if r and r.is_file() and hay_ffmpeg() else None
+    except Exception:
+        return None
+
+
 def preset(seccion: str) -> dict:
     ps = cargar_presets()
     if seccion not in ps:
@@ -335,7 +349,10 @@ def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, 
         partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vc][ac]")
     if mosca is not None:
         # la mosca va solo sobre el contenido: la intro y el outro ya traen su marca (una sola por pieza)
-        partes.append(f"[{mosca}:v]scale=-1:{max(alto // 14, 40)}[mo];[vc][mo]overlay=W-w-{ancho // 30}:{alto // 30}:"
+        # un isotipo se escala por alto; un logotipo apaisado (más de 2:1), por ancho, para que no tape la imagen
+        lado = min(ancho, alto)
+        partes.append(f"[{mosca}:v]scale=w='if(gt(iw/ih,2),{lado // 5},-1)':h='if(gt(iw/ih,2),-1,{max(lado // 14, 40)})'"
+                      f"[mo];[vc][mo]overlay=W-w-{ancho // 30}:{alto // 30}:"
                       f"enable='between(t,{dur_intro:.3f},{fin_contenido:.3f})'[vout]")
     else:
         partes.append("[vc]null[vout]")
@@ -442,7 +459,8 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     Premiere (Archivo → Importar). Un clip de video y dos de audio (estéreo) por bloque.
 
     `fuente` (versión web, sin el video a mano): {"nombre", "fps", "ancho", "alto", "duracion"} del crudo. El XML
-    apunta solo al nombre del archivo y Premiere pide ubicarlo («Vincular medios»); no lleva intro ni outro.
+    apunta solo al nombre del archivo y Premiere pide ubicarlo («Vincular medios»); con fuente["marca"]=True suma la
+    intro y el outro de la sección (también por nombre, con los datos de «meta» en presets.json).
     Con `destino=None` devuelve el texto en vez de guardarlo."""
     from xml.sax.saxutils import escape
 
@@ -463,15 +481,29 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     tb, ntsc = _rate(info0["fps"])
     fps = info0["fps"]
     items: list[tuple[Path, dict, float, float, str]] = []  # (archivo, info, in_s, out_s, nombre)
-    intro, outro = (None, None) if fuente else (ruta(pre.get("intro")), ruta(pre.get("outro")))
-    if intro and intro.is_file():
-        si = sondear(intro)
+    vertical = info0["alto"] > info0["ancho"]
+    suf = "_vertical" if vertical and pre.get("intro_vertical") else ""
+    if fuente:
+        # en la web, intro y outro entran solo si se piden (marca=True): Premiere los vincula por nombre
+        intro, outro = ((Path(pre["intro" + suf]) if pre.get("intro" + suf) else None,
+                         Path(pre["outro" + suf]) if pre.get("outro" + suf) else None) if fuente.get("marca")
+                        else (None, None))
+    else:
+        intro, outro = ruta(pre.get("intro" + suf)), ruta(pre.get("outro" + suf))
+
+    def _info(p: Path, rel: str) -> dict | None:
+        if fuente:
+            return meta_pieza(rel)
+        return sondear(p) if p.is_file() else None
+
+    si = _info(intro, pre.get("intro" + suf)) if intro else None
+    if si:
         items.append((intro, si, 0.0, si["duracion"], "Intro"))
     for b in bloques:
         v = _ruta(b["video"])
         items.append((v, fuentes[str(v)], b["in_s"], b["out_s"], f"{b['n']:02d} {b.get('rol') or 'bloque'}"))
-    if outro and outro.is_file():
-        so = sondear(outro)
+    so = _info(outro, pre.get("outro" + suf)) if outro else None
+    if so:
         items.append((outro, so, 0.0, so["duracion"], "Outro"))
     ids: dict[str, str] = {}
 

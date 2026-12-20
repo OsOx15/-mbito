@@ -168,6 +168,31 @@ def _importar_web(video: Path, clave: str) -> None:
             st.rerun()
 
 
+def _kit_y_marca(pre: dict, seccion: str) -> dict:
+    """Kit de marca de la sección (descargas) y qué se aplica al XML y al master: intro/outro y mosca."""
+    from audiovisual import presets_video as pv
+
+    if not pv.tiene_kit(pre):
+        return pre
+    hay_io = bool(pre.get("intro") or pre.get("outro"))
+    hay_mosca = bool(pre.get("mosca"))
+    with st.expander(f"Kit de marca · {pre.get('nombre', seccion)}", icon=":material/branding_watermark:"):
+        a, b = st.columns(2)
+        marca = a.toggle("Sumar intro y outro", value=True, key=f"rr_io_{seccion}", disabled=not hay_io,
+                         help="En el XML para Premiere y en el Render Master (el preview va sin marca).")
+        mosca = b.toggle("Sumar mosca", value=bool(pre.get("mosca_por_defecto")), key=f"rr_mosca_{seccion}",
+                         disabled=not hay_mosca, help="Solo en el Render Master, arriba a la derecha y solo sobre el "
+                                                     "contenido: la intro y el outro ya llevan la marca.")
+        pv.kit(seccion, pre, "rr_kit")
+    pre = dict(pre)
+    if not marca:
+        for k in ("intro", "outro", "intro_vertical", "outro_vertical"):
+            pre[k] = None
+    if not mosca:
+        pre["mosca"] = None
+    return pre
+
+
 def recorte() -> None:
     _barra("Recorte rápido", "Sección · video · bloques · preview, XML o master")
     if EN_SERVIDOR:
@@ -192,7 +217,7 @@ def recorte() -> None:
             st.selectbox("Video", ["(no hay videos en esa carpeta)"], disabled=True, key="rr_video_vacio")
             return
         video = st.selectbox("Video", videos, format_func=lambda p: f"{p.name} · {_mb(p)}", key="rr_video")
-    pre = ed.preset(seccion)
+    pre = _kit_y_marca(ed.preset(seccion), seccion)
 
     # 1 · análisis (una sola vez por video)
     an = ed.analisis_cacheado(video)
@@ -379,29 +404,29 @@ PIEZAS_KIT = [("intro", "Intro 16:9"), ("outro", "Outro 16:9"), ("intro_vertical
 
 
 def media_kits() -> None:
+    from audiovisual import presets_video as pv
+
     _barra("Media Kits", "Intros · outros · zócalos y overlays por sección")
     presets = ed.cargar_presets()
-    for clave, p in presets.items():
-        with st.container(border=True):
-            st.markdown(f"**{p.get('nombre', clave)}** · horizontal {int(p.get('duracion_horizontal_s', 0)) // 60} min · "
-                        f"vertical {'–'.join(str(x) for x in p.get('duracion_vertical_s', []))} s · aire "
-                        f"{p.get('padding_inicio_s')} / {p.get('padding_fin_s')} s · fundido {p.get('crossfade_s')} s")
-            filas = []
-            for k, nombre in PIEZAS_KIT:
-                r = ed.ruta(p.get(k))
-                estado = "Sin definir" if not r else ("Listo" if r.exists() else "No está en este equipo")
-                filas.append({"Pieza": nombre, "Estado": estado, "Archivo": r.name if r else "—"})
-            for z in p.get("zocalos") or []:
-                r = ed.ruta(z)
-                filas.append({"Pieza": "Zócalo", "Estado": "Listo" if r and r.exists() else "No está en este equipo",
-                              "Archivo": r.name if r else str(z)})
-            st.dataframe(filas, hide_index=True, width="stretch")
-            if p.get("notas"):
-                st.caption(p["notas"])
-            if not EN_SERVIDOR:
-                intro = ed.ruta(p.get("intro"))
-                if intro and intro.exists() and intro.stat().st_size < 150e6:
-                    with st.expander("Ver intro"):
-                        st.video(str(intro))
-    st.caption("Para sumar o cambiar piezas de un kit, editá herramientas/editor_secciones/presets.json "
-               "(rutas absolutas o relativas a la carpeta de la app).")
+    claves = list(presets)
+    con_kit = [k for k in claves if pv.tiene_kit(ed.preset(k))]
+    seccion = st.segmented_control("Sección", claves, default=(con_kit or claves)[0], key="mk_seccion",
+                                   format_func=lambda k: presets[k].get("nombre", k) + (" ·" if k in con_kit else ""))
+    seccion = seccion or (con_kit or claves)[0]
+    p = ed.preset(seccion)
+    with st.container(border=True):
+        st.markdown(f"**{p.get('nombre', seccion)}** · horizontal {int(p.get('duracion_horizontal_s', 0)) // 60} min · "
+                    f"vertical {'–'.join(str(x) for x in p.get('duracion_vertical_s', []))} s · aire "
+                    f"{p.get('padding_inicio_s')} / {p.get('padding_fin_s')} s · fundido {p.get('crossfade_s')} s")
+        pv.kit(seccion, p, "mk_kit")
+        if p.get("notas"):
+            st.caption(p["notas"])
+        st.caption("En Recorte rápido, el kit se aplica solo: la intro y el outro entran en el XML para Premiere y en el "
+                   "Render Master, y la mosca se puede sumar al master.")
+        if not EN_SERVIDOR:
+            intro = ed.ruta(p.get("intro"))
+            if intro and intro.exists() and intro.stat().st_size < 150e6:
+                with st.expander("Ver intro"):
+                    st.video(str(intro))
+    st.caption("Para sumar o cambiar un kit: copiá los archivos en assets/presets_video/<sección>/ y anotá las rutas en "
+               "herramientas/editor_secciones/presets.json.")

@@ -1279,3 +1279,7 @@ html[data-modo="dark"] .amb-fc-ult td.pts.no { color:#F87171; }
 .amb-rw-cab h4 { margin:0 0 2px; padding:0; font:800 1.1rem var(--sans); color:var(--titulo); }
 .amb-rw-cab p { margin:0 0 4px; font:500 .88rem var(--sans); color:var(--tx2); }
 .amb-rw-solo { margin:6px 0 4px !important; font:600 .8rem var(--sans) !important; color:var(--tenue) !important; }
+
+/* kit de marca de video (Recorte rápido y Media Kits) */
+.amb-kit-mosca { display:flex; align-items:center; gap:14px; margin:6px 0 2px; font:500 .8rem var(--sans); color:var(--tx2); }
+.amb-kit-mosca img { height:26px; padding:8px 12px; border-radius:8px; background:#022AAA; }

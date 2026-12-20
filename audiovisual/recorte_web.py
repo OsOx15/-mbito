@@ -240,6 +240,13 @@ def preparar_cortes() -> None:
         with c2:
             fuente = st.segmented_control("Material", ["Subir audio", "Pegar transcripción"], default="Subir audio",
                                           key="rw_fuente") or "Subir audio"
+        from audiovisual import presets_video as pv
+
+        pre_kit = ed.preset(seccion)
+        if pv.tiene_kit(pre_kit):
+            with st.expander(f"Kit de marca · {pre_kit.get('nombre', seccion)} (intro, outro y mosca para descargar)",
+                             icon=":material/branding_watermark:"):
+                pv.kit(seccion, pre_kit, "rw_kit")
         if fuente == "Subir audio":
             arch = st.file_uploader(f"Audio liviano (.mp3, .wav, .m4a · hasta {TOPE_MB} MB)",
                                     type=["mp3", "wav", "m4a", "aac", "ogg", "mpeg", "mp4"], key="rw_audio", max_upload_size=TOPE_MB,
@@ -364,8 +371,15 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         crudo = (crudo or "").strip() or f"{titulo}.mp4"
         fps = FPS[fps_txt]
         ancho, alto = RESOLUCIONES[res_txt]
-        xml = ed.xml_premiere(bloques, {}, None, base, fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
-                                                                "duracion": max(b["out_s"] for b in bloques) + 1})
+        pre = ed.preset(seccion)
+        marca = False
+        if pre.get("intro") or pre.get("outro"):
+            marca = st.toggle(f"Incluir la intro y el outro de {nombre_seccion} en el XML", value=True, key="rw_marca",
+                              help="Premiere también los pide al abrir el XML: bajalos del kit de marca y ubicalos con "
+                                   "«Vincular medios».")
+        xml = ed.xml_premiere(bloques, pre, None, base, fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
+                                                                 "duracion": max(b["out_s"] for b in bloques) + 1,
+                                                                 "marca": marca})
         d1, d2, d3, d4 = st.columns(4, gap="small")
         d1.download_button("XML Premiere", xml, file_name=f"{base}.xml", mime="application/xml",
                            icon=":material/movie:", width="stretch", key="rw_d_xml")

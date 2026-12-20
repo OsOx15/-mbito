@@ -1,21 +1,25 @@
 {
-  "_ayuda": "Perfiles por sección para Audiovisual → Recorte rápido. Rutas absolutas o relativas a la carpeta de la app (ÁMBITO AP). Duraciones en segundos. intro/outro/mosca son opcionales (null = no se usa).",
+  "_ayuda": "Perfiles por sección para Audiovisual → Recorte rápido y Media Kits. Los archivos de marca van en assets/presets_video/<seccion>/ (versionados en Git). Rutas relativas a la carpeta de la app (ÁMBITO AP). Duraciones en segundos. intro/outro/mosca son opcionales (null = no se usa). «meta»: duración, tamaño y fps de cada pieza, para armar el XML en Render sin ffprobe (se regenera con editor.py --meta).",
   "secciones": {
     "enfoques": {
       "nombre": "Enfoques",
-      "intro": "media_kits/enfoques/enfoques_intro.mp4",
-      "outro": "media_kits/enfoques/enfoques_outro.mp4",
-      "intro_vertical": "media_kits/enfoques/enfoques_intro_9x16.mp4",
-      "outro_vertical": "media_kits/enfoques/enfoques_outro_9x16.mp4",
+      "intro": "assets/presets_video/enfoques/enfoques_intro.mp4",
+      "outro": "assets/presets_video/enfoques/enfoques_outro.mp4",
+      "intro_vertical": "assets/presets_video/enfoques/enfoques_intro_9x16.mp4",
+      "outro_vertical": "assets/presets_video/enfoques/enfoques_outro_9x16.mp4",
       "fundido_outro_s": 0.6,
-      "mosca": null,
+      "mosca": "assets/presets_video/enfoques/enfoques_mosca.png",
       "duracion_horizontal_s": 240,
-      "duracion_vertical_s": [45, 60],
-      "padding_inicio_s": 0.30,
+      "duracion_vertical_s": [
+        45,
+        60
+      ],
+      "padding_inicio_s": 0.3,
       "padding_fin_s": 0.45,
-      "crossfade_s": 0.10,
+      "crossfade_s": 0.1,
       "zocalos": [],
-      "notas": "Ciclo de encuentros. Intro (16,1 s / 12,6 s en vertical) y outro (7,1 s) separados de ENFOQUES_IN_OUT; el video entra al outro con un fundido de 0,6 s. Sin mosca: la intro y el outro ya llevan la marca."
+      "notas": "Ciclo de encuentros. Intro (16,1 s / 12,6 s en vertical) y outro (7,1 s) separados de ENFOQUES_IN_OUT; el video entra al outro con un fundido de 0,6 s. Mosca disponible, apagada por defecto: la intro y el outro ya llevan la marca (una sola marca por pieza).",
+      "mosca_por_defecto": false
     },
     "a_fuego_fuerte": {
       "nombre": "A fuego fuerte",
@@ -25,10 +29,13 @@
       "outro_vertical": null,
       "mosca": null,
       "duracion_horizontal_s": 600,
-      "duracion_vertical_s": [45, 60],
-      "padding_inicio_s": 0.30,
+      "duracion_vertical_s": [
+        45,
+        60
+      ],
+      "padding_inicio_s": 0.3,
       "padding_fin_s": 0.45,
-      "crossfade_s": 0.10,
+      "crossfade_s": 0.1,
       "zocalos": [],
       "notas": "Documental de cocina: respiraciones largas, cortes en planos generales."
     },
@@ -40,12 +47,49 @@
       "outro_vertical": null,
       "mosca": null,
       "duracion_horizontal_s": 1200,
-      "duracion_vertical_s": [45, 60],
-      "padding_inicio_s": 0.30,
+      "duracion_vertical_s": [
+        45,
+        60
+      ],
+      "padding_inicio_s": 0.3,
       "padding_fin_s": 0.45,
-      "crossfade_s": 0.10,
+      "crossfade_s": 0.1,
       "zocalos": [],
       "notas": "Entrevista larga: bloques temáticos de 2 a 4 minutos, cortes solo al final de frase."
+    }
+  },
+  "meta": {
+    "assets/presets_video/enfoques/enfoques_intro.mp4": {
+      "duracion": 16.133,
+      "ancho": 1920,
+      "alto": 1080,
+      "fps": 30.0,
+      "audio": true,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_outro.mp4": {
+      "duracion": 7.133,
+      "ancho": 1920,
+      "alto": 1080,
+      "fps": 30.0,
+      "audio": true,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_intro_9x16.mp4": {
+      "duracion": 12.633,
+      "ancho": 1080,
+      "alto": 1920,
+      "fps": 30.0,
+      "audio": true,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_outro_9x16.mp4": {
+      "duracion": 7.133,
+      "ancho": 1080,
+      "alto": 1920,
+      "fps": 30.0,
+      "audio": true,
+      "muestreo": 48000
     }
   }
 }
