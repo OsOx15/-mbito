@@ -1283,3 +1283,13 @@ html[data-modo="dark"] .amb-fc-ult td.pts.no { color:#F87171; }
 /* kit de marca de video (Recorte rápido y Media Kits) */
 .amb-kit-mosca { display:flex; align-items:center; gap:14px; margin:6px 0 2px; font:500 .8rem var(--sans); color:var(--tx2); }
 .amb-kit-mosca img { height:26px; padding:8px 12px; border-radius:8px; background:#022AAA; }
+
+/* Recorte rápido web: opción A / B */
+.amb-rw-pasos { margin:10px 0 8px; padding-left:20px; font:500 .84rem/1.45 var(--sans); color:var(--tx2); }
+.amb-rw-pasos li { margin:2px 0; }
+.amb-rw-pasos b { color:var(--tx); font-weight:700; }
+.amb-rw-ir { font:700 .85rem var(--sans); color:var(--enlace) !important; text-decoration:none; }
+.amb-rw-ir:hover { text-decoration:underline; }
+html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a { background:transparent !important; color:#E2E8F0 !important; border:1px solid rgba(96,165,250,.35) !important; }
+html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a * { color:#E2E8F0 !important; }
+html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a:hover { border-color:#38BDF8 !important; color:#FFFFFF !important; }

@@ -35,8 +35,9 @@ _TC = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?"
 # ---------------------------------------------------------------- 1 · abrir en la compu de edición
 # Se configura una sola vez: el comando crea en el Escritorio un acceso directo al iniciador que ya viene con la app
 # (herramientas\abrir_editor_local.bat). No se descarga ningún .bat de internet, así que Windows no lo bloquea.
-COMANDO = ('$c=(Get-Location).Path; if (-not (Test-Path "$c\\app.py")) { "Esta no es la carpeta de la app: '
-           'abri la Terminal en la carpeta que tiene app.py y volve a pegarlo." } else { '
+COMANDO = ('$c=(Get-Location).Path; if (-not (Test-Path "$c\\app.py") -and (Test-Path "$c\\..\\app.py")) { '
+           '$c=(Resolve-Path "$c\\..").Path }; if (-not (Test-Path "$c\\app.py")) { "No encuentro app.py ni aca ni en '
+           'la carpeta de arriba: abri la Terminal en la carpeta del proyecto y volve a pegarlo." } else { '
            '$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath("Desktop")+'
            '"\\Editor local de Ambito.lnk"); $s.TargetPath="$c\\herramientas\\abrir_editor_local.bat"; '
            '$s.WorkingDirectory=$c; $s.IconLocation="shell32.dll,115"; $s.Save(); '
@@ -76,35 +77,53 @@ b.onclick=async()=>{{
 </script>""", height=44)
 
 
+def _zip_local() -> bytes:
+    from audiovisual import paquete_local
+
+    return paquete_local.armar()
+
+
 def abrir_en_local() -> None:
+    from audiovisual import paquete_local
+
     with st.container(border=True, key="rw_local"):
-        st.html('<div class="amb-rw-cab"><h4>Usar Recorte rápido con los videos de tu compu</h4><p>La edición de video '
-                'pesado corre en tu PC. Configuralo una sola vez y después abrilo con un clic.</p>'
-                '<p class="amb-rw-solo">Solo para quienes tienen la carpeta del proyecto y Python en su PC. El resto del '
-                'equipo puede usar la opción web de abajo: subir el audio o pegar la transcripción.</p></div>')
+        st.html('<div class="amb-rw-cab"><h4>¿Cómo querés usar Recorte rápido?</h4><p>Elegí una de las dos opciones. '
+                'La mayoría del equipo usa la web.</p></div>')
         a, b = st.columns(2, gap="medium")
         with a:
             with st.container(border=True, key="rw_paso1"):
-                st.markdown('<p class="amb-rw-paso">1 · Solo una vez</p><p class="amb-rw-tt">¿Primera vez en esta compu?</p>',
+                st.markdown('<p class="amb-rw-paso">Opción A · Recomendada</p><p class="amb-rw-tt">Usar en la web</p>',
                             unsafe_allow_html=True)
-                st.caption("Abrí la carpeta de la app en tu compu (clic derecho → Abrir en Terminal) y pegá el "
-                           "comando una sola vez.")
-                _boton_copiar(COMANDO)
-                st.caption("Pegalo una sola vez en la carpeta del proyecto para dejar creado tu acceso directo.",
-                           help="Abrí la carpeta de la app (la que tiene app.py), hacé clic derecho en un espacio libre → "
-                                "«Abrir en Terminal», pegá el comando y tocá Enter. Aparece «Editor local de Ambito» en "
-                                "tu Escritorio.")
-                if INICIADOR.exists():
-                    st.download_button("Descargar como .txt", INICIADOR.read_bytes(), file_name="abrir_editor_local.txt",
-                                       mime="text/plain", icon=":material/description:", type="tertiary", key="rw_txt",
-                                       help='Cambiale ".txt" por ".bat" en tu compu para evitar el bloqueo de Windows.')
+                st.markdown("Subí el audio o pegá la transcripción acá abajo para armar el guion y bajar el XML. "
+                            "No tenés que instalar nada.")
+                st.html('<a class="amb-rw-ir" href="#preparar-cortes">Ir a preparar cortes ↓</a>')
         with b:
             with st.container(border=True, key="rw_paso2"):
-                st.markdown('<p class="amb-rw-paso">2 · Todos los días</p><p class="amb-rw-tt">¿Ya lo configuraste?</p>',
-                            unsafe_allow_html=True)
-                st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:", type="primary",
-                               width="stretch", help=f"Abre {URL_LOCAL}.")
-                st.caption("Si todavía no está encendido, hacé doble clic en tu acceso directo local antes de entrar.")
+                st.markdown('<p class="amb-rw-paso">Opción B · Opcional, solo una vez</p>'
+                            '<p class="amb-rw-tt">Editor local para video pesado</p>', unsafe_allow_html=True)
+                try:
+                    peso = f" · {paquete_local.peso_mb():.0f} MB".replace(".", ",")
+                except Exception:  # noqa: BLE001
+                    peso = ""
+                st.download_button(f"Descargar editor local (.zip){peso}", _zip_local, file_name=paquete_local.NOMBRE,
+                                   mime="application/zip", icon=":material/download:", type="primary",
+                                   width="stretch", key="rw_zip", on_click="ignore",
+                                   help="Solo el editor de video y el kit de marca: sin claves ni el resto de la app.")
+                st.html('<ol class="amb-rw-pasos"><li>Descargá y descomprimí la carpeta en tu compu.</li>'
+                        '<li>Abrí <b>abrir_editor_local.bat</b> (se configura una sola vez; requiere Python y '
+                        'FFmpeg).</li><li>Listo: los próximos días hacé clic en <b>Abrir en mi compu (Local)</b>.</li></ol>')
+                st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:",
+                               width="stretch", help=f"Abre {URL_LOCAL}. Si no carga, encendé antes el editor con "
+                                                     "doble clic en abrir_editor_local.bat.")
+                with st.expander("¿Ya tenés el proyecto completo en tu compu?"):
+                    st.caption("Abrí la carpeta del proyecto (clic derecho → Abrir en Terminal) y pegá el comando una "
+                               "sola vez: deja un acceso directo en tu Escritorio.")
+                    _boton_copiar(COMANDO)
+                    if INICIADOR.exists():
+                        st.download_button("Descargar iniciador como .txt", INICIADOR.read_bytes(),
+                                           file_name="abrir_editor_local.txt", mime="text/plain",
+                                           icon=":material/description:", type="tertiary", key="rw_txt",
+                                           help='Cambiale ".txt" por ".bat" en tu compu para evitar el bloqueo de Windows.')
 
 
 # ---------------------------------------------------------------- material → frases con tiempos
@@ -231,6 +250,7 @@ def preparar_cortes() -> None:
     s = st.session_state
     presets = ed.cargar_presets()
     with st.container(border=True):
+        st.html('<div id="preparar-cortes"></div>')
         st.markdown("**Preparar cortes desde la web** · subí el audio o pegá la transcripción: sale la propuesta de "
                     "bloques, el guion aprobado y los archivos para Premiere o CapCut.")
         c1, c2 = st.columns([1, 1.6], vertical_alignment="bottom")

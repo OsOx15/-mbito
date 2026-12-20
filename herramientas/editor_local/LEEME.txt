@@ -1,0 +1,6 @@
+﻿EDITOR LOCAL DE AMBITO - Recorte rapido para video pesado
+1. Descomprimi esta carpeta donde quieras (por ejemplo, en Documentos) y deja tus videos en la carpeta Videos.
+2. Necesitas Python (python.org, tildando "Add python.exe to PATH") y FFmpeg (en la Terminal: winget install Gyan.FFmpeg).
+3. Doble clic en abrir_editor_local.bat: la primera vez se prepara solo (un par de minutos) y abre el editor en el navegador.
+4. Los proximos dias: doble clic en el mismo archivo, o en la web toca "Abrir en mi compu (Local)" con el editor encendido.
+5. Si Windows bloquea el .bat: clic derecho en el archivo -> Propiedades -> tilda "Desbloquear" -> Aceptar.

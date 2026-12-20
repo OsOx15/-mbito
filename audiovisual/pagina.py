@@ -19,7 +19,9 @@ import iconos
 from herramientas.editor_secciones import editor as ed
 
 log = logging.getLogger(__name__)
-CARPETA_DEFECTO = "contenidos/Videos"
+CARPETA_DEFECTO = os.getenv("AMBITO_CARPETA_VIDEOS", "contenidos/Videos")
+# editor local descargable (sin claves ni el resto de la plataforma): la propuesta con IA se arma en la web
+EDITOR_LOCAL = bool(os.getenv("AMBITO_EDITOR_LOCAL"))
 MODOS = ["Preview rápido", "Exportar XML Premiere", "Render Master"]
 EN_SERVIDOR = bool(os.getenv("RENDER"))
 
@@ -226,10 +228,13 @@ def recorte() -> None:
             st.markdown(f"**1 · Análisis listo** · {an['duracion'] / 60:.1f} min · {len(an['palabras'])} palabras · "
                         f"{len(an['silencios'])} silencios detectados")
             if an.get("aviso"):
-                st.caption(an["aviso"])
+                st.caption("Sin transcripción en esta compu: se usan los silencios para no cortar en medio de una "
+                           "palabra. El guion y la propuesta se arman en la web." if EDITOR_LOCAL and not an["palabras"]
+                           else an["aviso"])
         else:
-            st.markdown("**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano, lo transcribe "
-                        "con el modelo local y marca los silencios.")
+            st.markdown("**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano y marca los silencios."
+                        if EDITOR_LOCAL else "**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano, "
+                        "lo transcribe con el modelo local y marca los silencios.")
             if st.button("Analizar video", icon=":material/graphic_eq:", type="primary", key="rr_analizar"):
                 with st.status("Analizando…", expanded=True) as estado:
                     try:
@@ -248,7 +253,8 @@ def recorte() -> None:
     with st.container(border=True):
         st.markdown("**2 · Bloques** · in y out en segundos o timecode (`00:01:15.2`). Los bordes se ajustan solos "
                     "para no cortar palabras.")
-        with st.expander("Proponer bloques con IA", icon=":material/auto_awesome:"):
+        with st.expander("Proponer bloques con IA" + (" (se hace en la web)" if EDITOR_LOCAL else ""),
+                         icon=":material/auto_awesome:"):
             f1, f2 = st.columns([1, 2], vertical_alignment="bottom")
             with f1:
                 formato = st.segmented_control("Formato", ["Horizontal", "Vertical"], default="Horizontal", key="rr_fmt_ia")
@@ -260,7 +266,10 @@ def recorte() -> None:
             objetivo = (vmin + vmax) / 2 if formato == "Vertical" else float(pre.get("duracion_horizontal_s") or 240)
             objetivo = min(objetivo, an["duracion"] * 0.9)
             st.caption(f"Duración objetivo: {objetivo:.0f} s ({presets[seccion].get('nombre', seccion)}, {(formato or 'Horizontal').lower()}).")
-            if st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
+            if EDITOR_LOCAL:
+                st.caption("La propuesta con IA se arma en la web (Audiovisual → Recorte rápido → Preparar cortes): "
+                           "bajá ahí «Cortes para la app local» y cargalo abajo con «Importar cortes de la web».")
+            elif st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
                 with st.spinner("Armando la propuesta…"):
                     nuevos, nota = _proponer(an["frases"], objetivo, indicacion)
                 s[clave] = nuevos
@@ -268,7 +277,7 @@ def recorte() -> None:
                 s["rr_nota"] = nota
                 _guardar_bloques(video, nuevos)
                 st.rerun()
-            if not an.get("frases"):
+            if not an.get("frases") and not EDITOR_LOCAL:
                 st.caption("Sin transcripción no se puede proponer: cargá los bloques a mano.")
         _importar_web(video, clave)
         if s.get("rr_nota"):

@@ -1,0 +1,2 @@
+# Editor local de Ámbito: solo lo que usa Recorte rápido (el video lo procesa ffmpeg, aparte).
+streamlit==1.68.0
