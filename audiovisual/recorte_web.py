@@ -35,10 +35,13 @@ _TC = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?"
 # ---------------------------------------------------------------- 1 · abrir en la compu de edición
 # Se configura una sola vez: el comando crea en el Escritorio un acceso directo al iniciador que ya viene con la app
 # (herramientas\abrir_editor_local.bat). No se descarga ningún .bat de internet, así que Windows no lo bloquea.
-COMANDO = ('$c=(Get-Location).Path; $s=(New-Object -ComObject WScript.Shell).CreateShortcut('
-           '[Environment]::GetFolderPath("Desktop")+"\\Editor local de Ambito.lnk"); '
-           '$s.TargetPath="$c\\herramientas\\abrir_editor_local.bat"; $s.WorkingDirectory=$c; '
-           '$s.IconLocation="shell32.dll,115"; $s.Save(); "Listo: quedo el acceso directo en tu Escritorio."')
+COMANDO = ('$c=(Get-Location).Path; if (-not (Test-Path "$c\\app.py")) { "Esta no es la carpeta de la app: '
+           'abri la Terminal en la carpeta que tiene app.py y volve a pegarlo." } else { '
+           '$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath("Desktop")+'
+           '"\\Editor local de Ambito.lnk"); $s.TargetPath="$c\\herramientas\\abrir_editor_local.bat"; '
+           '$s.WorkingDirectory=$c; $s.IconLocation="shell32.dll,115"; $s.Save(); '
+           '"Listo: quedo el acceso directo en tu Escritorio. Abriendo el editor..."; '
+           'Start-Process "$c\\herramientas\\abrir_editor_local.bat" }')
 
 
 def _boton_copiar(texto: str) -> None:
@@ -76,12 +79,16 @@ b.onclick=async()=>{{
 def abrir_en_local() -> None:
     with st.container(border=True, key="rw_local"):
         st.html('<div class="amb-rw-cab"><h4>Usar Recorte rápido con los videos de tu compu</h4><p>La edición de video '
-                'pesado corre en tu PC. Configuralo una sola vez y después abrilo con un clic.</p></div>')
+                'pesado corre en tu PC. Configuralo una sola vez y después abrilo con un clic.</p>'
+                '<p class="amb-rw-solo">Solo para quienes tienen la carpeta del proyecto y Python en su PC. El resto del '
+                'equipo puede usar la opción web de abajo: subir el audio o pegar la transcripción.</p></div>')
         a, b = st.columns(2, gap="medium")
         with a:
             with st.container(border=True, key="rw_paso1"):
                 st.markdown('<p class="amb-rw-paso">1 · Solo una vez</p><p class="amb-rw-tt">¿Primera vez en esta compu?</p>',
                             unsafe_allow_html=True)
+                st.caption("Abrí la carpeta de la app en tu compu (clic derecho → Abrir en Terminal) y pegá el "
+                           "comando una sola vez.")
                 _boton_copiar(COMANDO)
                 st.caption("Pegalo una sola vez en la carpeta del proyecto para dejar creado tu acceso directo.",
                            help="Abrí la carpeta de la app (la que tiene app.py), hacé clic derecho en un espacio libre → "

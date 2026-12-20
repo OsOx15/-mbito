@@ -1,6 +1,8 @@
 @echo off
 setlocal
 title Editor local de Ambito
+cd /d "%~dp0"
+rem Toma la carpeta donde esta guardado este archivo, en cualquier compu (sin rutas fijas).
 rem Abre Audiovisual > Recorte rapido en esta compu. Busca la app en la carpeta de este archivo o en Descargas\CLAUDIO.
 set "PUERTO=8501"
 set "APP="
