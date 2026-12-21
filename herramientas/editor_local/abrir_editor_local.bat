@@ -41,4 +41,4 @@ if not errorlevel 1 (
 )
 echo Abriendo el editor en el navegador. Deja esta ventana abierta mientras lo uses.
 start "" /b cmd /c "timeout /t 4 >nul & start "" http://127.0.0.1:8501/recorte"
-".venv\Scripts\python.exe" -m streamlit run editor_local.py --server.port 8501 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false
+".venv\Scripts\python.exe" -m streamlit run editor_local.py --server.port 8501 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false --theme.base light

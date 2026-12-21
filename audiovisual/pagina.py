@@ -22,7 +22,6 @@ log = logging.getLogger(__name__)
 CARPETA_DEFECTO = os.getenv("AMBITO_CARPETA_VIDEOS", "contenidos/Videos")
 # editor local descargable (sin claves ni el resto de la plataforma): la propuesta con IA se arma en la web
 EDITOR_LOCAL = bool(os.getenv("AMBITO_EDITOR_LOCAL"))
-MODOS = ["Preview rápido", "Exportar XML Premiere", "Render Master"]
 EN_SERVIDOR = bool(os.getenv("RENDER"))
 
 
@@ -147,7 +146,7 @@ def _abrir(ruta: Path, *args: str) -> None:
 
 def _importar_web(video: Path, clave: str) -> None:
     """Cortes preparados en la web (Recorte rápido → Preparar cortes) aplicados a este crudo."""
-    with st.popover("Importar cortes de la web", icon=":material/upload_file:"):
+    with st.popover("Importar cortes de la web", icon=":material/upload_file:", width="stretch"):
         st.caption("El archivo «Cortes para la app local» (.json) que se baja en la versión web.")
         arch = st.file_uploader("Cortes (.json)", type=["json"], key=f"rr_json::{video}", label_visibility="collapsed")
         if arch is not None and st.button("Usar estos cortes", icon=":material/check:", key=f"rr_json_ok::{video}"):
@@ -170,29 +169,247 @@ def _importar_web(video: Path, clave: str) -> None:
             st.rerun()
 
 
-def _kit_y_marca(pre: dict, seccion: str) -> dict:
-    """Kit de marca de la sección (descargas) y qué se aplica al XML y al master: intro/outro y mosca."""
+def _kit_descargas(pre: dict, seccion: str) -> None:
+    """Kit de marca de la sección para descargar (qué se aplica se elige en «Reglas editoriales aplicadas»)."""
     from audiovisual import presets_video as pv
 
-    if not pv.tiene_kit(pre):
-        return pre
-    hay_io = bool(pre.get("intro") or pre.get("outro"))
-    hay_mosca = bool(pre.get("mosca"))
-    with st.expander(f"Kit de marca · {pre.get('nombre', seccion)}", icon=":material/branding_watermark:"):
-        a, b = st.columns(2)
-        marca = a.toggle("Sumar intro y outro", value=True, key=f"rr_io_{seccion}", disabled=not hay_io,
-                         help="En el XML para Premiere y en el Render Master (el preview va sin marca).")
-        mosca = b.toggle("Sumar mosca", value=bool(pre.get("mosca_por_defecto")), key=f"rr_mosca_{seccion}",
-                         disabled=not hay_mosca, help="Solo en el Render Master, arriba a la derecha y solo sobre el "
-                                                     "contenido: la intro y el outro ya llevan la marca.")
-        pv.kit(seccion, pre, "rr_kit")
+    if pv.tiene_kit(pre):
+        with st.expander(f"Kit de marca · {pre.get('nombre', seccion)} (descargas)", icon=":material/branding_watermark:"):
+            pv.kit(seccion, pre, "rr_kit")
+
+
+def _con_marca(pre: dict, io: bool, mosca: bool) -> dict:
     pre = dict(pre)
-    if not marca:
+    if not io:
         for k in ("intro", "outro", "intro_vertical", "outro_vertical"):
             pre[k] = None
     if not mosca:
         pre["mosca"] = None
     return pre
+
+
+FORMATOS = {"h": "Horizontal (16:9)", "v": "Vertical (9:16)", "a": "Ambos"}
+
+
+def _formatos(sel: str | None) -> list[str]:
+    return ["h", "v"] if sel == "a" else [sel or "h"]
+
+
+def _rango(pre: dict, fmt: str) -> tuple[float, float]:
+    """Duración objetivo por formato: vertical según el preset; horizontal de la mitad al total del preset
+    (Enfoques: 240 s → 2 a 4 min)."""
+    if fmt == "v":
+        dv = pre.get("duracion_vertical_s") or [45, 60]
+        a, b = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
+        return float(a), float(b)
+    h = float(pre.get("duracion_horizontal_s") or 240)
+    return h / 2, h
+
+
+def _mmss(t: float) -> str:
+    return f"{int(t // 60)}:{int(round(t % 60)):02d}"
+
+
+def _guia() -> None:
+    pasos = [("1", "Elegí el video y el formato", "Horizontal 16:9 · Vertical 9:16"),
+             ("2", "Definí los bloques", "Importar de la web · corte rápido acá · In / Out a mano"),
+             ("3", "Exportar", "Vista previa · MP4 · XML para Premiere")]
+    st.html('<ol class="amb-rr-pasos">' + "".join(
+        f"<li><b>{n}</b><span><strong>{t}</strong><small>{d}</small></span></li>" for n, t, d in pasos) + "</ol>")
+
+
+def _corte_rapido(an: dict, objetivo: float) -> tuple[list[dict], str]:
+    """Bloques iniciales sin transcripción: los tramos con voz entre silencios, en orden, hasta el objetivo.
+    Las pausas cortas (respiraciones) no parten el tramo; si no hay pausas claras arma un tramo de prueba."""
+    dur = float(an.get("duracion") or 0)
+    sil = sorted([float(a), float(z)] for a, z in (an.get("silencios") or []))
+    voz, t = [], 0.0
+    for a, z in sil:
+        if a - t > 0.05:
+            voz.append([t, a])
+        t = max(t, z)
+    if dur - t > 0.05:
+        voz.append([t, dur])
+    unidos: list[list[float]] = []
+    for a, z in voz:
+        if unidos and a - unidos[-1][1] < 0.6:
+            unidos[-1][1] = z
+        else:
+            unidos.append([a, z])
+    tramos = [x for x in unidos if x[1] - x[0] >= 2.0]
+    if not tramos:
+        a = next((z for a0, z in sil if a0 <= 0.05), 0.0)
+        z = min(dur, a + objetivo) if dur else a + objetivo
+        return ([{"rol": "prueba", "in": ed.tc(a), "out": ed.tc(z)}],
+                f"No se encontraron pausas claras: armé un tramo de prueba de {_mmss(z - a)}. Ajustá In y Out en la tabla.")
+    bloques, total = [], 0.0
+    for a, z in tramos:
+        resta = objetivo - total
+        if resta < 2:
+            break
+        if z - a > resta + 8:  # tramo largo: se corta en la pausa interna más cercana al objetivo
+            internas = [s for s, _ in sil if a + 2 < s < z - 0.5]
+            if internas:
+                z = min(internas, key=lambda s: abs(s - (a + resta)))
+        bloques.append({"rol": "idea", "in": ed.tc(a), "out": ed.tc(z)})
+        total += z - a
+    bloques[0]["rol"] = "gancho"
+    if len(bloques) > 1:
+        bloques[-1]["rol"] = "cierre"
+    return bloques, (f"Corte rápido armado con los silencios: {len(bloques)} bloques, {_mmss(total)} "
+                     "(los tramos con voz en orden, sin las pausas largas). Revisalos en la tabla.")
+
+
+def _voz_desde(t: float, an: dict) -> float:
+    """Segundos hasta que alguien habla a partir de t (con palabras si hay transcripción; si no, con silencios)."""
+    pal = an.get("palabras") or []
+    if pal:
+        w = next((w for w in pal if w["fin"] > t), None)
+        return max(0.0, w["ini"] - t) if w else 0.0
+    for a, z in an.get("silencios") or []:
+        if a <= t < z:
+            return z - t
+    return 0.0
+
+
+def _pill(estado: str, texto: str) -> str:
+    return f'<span class="amb-rr-regla {estado}">{texto}</span>'
+
+
+REGLAS = [("bordes", "Ajustar bordes al silencio", "No corta palabras: mueve In y Out a la pausa más cercana."),
+          ("duracion", "Duración objetivo por formato", "Avisa si el corte queda corto o largo para el formato."),
+          ("gancho", "Gancho en los primeros 3 segundos", "Avisa si el primer bloque arranca en silencio o tarde."),
+          ("marca", "Intro y outro de la sección", "En el XML y en el Render Master (la vista previa va sin marca)."),
+          ("mosca", "Mosca", "Solo en el Render Master. Apagada por defecto: la intro y el outro ya llevan la marca.")]
+
+
+def _reglas(pre: dict, seccion: str) -> tuple[dict, dict]:
+    """Bloque compacto de reglas: devuelve qué está activo y un lugar para escribir el resultado de cada una."""
+    hay_io = bool(pre.get("intro") or pre.get("outro"))
+    hay_mosca = bool(pre.get("mosca"))
+    activas, lugares = {}, {}
+    with st.container(border=True, key="rr_reglas"):
+        st.markdown(f"**Reglas editoriales aplicadas** · {pre.get('nombre', seccion)}")
+        for k, titulo, ayuda in REGLAS:
+            izq, der = st.columns([1.15, 1], vertical_alignment="center", gap="small")
+            if k == "marca":
+                activas[k] = izq.checkbox(titulo, value=hay_io, key=f"rr_io_{seccion}", disabled=not hay_io, help=ayuda)
+            elif k == "mosca":
+                activas[k] = izq.checkbox(titulo, value=bool(pre.get("mosca_por_defecto")), key=f"rr_mosca_{seccion}",
+                                          disabled=not hay_mosca, help=ayuda)
+            else:
+                activas[k] = izq.checkbox(titulo, value=True, key=f"rr_r_{k}", help=ayuda)
+            lugares[k] = der.empty()
+        if not hay_io:
+            lugares["marca"].html(_pill("na", "Esta sección no tiene intro ni outro cargados"))
+        else:
+            lugares["marca"].html(_pill("ok", "Se suman en el XML y el master") if activas["marca"]
+                                  else _pill("na", "Apagada: el corte sale sin intro ni outro"))
+        if not hay_mosca:
+            lugares["mosca"].html(_pill("na", "Esta sección no tiene mosca cargada"))
+        else:
+            lugares["mosca"].html(_pill("ok", "Se suma en el Render Master") if activas["mosca"]
+                                  else _pill("na", "Apagada"))
+    return activas, lugares
+
+
+def _evaluar(lugares: dict, activas: dict, validos: list[dict], an: dict, pre: dict, fmts: list[str]) -> None:
+    lug = lugares
+    if activas["bordes"]:
+        movidos = sum(1 for b in validos if any("se movió" in a for a in b["avisos"]))
+        if not (an.get("palabras") or an.get("silencios")):
+            lug["bordes"].html(_pill("aj", "Sin silencios detectados: no se puede verificar"))
+        else:
+            lug["bordes"].html(_pill("ok", f"Bordes ajustados en {movidos} de {len(validos)} bloques" if movidos
+                                     else "Ningún borde cortaba una palabra"))
+    else:
+        lug["bordes"].html(_pill("na", "Apagada: se usan los In y Out tal cual"))
+    total = sum(b["dur_s"] for b in validos)
+    if activas["duracion"]:
+        partes = []
+        for f in fmts:
+            a, z = _rango(pre, f)
+            nombre = "Horizontal" if f == "h" else "Vertical"
+            rango = f"{a / 60:.0f}–{z / 60:.0f} min" if f == "h" else f"{a:.0f}–{z:.0f} s"
+            est = "ok" if a <= total <= z * 1.05 else "aj"
+            dice = "en rango" if est == "ok" else ("corto" if total < a else "largo")
+            partes.append(_pill(est, f"{nombre}: {_mmss(total)} · {dice} ({rango})"))
+        lug["duracion"].html(" ".join(partes))
+    else:
+        lug["duracion"].html(_pill("na", "Sin control de duración"))
+    if activas["gancho"]:
+        espera = _voz_desde(validos[0]["in_s"], an)
+        if espera > 1.5:
+            lug["gancho"].html(_pill("no", f"La voz entra a los {espera:.1f} s: recortá el inicio del primer bloque".replace(".", ",", 1)))
+        else:
+            lug["gancho"].html(_pill("ok", f"La voz entra a los {espera:.1f} s".replace(".", ",")))
+    else:
+        lug["gancho"].html(_pill("na", "Sin control del gancho"))
+
+
+def _analizar(video: Path) -> None:
+    if st.button("Analizar video", icon=":material/graphic_eq:", type="primary", key="rr_analizar"):
+        with st.status("Analizando…", expanded=True) as estado:
+            try:
+                ed.analizar(video, avisar=st.write)
+                estado.update(label="Análisis listo", state="complete")
+            except ed.ErrorEditor as e:
+                estado.update(label=str(e), state="error")
+                return
+        st.rerun()
+
+
+def _generar(modo: str, validos: list[dict], pre: dict, video: Path, seccion: str, fmts: list[str]) -> None:
+    """modo: todo (preview de cada formato + XML), preview, xml o master."""
+    out = ed.salidas_dir(video)
+    res: list[dict] = []
+    try:
+        with st.status("Generando…", expanded=False) as estado:
+            for f in fmts if modo in ("todo", "preview", "master") else []:
+                v = f == "v"
+                tag = f"{video.stem}_{seccion}" + ("_vertical" if v else "")
+                nombre = "Vertical 9:16" if v else "Horizontal 16:9"
+                if modo == "master":
+                    r = ed.master(validos, pre, out / f"{tag}_master.mp4", v, avisar=st.write)
+                    res.append({"tipo": "master", "formato": nombre, **r})
+                else:
+                    p = ed.preview(validos, pre, out / f"{tag}_preview.mp4", v, avisar=st.write)
+                    res.append({"tipo": "preview", "formato": nombre, "archivo": str(p)})
+            if modo in ("todo", "xml"):
+                tag = f"{video.stem}_{seccion}"
+                p = ed.xml_premiere(validos, pre, out / f"{tag}.xml", tag)
+                res.append({"tipo": "xml", "formato": "Premiere", "archivo": str(p)})
+            estado.update(label="Listo", state="complete")
+    except ed.ErrorEditor as e:
+        st.error(str(e))
+    if res:
+        st.session_state["rr_resultados"] = res
+
+
+def _resultados(fmts: list[str]) -> None:
+    res = [r for r in st.session_state.get("rr_resultados") or [] if Path(r["archivo"]).exists()]
+    if not res:
+        return
+    vids = [r for r in res if r["tipo"] == "preview"]
+    if vids:
+        cols = st.columns([1.6, 0.9] if len(vids) == 2 else [1], gap="medium")
+        for col, r in zip(cols, sorted(vids, key=lambda r: r["formato"])):
+            with col:
+                st.caption(f"Vista previa · {r['formato']} · `{Path(r['archivo']).name}`")
+                st.video(r["archivo"])
+    for r in res:
+        p = Path(r["archivo"])
+        if r["tipo"] == "xml":
+            st.download_button("Descargar XML para Premiere", p.read_bytes(), file_name=p.name,
+                               mime="application/xml", icon=":material/download:", key="rr_bajar_xml")
+            st.caption("En Premiere: Archivo → Importar → elegí el .xml. La secuencia trae los bloques en orden"
+                       + (" y el encuadre del crudo: el vertical se reencuadra en Premiere." if "v" in fmts else "."))
+        elif r["tipo"] == "master":
+            ok = r.get("sincro_ok")
+            (st.success if ok else st.error)(
+                f"Master {r['formato']} · `{p.name}` · video {r['video_s']:.2f} s · audio {r['audio_s']:.2f} s · "
+                f"diferencia {r['diferencia_s']:.3f} s " + ("· sincro correcta" if ok else "· revisar sincro"))
+    st.caption(f"Todo queda en `{Path(res[0]['archivo']).parent}`")
 
 
 def recorte() -> None:
@@ -205,140 +422,135 @@ def recorte() -> None:
         return
     if _aviso_servidor("El Recorte rápido"):
         return
+    _guia()
     presets = ed.cargar_presets()
     s = st.session_state
-    c1, c2, c3 = st.columns([1, 1.3, 1.5], vertical_alignment="bottom")
-    with c1:
-        seccion = st.selectbox("Sección", list(presets), format_func=lambda k: presets[k].get("nombre", k), key="rr_seccion")
-    with c2:
-        carpeta = st.text_input("Carpeta del video", value=s.get("rr_carpeta", CARPETA_DEFECTO), key="rr_carpeta",
-                                help="Ruta en esta computadora. Puede ser relativa a la carpeta de la app.")
-    videos = ed.videos_en(carpeta)
-    with c3:
-        if not videos:
-            st.selectbox("Video", ["(no hay videos en esa carpeta)"], disabled=True, key="rr_video_vacio")
-            return
-        video = st.selectbox("Video", videos, format_func=lambda p: f"{p.name} · {_mb(p)}", key="rr_video")
-    pre = _kit_y_marca(ed.preset(seccion), seccion)
 
-    # 1 · análisis (una sola vez por video)
-    an = ed.analisis_cacheado(video)
-    with st.container(border=True):
+    # 1 · video y formato (el análisis se hace una sola vez por video)
+    with st.container(border=True, key="rr_paso1"):
+        st.markdown("**1 · Elegí el video y el formato**")
+        c1, c2, c3 = st.columns([1, 1.3, 1.5], vertical_alignment="bottom")
+        with c1:
+            seccion = st.selectbox("Sección", list(presets), format_func=lambda k: presets[k].get("nombre", k),
+                                   key="rr_seccion")
+        with c2:
+            carpeta = st.text_input("Carpeta del video", value=s.get("rr_carpeta", CARPETA_DEFECTO), key="rr_carpeta",
+                                    help="Ruta en esta computadora. Puede ser relativa a la carpeta de la app.")
+        videos = ed.videos_en(carpeta)
+        with c3:
+            if not videos:
+                st.selectbox("Video", ["(no hay videos en esa carpeta)"], disabled=True, key="rr_video_vacio")
+                return
+            video = st.selectbox("Video", videos, format_func=lambda p: f"{p.name} · {_mb(p)}", key="rr_video")
+        sel = st.segmented_control("Formato", list(FORMATOS), format_func=FORMATOS.get, default="h", required=True,
+                                   key="rr_formato")
+        fmts = _formatos(sel)
+        pre_base = ed.preset(seccion)
+        an = ed.analisis_cacheado(video)
         if an:
-            st.markdown(f"**1 · Análisis listo** · {an['duracion'] / 60:.1f} min · {len(an['palabras'])} palabras · "
-                        f"{len(an['silencios'])} silencios detectados")
-            if an.get("aviso"):
-                st.caption("Sin transcripción en esta compu: se usan los silencios para no cortar en medio de una "
-                           "palabra. El guion y la propuesta se arman en la web." if EDITOR_LOCAL and not an["palabras"]
-                           else an["aviso"])
+            st.caption(f"Video analizado · {an['duracion'] / 60:.1f} min · {len(an['silencios'])} silencios detectados"
+                       + (f" · {len(an['palabras'])} palabras" if an["palabras"] else " · sin transcripción en esta compu"))
         else:
-            st.markdown("**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano y marca los silencios."
-                        if EDITOR_LOCAL else "**1 · Analizar el video** · se hace una sola vez: extrae el audio liviano, "
-                        "lo transcribe con el modelo local y marca los silencios.")
-            if st.button("Analizar video", icon=":material/graphic_eq:", type="primary", key="rr_analizar"):
-                with st.status("Analizando…", expanded=True) as estado:
-                    try:
-                        ed.analizar(video, avisar=st.write)
-                        estado.update(label="Análisis listo", state="complete")
-                    except ed.ErrorEditor as e:
-                        estado.update(label=str(e), state="error")
-                        return
-                st.rerun()
+            st.caption("Antes de cortar hay que analizar el video una sola vez: extrae el audio liviano y marca los "
+                       "silencios para no cortar palabras" + ("." if EDITOR_LOCAL else " (y lo transcribe si hay modelo local)."))
+            _analizar(video)
             return
+    _kit_descargas(pre_base, seccion)
 
     # 2 · bloques
     clave = f"rr_bloques::{video}"
     if clave not in s:
         s[clave] = _cargar_bloques(video)
-    with st.container(border=True):
-        st.markdown("**2 · Bloques** · in y out en segundos o timecode (`00:01:15.2`). Los bordes se ajustan solos "
-                    "para no cortar palabras.")
-        with st.expander("Proponer bloques con IA" + (" (se hace en la web)" if EDITOR_LOCAL else ""),
-                         icon=":material/auto_awesome:"):
-            f1, f2 = st.columns([1, 2], vertical_alignment="bottom")
-            with f1:
-                formato = st.segmented_control("Formato", ["Horizontal", "Vertical"], default="Horizontal", key="rr_fmt_ia")
-            with f2:
-                indicacion = st.text_input("Indicación", key="rr_indicacion",
-                                           placeholder="Ej.: arrancá con la filosofía del chef y cerrá con la estrella")
-            dv = pre.get("duracion_vertical_s") or [45, 60]
-            vmin, vmax = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
-            objetivo = (vmin + vmax) / 2 if formato == "Vertical" else float(pre.get("duracion_horizontal_s") or 240)
-            objetivo = min(objetivo, an["duracion"] * 0.9)
-            st.caption(f"Duración objetivo: {objetivo:.0f} s ({presets[seccion].get('nombre', seccion)}, {(formato or 'Horizontal').lower()}).")
-            if EDITOR_LOCAL:
-                st.caption("La propuesta con IA se arma en la web (Audiovisual → Recorte rápido → Preparar cortes): "
-                           "bajá ahí «Cortes para la app local» y cargalo abajo con «Importar cortes de la web».")
-            elif st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
-                with st.spinner("Armando la propuesta…"):
-                    nuevos, nota = _proponer(an["frases"], objetivo, indicacion)
+    objetivo = min(sum(_rango(pre_base, fmts[0])) / 2 if fmts[0] == "v" else _rango(pre_base, "h")[1],
+                   an["duracion"] * 0.9)
+    with st.container(border=True, key="rr_paso2"):
+        st.markdown("**2 · Definí los bloques** · elegí una de las tres formas")
+        o1, o2, o3 = st.columns(3, gap="small", vertical_alignment="center")
+        with o1:
+            _importar_web(video, clave)
+        with o2:
+            if st.button("Generar corte rápido automático", icon=":material/bolt:", width="stretch", key="rr_rapido",
+                         help=f"Arma bloques con los silencios detectados hasta {_mmss(objetivo)} "
+                              f"({FORMATOS[sel or 'h'].split(' (')[0].lower()}). Después los ajustás en la tabla."):
+                nuevos, nota = _corte_rapido(an, objetivo)
                 s[clave] = nuevos
-                s[clave + "::v"] = s.get(clave + "::v", 0) + 1  # tabla nueva: descarta ediciones viejas
+                s[clave + "::v"] = s.get(clave + "::v", 0) + 1
                 s["rr_nota"] = nota
                 _guardar_bloques(video, nuevos)
                 st.rerun()
-            if not an.get("frases") and not EDITOR_LOCAL:
-                st.caption("Sin transcripción no se puede proponer: cargá los bloques a mano.")
-        _importar_web(video, clave)
+        with o3:
+            st.html('<p class="amb-rr-mano">o cargá <b>In / Out</b> a mano en la tabla</p>')
+        if not EDITOR_LOCAL:
+            with st.expander("Proponer bloques con IA", icon=":material/auto_awesome:"):
+                indicacion = st.text_input("Indicación", key="rr_indicacion",
+                                           placeholder="Ej.: arrancá con la filosofía del chef y cerrá con la estrella")
+                st.caption(f"Duración objetivo: {objetivo:.0f} s ({pre_base.get('nombre', seccion)}, "
+                           f"{FORMATOS[fmts[0]].split(' (')[0].lower()}).")
+                if st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
+                    with st.spinner("Armando la propuesta…"):
+                        nuevos, nota = _proponer(an["frases"], objetivo, indicacion)
+                    s[clave] = nuevos
+                    s[clave + "::v"] = s.get(clave + "::v", 0) + 1  # tabla nueva: descarta ediciones viejas
+                    s["rr_nota"] = nota
+                    _guardar_bloques(video, nuevos)
+                    st.rerun()
+                if not an.get("frases"):
+                    st.caption("Sin transcripción no se puede proponer: usá el corte rápido o cargá los bloques a mano.")
         if s.get("rr_nota"):
-            st.caption(s.pop("rr_nota"))
+            st.info(s.pop("rr_nota"), icon=":material/check_circle:")
         filas = [{"rol": b.get("rol", ""), "in": str(b.get("in", "")), "out": str(b.get("out", ""))} for b in s[clave]]
         editados = st.data_editor(filas or [{"rol": "", "in": "", "out": ""}], num_rows="dynamic", width="stretch",
                                   key=f"rr_editor::{video}::{s.get(clave + '::v', 0)}", hide_index=True,
                                   column_config={"rol": st.column_config.TextColumn("Rol", width="small"),
                                                  "in": st.column_config.TextColumn("In"),
                                                  "out": st.column_config.TextColumn("Out")})
+        st.html('<p class="amb-rr-ayuda">In y Out en segundos o en timecode, por ejemplo '
+                '<span class="amb-rr-tc">00:01:15.2</span></p>')
         limpios = [r for r in editados if str(r.get("in") or "").strip() and str(r.get("out") or "").strip()]
         if st.button("Guardar bloques", icon=":material/save:", key="rr_guardar"):
             s[clave] = limpios
             _guardar_bloques(video, limpios)
             st.toast("Bloques guardados junto al video.")
+
+    activas, lugares = _reglas(pre_base, seccion)
+    pre = _con_marca(pre_base, activas["marca"], activas["mosca"])
     if not limpios:
-        st.caption("Cargá al menos un bloque para ver el corte.")
+        for k in ("bordes", "duracion", "gancho"):
+            lugares[k].html(_pill("na", "Cargá bloques para validar"))
+        st.caption("Definí al menos un bloque para ver el corte y exportarlo.")
         return
     try:
-        validos = ed.validar(limpios, an, pre, str(video))
+        validos = ed.validar(limpios, an, pre, str(video), ajustar=activas["bordes"])
     except (ed.ErrorEditor, ValueError) as e:
         st.error(f"Revisá los bloques: {e}")
         return
+    _evaluar(lugares, activas, validos, an, pre, fmts)
 
-    # 3 · revisión y salida
+    # 3 · exportar
     total = sum(b["dur_s"] for b in validos)
-    with st.container(border=True):
-        st.markdown(f"**3 · Corte ajustado** · {len(validos)} bloques · **{total // 60:.0f}:{total % 60:04.1f}** "
-                    f"(objetivo horizontal {pre.get('duracion_horizontal_s', 0) / 60:.0f} min)")
+    with st.container(border=True, key="rr_paso3"):
+        st.markdown(f"**3 · Exportar** · {len(validos)} bloques · **{_mmss(total)}** · "
+                    + " y ".join(FORMATOS[f].split(" (")[0].lower() for f in fmts))
         st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
                        "Seg.": b["dur_s"], "Qué dice": b["texto"][:140], "Ajustes": "; ".join(b["avisos"])}
                       for b in validos], hide_index=True, width="stretch")
-        vertical = st.toggle("Vertical 9:16", key="rr_vertical")
-        b1, b2, b3 = st.columns(3, gap="small")
         modo = None
-        if b1.button("Preview rápido (720p)", icon=":material/play_circle:", type="primary", width="stretch",
-                     key="rr_b_preview"):
-            modo = MODOS[0]
-        if b2.button("Exportar XML Premiere", icon=":material/movie:", width="stretch", key="rr_b_xml"):
-            modo = MODOS[1]
-        if b3.button("Render Master", icon=":material/high_quality:", width="stretch", key="rr_b_master",
-                     help="En alta, con la intro y el outro de la sección: puede tardar varios minutos."):
-            modo = MODOS[2]
-        generar = modo is not None
-        if generar:
-            out = ed.salidas_dir(video)
-            tag = f"{video.stem}_{seccion}" + ("_vertical" if vertical else "")
-            try:
-                with st.status(f"{modo}…", expanded=False) as estado:
-                    if modo == MODOS[0]:
-                        res = ed.preview(validos, pre, out / f"{tag}_preview.mp4", vertical, avisar=st.write)
-                        s["rr_resultado"] = {"tipo": "preview", "archivo": str(res)}
-                    elif modo == MODOS[1]:
-                        res = ed.xml_premiere(validos, pre, out / f"{tag}.xml", tag)
-                        s["rr_resultado"] = {"tipo": "xml", "archivo": str(res)}
-                    else:
-                        res = ed.master(validos, pre, out / f"{tag}_master.mp4", vertical, avisar=st.write)
-                        s["rr_resultado"] = {"tipo": "master", **res}
-                    estado.update(label="Listo", state="complete")
-            except ed.ErrorEditor as e:
-                st.error(str(e))
+        if st.button("Generar preview y exportar MP4 / XML", icon=":material/rocket_launch:", type="primary",
+                     width="stretch", key="rr_b_todo"):
+            modo = "todo"
+        st.caption("Arma la vista previa en MP4 (720p) de " + ("cada formato" if len(fmts) > 1 else "ese formato")
+                   + " y el XML para Premiere. El master en alta va aparte.")
+        b1, b2, b3 = st.columns(3, gap="small")
+        if b1.button("Solo vista previa (720p)", icon=":material/play_circle:", width="stretch", key="rr_b_preview"):
+            modo = "preview"
+        if b2.button("Solo XML para Premiere", icon=":material/movie:", width="stretch", key="rr_b_xml"):
+            modo = "xml"
+        if b3.button("Render Master (alta)", icon=":material/high_quality:", width="stretch", key="rr_b_master",
+                     help="En alta, con la intro y el outro de la sección si están activos: puede tardar varios minutos."):
+            modo = "master"
+        if modo:
+            _generar(modo, validos, pre, video, seccion, fmts)
+        _resultados(fmts)
         progs = _programas()
         a1, *resto = st.columns(1 + len(progs), gap="small")
         if a1.button("Abrir carpeta en el Explorador", icon=":material/folder_open:", width="stretch",
@@ -349,21 +561,6 @@ def recorte() -> None:
         for col, (nombre, exe) in zip(resto, progs.items()):
             if col.button(f"Abrir {nombre}", icon=":material/open_in_new:", width="stretch", key=f"rr_prog_{nombre}"):
                 _abrir(exe)
-        r = s.get("rr_resultado")
-        if r and Path(r["archivo"]).exists():
-            p = Path(r["archivo"])
-            st.markdown(f"Guardado en `{p}`")
-            if r["tipo"] == "preview":
-                st.video(str(p))
-            elif r["tipo"] == "xml":
-                st.download_button("Descargar XML para Premiere", p.read_bytes(), file_name=p.name, mime="application/xml",
-                                   icon=":material/download:", key="rr_bajar_xml")
-                st.caption("En Premiere: Archivo → Importar → elegí el .xml. La secuencia trae los bloques en orden.")
-            else:
-                ok = r.get("sincro_ok")
-                (st.success if ok else st.error)(
-                    f"Video {r['video_s']:.2f} s · audio {r['audio_s']:.2f} s · diferencia {r['diferencia_s']:.3f} s "
-                    + ("· sincro correcta" if ok else "· revisar sincro"))
 
 
 # ---------------------------------------------------------------- Proyectos

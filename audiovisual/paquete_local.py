@@ -22,6 +22,7 @@ PAQUETE = [
     (f"{PLANTILLA}/LEEME.txt", "LEEME.txt"),
     (f"{PLANTILLA}/requirements_local.txt", "requirements_local.txt"),
     (f"{PLANTILLA}/editor_local.py", "editor_local.py"),
+    (f"{PLANTILLA}/config.toml", ".streamlit/config.toml"),  # tema claro fijo
     ("iconos.py", "iconos.py"),
     ("estilos_ambito.css", "estilos_ambito.css"),
     ("audiovisual/__init__.py", "audiovisual/__init__.py"),
@@ -56,7 +57,11 @@ def armar() -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p, d in archivos():
             tipo = zipfile.ZIP_STORED if p.suffix.lower() in (".mp4", ".png") else zipfile.ZIP_DEFLATED
-            z.write(p, f"{RAIZ_ZIP}/{d}", compress_type=tipo)
+            if p.suffix.lower() in (".bat", ".txt"):  # Windows: fin de línea CRLF aunque el repo los guarde con LF
+                datos = p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+                z.writestr(zipfile.ZipInfo.from_file(p, f"{RAIZ_ZIP}/{d}"), datos, compress_type=tipo)
+            else:
+                z.write(p, f"{RAIZ_ZIP}/{d}", compress_type=tipo)
         z.writestr(f"{RAIZ_ZIP}/Videos/LEEME.txt", VIDEOS_LEEME.encode("utf-8-sig"))
     return buf.getvalue()
 

@@ -1304,3 +1304,41 @@ html[data-modo="dark"] .amb-mc-nivel.no, html[data-modo="dark"] .amb-mc-res.no {
 html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a { background:transparent !important; color:#E2E8F0 !important; border:1px solid rgba(96,165,250,.35) !important; }
 html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a * { color:#E2E8F0 !important; }
 html[data-modo="dark"] .st-key-rw_paso2 [data-testid="stLinkButton"] a:hover { border-color:#38BDF8 !important; color:#FFFFFF !important; }
+
+/* ---------- Recorte rápido (editor local): guía en 3 pasos, reglas y tema claro forzado ---------- */
+.amb-rr-pasos { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 6px; padding:0; }
+.amb-rr-pasos li { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; background:#FFFFFF; border:1px solid #DCE3F0; border-radius:10px; }
+.amb-rr-pasos li > b { flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:#022AAA; color:#FFFFFF; font:700 14px/1 Lato,sans-serif; }
+.amb-rr-pasos span { display:flex; flex-direction:column; gap:2px; }
+.amb-rr-pasos strong { color:#0F172A; font-size:15px; line-height:1.3; }
+.amb-rr-pasos small { color:#475569; font-size:12.5px; line-height:1.35; }
+@media (max-width:760px) { .amb-rr-pasos { grid-template-columns:1fr; } }
+.amb-rr-mano { margin:0; color:#475569; font-size:14px; text-align:center; }
+.amb-rr-ayuda { margin:2px 0 6px; color:#475569; font-size:13px; }
+.amb-rr-tc { display:inline-block; padding:1px 7px; background:#FFFFFF; border:1px solid #DCE3F0; border-radius:6px; color:#0F172A; font:600 12.5px/1.5 ui-monospace,Consolas,monospace; }
+.amb-rr-regla { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12.5px; line-height:1.35; font-weight:600; margin:2px 4px 2px 0; }
+.amb-rr-regla.ok { background:#E7F6EC; color:#14632F; }
+.amb-rr-regla.aj { background:#FEF3C7; color:#7A4A06; }
+.amb-rr-regla.no { background:#FDE8E8; color:#9B1C1C; }
+.amb-rr-regla.na { background:#F1F5F9; color:#475569; font-weight:500; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_reglas,.st-key-rr_paso3) {
+  background:#FFFFFF; border-color:#DCE3F0 !important; color:#0F172A; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_reglas,.st-key-rr_paso3) :is(p,label,span,strong) { color:#0F172A; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso2,.st-key-rr_paso3) [data-testid="stCaptionContainer"] p { color:#475569; }
+html:not([data-modo="dark"]) .st-key-rr_paso2 code { background:#FFFFFF; border:1px solid #DCE3F0; color:#0F172A; }
+html:not([data-modo="dark"]) .st-key-rr_paso2 [data-testid="stDataFrame"],
+html:not([data-modo="dark"]) .st-key-rr_paso3 [data-testid="stDataFrame"] { background:#FFFFFF; border:1px solid #DCE3F0; border-radius:8px; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) [data-testid="stPopover"] button,
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) .stButton button[kind="secondary"] {
+  background:#FFFFFF; border:1px solid #022AAA; color:#022AAA; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) [data-testid="stPopover"] button:hover,
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) .stButton button[kind="secondary"]:hover {
+  background:#EEF2FF; border-color:#022AAA; color:#022AAA; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) [data-testid="stPopover"] button *,
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso2,.st-key-rr_paso3) .stButton button[kind="secondary"] * { color:#022AAA; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso3) .stButton button[kind="primary"] { background:#022AAA; border-color:#022AAA; color:#FFFFFF; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso3) .stButton button[kind="primary"] * { color:#FFFFFF; }
+html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso3) .stButton button[kind="primary"]:hover { background:#1F45C4; border-color:#1F45C4; }
+.st-key-rr_b_todo button { min-height:52px; font-size:16px; }
+.amb-rw-admin { margin:10px 0 4px; padding:9px 12px; border-left:3px solid #022AAA; background:#EEF2FF; border-radius:0 8px 8px 0; color:#0F172A; font-size:13.5px; line-height:1.45; }
+html[data-modo="dark"] .amb-rw-admin { background:rgba(96,165,250,.12); border-left-color:#60A5FA; color:#E2E8F0; }

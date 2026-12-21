@@ -1,0 +1,17 @@
+# Tema claro fijo: sin esto Streamlit copia el modo oscuro de Windows y la tabla de bloques sale negra.
+[theme]
+base = "light"
+primaryColor = "#022aaa"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#EEF6FA"
+textColor = "#0F172A"
+font = "sans serif"
+
+[server]
+maxUploadSize = 200
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

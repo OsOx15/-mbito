@@ -1,6 +1,6 @@
-﻿EDITOR LOCAL DE AMBITO - Recorte rapido para video pesado
-1. Descomprimi esta carpeta donde quieras (por ejemplo, en Documentos) y deja tus videos en la carpeta Videos.
-2. Necesitas Python (python.org, tildando "Add python.exe to PATH") y FFmpeg (en la Terminal: winget install Gyan.FFmpeg).
-3. Doble clic en abrir_editor_local.bat: la primera vez se prepara solo (un par de minutos) y abre el editor en el navegador.
-4. Los proximos dias: doble clic en el mismo archivo, o en la web toca "Abrir en mi compu (Local)" con el editor encendido.
-5. Si Windows bloquea el .bat: clic derecho en el archivo -> Propiedades -> tilda "Desbloquear" -> Aceptar.
+﻿EDITOR LOCAL DE ÁMBITO - Recorte rápido para video pesado
+1. Descomprimí esta carpeta donde quieras (por ejemplo, en Documentos) y dejá tus videos en la carpeta Videos.
+2. Necesitás Python (python.org, tildando "Add python.exe to PATH") y FFmpeg (en la Terminal: winget install Gyan.FFmpeg).
+3. En Windows, para abrir el editor local la primera vez: clic derecho sobre abrir_editor_local.bat -> Ejecutar como administrador (si Windows lo bloquea: Propiedades -> Desbloquear -> Aplicar). Se prepara solo en un par de minutos y abre el editor en el navegador.
+4. Los próximos días: doble clic en el mismo archivo, o en la web tocá "Abrir en mi compu (Local)" con el editor encendido.
+5. En el editor: 1) elegí el video y el formato, 2) definí los bloques (importá los cortes de la web, generá el corte rápido o cargá In / Out a mano) y 3) exportá la vista previa, el MP4 o el XML para Premiere.

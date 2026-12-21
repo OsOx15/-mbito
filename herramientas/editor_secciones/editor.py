@@ -242,10 +242,39 @@ def _palabra_en(t: float, palabras: list[dict]) -> dict | None:
     return next((w for w in palabras if w["ini"] < t < w["fin"]), None)
 
 
-def validar(bloques: list[dict], analisis: dict, pre: dict, video_base: str | None = None) -> list[dict]:
+def _al_silencio(t: float, sil: list, hacia: str, margen: float = 1.5) -> float | None:
+    """Borde más cercano de un silencio: para un in, el final del silencio anterior; para un out, el inicio del
+    siguiente (dentro de `margen` segundos). None si t ya cae en un silencio o no hay uno cerca."""
+    if any(a <= t <= z for a, z in sil):
+        return None
+    if hacia == "atras":
+        cands = [z for a, z in sil if z <= t and t - z <= margen]
+        return max(cands) if cands else None
+    cands = [a for a, z in sil if a >= t and a - t <= margen]
+    return min(cands) if cands else None
+
+
+def ajustar_a_silencios(a: float, z: float, sil: list) -> tuple[float, float, list[str]]:
+    """Sin transcripción: lleva el in al final del silencio anterior y el out al inicio del siguiente."""
+    avisos = []
+    a2 = _al_silencio(a, sil, "atras")
+    if a2 is not None and a2 < z:
+        avisos.append(f"el in se movió {a - a2:.1f} s al silencio anterior para no cortar una palabra")
+        a = a2
+    z2 = _al_silencio(z, sil, "adelante")
+    if z2 is not None and z2 > a:
+        avisos.append(f"el out se movió {z2 - z:.1f} s al silencio siguiente para no cortar una palabra")
+        z = z2
+    return a, z, avisos
+
+
+def validar(bloques: list[dict], analisis: dict, pre: dict, video_base: str | None = None,
+            ajustar: bool = True) -> list[dict]:
     """Ajusta in/out para no cortar palabras y suma el aire del preset sin comerse la palabra vecina.
+    Sin transcripción usa los silencios detectados. Con ajustar=False respeta los in/out tal cual (solo suma el aire).
     Devuelve los bloques con in_s/out_s ajustados, duración, texto y avisos."""
-    pal = analisis.get("palabras") or []
+    pal = (analisis.get("palabras") or []) if ajustar else []
+    sil = (analisis.get("silencios") or []) if ajustar else []
     dur = analisis.get("duracion") or 0
     pi, pf = float(pre["padding_inicio_s"]), float(pre["padding_fin_s"])
     salida = []
@@ -273,6 +302,9 @@ def validar(bloques: list[dict], analisis: dict, pre: dict, video_base: str | No
                 avisos.append("salida apretada: la palabra siguiente está muy cerca")
             texto = " ".join(w["w"] for w in pal if w["ini"] >= a - 1e-3 and w["fin"] <= z + 1e-3)
         else:
+            if sil:
+                a, z, extra = ajustar_a_silencios(a, z, sil)
+                avisos += extra
             a2, z2, texto = max(a - pi, 0.0), z + pf, ""
         if dur:
             z2 = min(z2, dur)

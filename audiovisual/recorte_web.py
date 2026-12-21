@@ -111,7 +111,10 @@ def abrir_en_local() -> None:
                                    help="Solo el editor de video y el kit de marca: sin claves ni el resto de la app.")
                 st.html('<ol class="amb-rw-pasos"><li>Descargá y descomprimí la carpeta en tu compu.</li>'
                         '<li>Abrí <b>abrir_editor_local.bat</b> (se configura una sola vez; requiere Python y '
-                        'FFmpeg).</li><li>Listo: los próximos días hacé clic en <b>Abrir en mi compu (Local)</b>.</li></ol>')
+                        'FFmpeg).</li><li>Listo: los próximos días hacé clic en <b>Abrir en mi compu (Local)</b>.</li></ol>'
+                        '<p class="amb-rw-admin"><b>En Windows, para abrir el editor local la primera vez:</b> clic '
+                        'derecho sobre <b>abrir_editor_local.bat</b> → <b>Ejecutar como administrador</b> (si Windows '
+                        'lo bloquea: Propiedades → Desbloquear → Aplicar).</p>')
                 st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:",
                                width="stretch", help=f"Abre {URL_LOCAL}. Si no carga, encendé antes el editor con "
                                                      "doble clic en abrir_editor_local.bat.")

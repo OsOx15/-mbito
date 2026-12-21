@@ -30,6 +30,15 @@ if css.exists():
 
 from audiovisual import pagina  # noqa: E402
 
-nav = st.navigation([st.Page(pagina.recorte, title="Recorte rápido", url_path="recorte", default=True),
+RECORTE = st.Page(pagina.recorte, title="Recorte rápido", url_path="recorte")
+
+
+def _inicio() -> None:
+    """La raíz lleva a /recorte: así funciona tanto el link «Abrir en mi compu (Local)» como 127.0.0.1:8501 a secas
+    (la página por defecto de Streamlit no responde en su propia ruta y mostraba «Page not found»)."""
+    st.switch_page(RECORTE)
+
+
+nav = st.navigation([st.Page(_inicio, title="Inicio", url_path="inicio", default=True, visibility="hidden"), RECORTE,
                      st.Page(pagina.media_kits, title="Media Kits", url_path="media-kits")], position="top")
 nav.run()
