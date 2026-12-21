@@ -179,13 +179,17 @@ def _kit_descargas(pre: dict, seccion: str) -> None:
 
 
 def _con_marca(pre: dict, io: bool, mosca: bool) -> dict:
-    pre = dict(pre)
-    if not io:
-        for k in ("intro", "outro", "intro_vertical", "outro_vertical"):
-            pre[k] = None
-    if not mosca:
-        pre["mosca"] = None
-    return pre
+    """Qué piezas de marca se usan: el buscador (ed.piezas_marca) elige los archivos según el formato."""
+    return {**pre, "usar_io": io, "usar_mosca": mosca}
+
+
+def _linea_marca(pre: dict, fmts: list[str]) -> None:
+    """Una línea por formato con los 3 archivos que se van a usar, y aviso si falta alguno."""
+    for f in fmts:
+        linea, avisos = ed.resumen_marca(pre, f)
+        st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if f == "v" else "Horizontal"}</b> · {linea}</p>')
+        for a in avisos:
+            st.warning(a, icon=":material/warning:")
 
 
 FORMATOS = {"h": "Horizontal (16:9)", "v": "Vertical (9:16)", "a": "Ambos"}
@@ -288,7 +292,8 @@ REGLAS = [("bordes", "Ajustar bordes al silencio", "No corta palabras: mueve In 
           ("duracion", "Duración objetivo por formato", "Avisa si el corte queda corto o largo para el formato."),
           ("gancho", "Gancho en los primeros 3 segundos", "Avisa si el primer bloque arranca en silencio o tarde."),
           ("marca", "Intro y outro de la sección", "En el XML y en el Render Master (la vista previa va sin marca)."),
-          ("mosca", "Mosca", "Solo en el Render Master. Apagada por defecto: la intro y el outro ya llevan la marca.")]
+          ("mosca", "Mosca", "En el XML (pista V2) y en el Render Master, solo sobre el cuerpo: no pisa la intro ni el "
+                             "outro. Si hay una mosca animada (.mov / .mp4) en la carpeta del kit, se usa esa.")]
 
 
 def _reglas(pre: dict, seccion: str) -> tuple[dict, dict]:
@@ -316,7 +321,7 @@ def _reglas(pre: dict, seccion: str) -> tuple[dict, dict]:
         if not hay_mosca:
             lugares["mosca"].html(_pill("na", "Esta sección no tiene mosca cargada"))
         else:
-            lugares["mosca"].html(_pill("ok", "Se suma en el Render Master") if activas["mosca"]
+            lugares["mosca"].html(_pill("ok", "Se suma en el XML y el master") if activas["mosca"]
                                   else _pill("na", "Apagada"))
     return activas, lugares
 
@@ -551,6 +556,7 @@ def recorte() -> None:
         st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
                        "Seg.": b["dur_s"], "Qué dice": b["texto"][:140], "Ajustes": "; ".join(b["avisos"])}
                       for b in validos], hide_index=True, width="stretch")
+        _linea_marca(pre, fmts)
         modo = None
         if st.button("Generar preview y exportar MP4 / XML", icon=":material/rocket_launch:", type="primary",
                      width="stretch", key="rr_b_todo"):
@@ -622,8 +628,6 @@ def proyectos() -> None:
 
 
 # ---------------------------------------------------------------- Media Kits
-PIEZAS_KIT = [("intro", "Intro 16:9"), ("outro", "Outro 16:9"), ("intro_vertical", "Intro 9:16"),
-              ("outro_vertical", "Outro 9:16"), ("mosca", "Mosca / overlay")]
 
 
 def media_kits() -> None:
@@ -644,12 +648,13 @@ def media_kits() -> None:
         pv.kit(seccion, p, "mk_kit")
         if p.get("notas"):
             st.caption(p["notas"])
-        st.caption("En Recorte rápido, el kit se aplica solo: la intro y el outro entran en el XML para Premiere y en el "
-                   "Render Master, y la mosca se puede sumar al master.")
+        st.caption("En Recorte rápido, el kit se aplica solo y por formato (16:9 o 9:16): la intro y el outro entran "
+                   "en el XML para Premiere y en el Render Master, y la mosca va en la pista V2 solo sobre el cuerpo.")
         if not EN_SERVIDOR:
             intro = ed.ruta(p.get("intro"))
             if intro and intro.exists() and intro.stat().st_size < 150e6:
                 with st.expander("Ver intro"):
                     st.video(str(intro))
-    st.caption("Para sumar o cambiar un kit: copiá los archivos en assets/presets_video/<sección>/ y anotá las rutas en "
-               "herramientas/editor_secciones/presets.json.")
+    st.caption("Para sumar o cambiar un kit: copiá los archivos en assets/presets_video/<sección>/ con su papel y su "
+               "formato en el nombre (por ejemplo enfoques_outro_9x16.mp4 o enfoques_mosca_16x9.mov) y anotá las rutas "
+               "en herramientas/editor_secciones/presets.json.")

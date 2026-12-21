@@ -14,18 +14,32 @@ import streamlit as st
 
 from herramientas.editor_secciones import editor as ed
 
-PIEZAS = [("intro", "Intro 16:9"), ("outro", "Outro 16:9"), ("intro_vertical", "Intro 9:16"),
-          ("outro_vertical", "Outro 9:16"), ("mosca", "Mosca (PNG)")]
+FORMATOS_KIT = (("h", "16:9"), ("v", "9:16"))
+
+
+def _nombre(rol: str, p: Path, lado: str) -> str:
+    if rol == "mosca":
+        animada = p.suffix.lower() in ed.EXT_MARCA_VIDEO
+        return f"Mosca animada {lado}" if animada else (f"Mosca {lado} (PNG)" if ed.orientacion_pieza(p) else "Mosca (logo PNG)")
+    return f"{rol.capitalize()} {lado}"
 
 
 def piezas(pre: dict) -> list[tuple[str, str, Path]]:
-    """[(clave, nombre, archivo)] de las piezas definidas y presentes en este equipo."""
-    out = []
-    for k, nombre in PIEZAS:
-        r = ed.ruta(pre.get(k))
-        if r and r.is_file():
-            out.append((k, nombre, r))
+    """[(clave, nombre, archivo)]: intro, outro y mosca de cada formato, elegidos con el mismo buscador que el XML y
+    el Render Master (la mosca animada antes que la PNG)."""
+    out, vistos = [], set()
+    for fmt, lado in FORMATOS_KIT:
+        r = ed.piezas_marca(pre, fmt, io=True, mosca=True)
+        for rol in ("intro", "outro", "mosca"):
+            p = r[rol]
+            if p and p not in vistos:
+                vistos.add(p)
+                out.append((f"{rol}_{fmt}", _nombre(rol, p, lado), p))
     return out
+
+
+def mosca_animada(pre: dict) -> bool:
+    return any(k.startswith("mosca") and p.suffix.lower() in ed.EXT_MARCA_VIDEO for k, _, p in piezas(pre))
 
 
 def tiene_kit(pre: dict) -> bool:
@@ -51,11 +65,17 @@ def _zip(lista: list[tuple[str, str, Path]]):
     return armar
 
 
-def _dur(pre: dict, k: str) -> str:
-    m = ed.meta_pieza(pre.get(k)) if k != "mosca" else None
+def _dur(p: Path) -> str:
+    m = ed.info_pieza(p)
     if not m:
         return ""
+    if not m.get("duracion"):
+        return f"{m['ancho']}×{m['alto']}"
     return f"{m['duracion']:.1f} s · {m['ancho']}×{m['alto']}".replace(".", ",", 1)
+
+
+def _mime(p: Path) -> str:
+    return {".png": "image/png", ".mov": "video/quicktime", ".webm": "video/webm"}.get(p.suffix.lower(), "video/mp4")
 
 
 def kit(seccion: str, pre: dict, clave: str, mostrar_vacio: bool = True) -> None:
@@ -67,19 +87,23 @@ def kit(seccion: str, pre: dict, clave: str, mostrar_vacio: bool = True) -> None
                        f"assets/presets_video/{seccion}/ y en presets.json.")
         return
     filas = "".join(
-        f'<tr><td>{n}</td><td><code>{p.name}</code></td><td>{_dur(pre, k)}</td><td>{_mb(p)}</td></tr>' for k, n, p in lista)
+        f'<tr><td>{n}</td><td><code>{p.name}</code></td><td>{_dur(p)}</td><td>{_mb(p)}</td></tr>' for k, n, p in lista)
     st.html('<div class="amb-tabla-w"><table class="amb-tabla"><thead><tr><th>Pieza</th><th>Archivo</th><th>Duración</th>'
             f'<th>Peso</th></tr></thead><tbody>{filas}</tbody></table></div>')
-    cols = st.columns(min(len(lista), 5) + 1, gap="small")
+    cols = st.columns(min(len(lista), 3) + 1, gap="small")
     for i, (k, nombre, p) in enumerate(lista):
         cols[i % (len(cols) - 1)].download_button(
-            nombre, _lector(p), file_name=p.name, mime="image/png" if p.suffix == ".png" else "video/mp4",
+            nombre, _lector(p), file_name=p.name, mime=_mime(p),
             icon=":material/download:", key=f"{clave}_dl_{seccion}_{k}", width="stretch", on_click="ignore")
     cols[-1].download_button("Kit completo (.zip)", _zip(lista), file_name=f"kit_{seccion}.zip", mime="application/zip",
                              icon=":material/folder_zip:", key=f"{clave}_zip_{seccion}", type="primary", width="stretch",
                              on_click="ignore")
+    if not mosca_animada(pre):
+        st.caption(f"{pre.get('nombre', seccion)} no tiene mosca animada cargada: se entrega la PNG (en cuadro completo "
+                   f"para Premiere). Si se suma un archivo `*mosca*.mov` o `*mosca*.mp4` en assets/presets_video/{seccion}/, "
+                   "el kit, el XML y el master usan ese.")
     m = ed.ruta(pre.get("mosca"))
-    if m and m.is_file():
+    if m and m.is_file() and m.suffix.lower() == ".png":
         st.html(f'<div class="amb-kit-mosca"><img src="data:image/png;base64,{_b64(m)}" alt="Mosca de '
                 f'{pre.get("nombre", seccion)}"><span>Mosca: va arriba a la derecha, solo sobre el contenido (no sobre '
                 f'la intro ni el outro). {"Se suma por defecto" if pre.get("mosca_por_defecto") else "Apagada por defecto"}'

@@ -294,7 +294,8 @@ def preparar_cortes() -> None:
                                 try:
                                     frases = _frases_de_audio(arch)
                                     s.update(rw_frases=frases, rw_con_tiempos=True, rw_huella=huella,
-                                             rw_titulo=Path(arch.name).stem.split(".")[0])
+                                             rw_titulo=Path(arch.name).stem.split(".")[0],
+                                             rw_audio_nombre=arch.name)
                                     s.pop("rw_bloques", None)
                                 except Exception as e:
                                     log.warning("recorte web: transcripción falló", exc_info=True)
@@ -370,6 +371,20 @@ def preparar_cortes() -> None:
                    nombre_secuencia(pre, seccion, fmt))
 
 
+EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".mpeg", ".mpga", ".opus", ".flac", ".wma"}
+
+
+def crudo_video(nombre: str) -> str:
+    """El XML apunta al video, no al audio: «mi_entrevista.mp3» → «mi_entrevista.mp4» (también «x.mp3.mpeg»)."""
+    p = Path(nombre.strip())
+    stem = p.name
+    while Path(stem).suffix.lower() in EXT_AUDIO:
+        stem = Path(stem).stem
+    if stem != p.name or not Path(stem).suffix:
+        return f"{stem}.mp4"
+    return p.name
+
+
 def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiempos: bool, fmt: str,
                secuencia: str) -> None:
     s = st.session_state
@@ -383,7 +398,9 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         return
     c1, c2, c3 = st.columns([1.4, 0.8, 1.4], vertical_alignment="bottom")
     with c1:
-        crudo = st.text_input("Nombre del crudo", key="rw_crudo", placeholder="Ej.: C0002.MP4",
+        crudo = st.text_input("Nombre del crudo", key="rw_crudo",
+                              placeholder=(crudo_video(s["rw_audio_nombre"]) if s.get("rw_audio_nombre")
+                                           else "Ej.: C0002.MP4"),
                               help="El archivo original de la cámara: Premiere lo pide al abrir el XML y lo vincula "
                                    "por este nombre («Vincular medios»).")
     with c2:
@@ -392,19 +409,32 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         res_txt = st.selectbox("Resolución del crudo", list(RESOLUCIONES), key="rw_res",
                                help="La del archivo de cámara. La secuencia sale en 1920 × 1080 (horizontal) o "
                                     "1080 × 1920 (vertical) y el crudo se escala para llenar el cuadro.")
-    crudo = (crudo or "").strip() or f"{titulo}.mp4"
+    crudo = crudo_video((crudo or "").strip() or s.get("rw_audio_nombre") or f"{titulo}.mp4")
     fps = FPS[fps_txt]
     ancho, alto = RESOLUCIONES[res_txt]
     pre = ed.preset(seccion)
-    marca = False
-    if pre.get("intro") or pre.get("outro"):
-        marca = st.toggle(f"Incluir la intro y el outro de {nombre_seccion}", value=True, key="rw_marca",
+    hay = ed.piezas_marca(pre, fmt, io=True, mosca=True)
+    marca = mosca = False
+    t1, t2 = st.columns(2, gap="small")
+    if hay["intro"] or hay["outro"]:
+        marca = t1.toggle(f"Incluir la intro y el outro de {nombre_seccion}", value=True, key="rw_marca",
                           help="Premiere también los pide al abrir el XML: bajalos del kit de marca (paso 1) y "
                                "ubicalos con «Vincular medios».")
+    if hay["mosca"]:
+        mosca = t2.toggle("Sumar la mosca (pista V2, solo sobre el cuerpo)", value=bool(pre.get("mosca_por_defecto")),
+                          key=f"rw_mosca_{seccion}", help="Va del final de la intro al inicio del outro. Si hay mosca "
+                          "animada en el kit, se usa esa; si no, la PNG en cuadro completo.")
+    st.caption(f"Premiere va a buscar el crudo como **{crudo}**: si subiste «entrevista.mp3», tené el video "
+               "«entrevista.mp4» en la misma carpeta o ubicalo con «Vincular medios».")
+    linea, avisos = ed.resumen_marca(pre, fmt, io=marca, mosca=mosca)
+    st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if fmt == "v" else "Horizontal"}</b> · {linea}</p>')
+    for a in avisos:
+        st.warning(a, icon=":material/warning:")
     try:
         xml = ed.xml_premiere(bloques, pre, None, secuencia, formato=fmt,
                               fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
-                                      "duracion": max(b["out_s"] for b in bloques) + 1, "marca": marca})
+                                      "duracion": max(b["out_s"] for b in bloques) + 1, "marca": marca,
+                                      "mosca": mosca})
     except ed.ErrorEditor as e:
         st.warning(str(e))
         return

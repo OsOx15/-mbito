@@ -1351,3 +1351,10 @@ html[data-modo="dark"] .amb-rw-admin { background:rgba(96,165,250,.12); border-l
 html:not([data-modo="dark"]) :is(.st-key-rw_p1,.st-key-rw_p2,.st-key-rw_p3) { background:#FFFFFF; border-color:#DCE3F0 !important; }
 html[data-modo="dark"] .amb-rw-paso-cab > b { background:#60A5FA; color:#0B1326; }
 .st-key-rw_d_xml button, .st-key-rw_xml_off button { min-height:52px; font-size:16px; }
+
+/* Recorte rápido: qué intro, outro y mosca se usan en el export */
+.amb-rr-marca { margin:4px 0 6px; padding:8px 12px; background:#F5F8FD; border:1px solid #DCE3F0; border-radius:8px;
+  color:#0F172A; font-size:13.5px; line-height:1.5; }
+.amb-rr-marca b { color:#022AAA; }
+html[data-modo="dark"] .amb-rr-marca { background:#0E172E; border-color:rgba(96,165,250,.18); color:#E2E8F0; }
+html[data-modo="dark"] .amb-rr-marca b { color:#7FCDE5; }

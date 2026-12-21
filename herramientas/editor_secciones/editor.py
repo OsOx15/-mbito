@@ -85,6 +85,148 @@ def preset(seccion: str) -> dict:
     return {**base, **ps[seccion], "clave": seccion}
 
 
+# ---------------------------------------------------------------- kit de marca: intro, outro y mosca por formato
+EXT_MARCA_VIDEO = {".mov", ".mp4", ".webm", ".m4v"}
+EXT_MARCA_IMG = {".png"}
+ROLES_MARCA = ("intro", "outro", "mosca")
+_TOK_V = {"9x16", "916", "v", "vertical", "reel", "reels"}
+_TOK_H = {"16x9", "169", "h", "horizontal"}
+
+
+def _toks(p: Path) -> set[str]:
+    return {t for t in re.split(r"[^a-z0-9]+", p.stem.lower()) if t}
+
+
+def rel_app(p: Path) -> str:
+    """Ruta relativa a la carpeta de la app (la clave de «meta» en presets.json)."""
+    try:
+        return p.resolve().relative_to(RAIZ_APP.resolve()).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def info_pieza(p: Path) -> dict | None:
+    """Datos de una pieza de marca: de «meta» o sondeándola; una imagen sin meta, con Pillow."""
+    m = meta_pieza(rel_app(p))
+    if m:
+        return m
+    if p.suffix.lower() in EXT_MARCA_IMG:
+        try:
+            from PIL import Image
+
+            with Image.open(p) as im:
+                return {"duracion": 0, "ancho": im.width, "alto": im.height, "fps": 30.0, "audio": False,
+                        "muestreo": 48000}
+        except Exception:
+            return None
+    return None
+
+
+def orientacion_pieza(p: Path) -> str | None:
+    """'v', 'h' o None: primero por el nombre (_9x16, _v_, vertical / _16x9, _h_, horizontal), después por el
+    tamaño. Un logotipo apaisado (por ejemplo 900 × 104) no es un cuadro: queda sin orientación."""
+    t = _toks(p)
+    if t & _TOK_V:
+        return "v"
+    if t & _TOK_H:
+        return "h"
+    m = info_pieza(p)
+    if m and m.get("ancho") and m.get("alto"):
+        if m["alto"] > m["ancho"]:
+            return "v"
+        if m["ancho"] / m["alto"] < 2.2:
+            return "h"
+    return None
+
+
+def carpeta_marca(pre: dict) -> Path | None:
+    for k in ("intro", "outro", "mosca", "intro_vertical", "outro_vertical"):
+        r = ruta(pre.get(k)) if pre.get(k) else None
+        if r and r.parent.is_dir():
+            return r.parent
+    c = RAIZ_APP / "assets" / "presets_video" / str(pre.get("clave") or "")
+    return c if pre.get("clave") and c.is_dir() else None
+
+
+def piezas_marca(pre: dict, formato: str = "h", io: bool | None = None, mosca: bool | None = None) -> dict:
+    """Intro, outro y mosca de la sección para un formato ('h' 1920 × 1080 o 'v' 1080 × 1920).
+
+    - Cada archivo tiene que nombrar su papel como palabra entera (intro / outro / mosca) y ningún otro: un
+      «IN_OUT» o una «intro» nunca pasan por outro.
+    - Orientación: la del formato (por nombre o por tamaño). Un archivo sin orientación cuenta como horizontal.
+    - Mosca: primero un video animado (*mosca*.mov / .mp4), después la PNG en cuadro completo del formato y, como
+      último respaldo, el logo suelto.
+    `io` / `mosca`: si se usan (por defecto, lo que diga el preset). Devuelve {"intro", "outro", "mosca": Path |
+    None, "usar_io", "usar_mosca", "carpeta"}."""
+    io = pre.get("usar_io", True) if io is None else io
+    mosca = pre.get("usar_mosca", bool(pre.get("mosca_por_defecto"))) if mosca is None else mosca
+    carpeta = carpeta_marca(pre)
+    archivos = sorted(p for p in carpeta.iterdir() if p.is_file()) if carpeta else []
+    suf = "_vertical" if formato == "v" else ""
+
+    def elegir(rol: str, exts: set[str], sin_orientacion: bool) -> Path | None:
+        explicito = ruta(pre.get(rol + suf)) if pre.get(rol + suf) else None
+        cands = ([explicito] if explicito else []) + [p for p in archivos if p != explicito]
+        otros = set(ROLES_MARCA) - {rol}
+        for p in cands:
+            if not p.is_file() or p.suffix.lower() not in exts:
+                continue
+            t = _toks(p)
+            if rol not in t or t & otros:
+                continue
+            o = orientacion_pieza(p)
+            if (o is None) if sin_orientacion else (o == formato):
+                return p
+        return None
+
+    def buscar(rol: str) -> Path | None:
+        if rol == "mosca":
+            return (elegir(rol, EXT_MARCA_VIDEO, False) or (elegir(rol, EXT_MARCA_VIDEO, True) if formato == "h" else None)
+                    or elegir(rol, EXT_MARCA_IMG, False) or elegir(rol, EXT_MARCA_IMG, True))
+        return elegir(rol, EXT_MARCA_VIDEO, False) or (elegir(rol, EXT_MARCA_VIDEO, True) if formato == "h" else None)
+
+    return {"intro": buscar("intro") if io else None, "outro": buscar("outro") if io else None,
+            "mosca": buscar("mosca") if mosca else None, "usar_io": io, "usar_mosca": mosca, "carpeta": carpeta}
+
+
+def mosca_en_cuadro(p: Path | None, formato: str) -> bool:
+    """True si la mosca viene en cuadro completo y ya ubicada (se pone en la pista de arriba sin moverla)."""
+    if not p:
+        return False
+    m = info_pieza(p)
+    w, h = TAMANOS_SECUENCIA[formato]
+    return bool(m and m.get("ancho") and m.get("alto") and abs(m["ancho"] / m["alto"] - w / h) < 0.02)
+
+
+def resumen_marca(pre: dict, formato: str, io: bool | None = None, mosca: bool | None = None) -> tuple[str, list[str]]:
+    """«Intro: … · Outro: … · Mosca: …» y la lista de avisos (lo que está activo y no se encontró)."""
+    r = piezas_marca(pre, formato, io, mosca)
+    lado = "vertical (9:16)" if formato == "v" else "horizontal (16:9)"
+    donde = rel_app(r["carpeta"]) if r["carpeta"] else f"assets/presets_video/{pre.get('clave', '')}"
+    partes, avisos = [], []
+    for rol, nombre, usar in (("intro", "Intro", r["usar_io"]), ("outro", "Outro", r["usar_io"]),
+                              ("mosca", "Mosca", r["usar_mosca"])):
+        p = r[rol]
+        if not usar:
+            partes.append(f"{nombre}: apagada" if rol != "outro" else f"{nombre}: apagado")
+        elif p:
+            extra = ""
+            if rol == "mosca":
+                extra = " (animada)" if p.suffix.lower() in EXT_MARCA_VIDEO else (
+                    "" if mosca_en_cuadro(p, formato) else " (solo el logo)")
+            partes.append(f"{nombre}: {p.name}{extra}")
+        else:
+            partes.append(f"{nombre}: no encontrada" if rol != "outro" else f"{nombre}: no encontrado")
+            avisos.append(f"No encontré {'el' if rol == 'outro' else 'la'} {rol} {lado} en {donde}/: el export sale sin "
+                          f"{'él' if rol == 'outro' else 'ella'}.")
+    if r["usar_mosca"] and r["mosca"] and r["mosca"].suffix.lower() in EXT_MARCA_IMG:
+        if not mosca_en_cuadro(r["mosca"], formato):
+            avisos.append(f"La mosca es solo el logo ({r['mosca'].name}): va en el Render Master, pero el XML "
+                          f"necesita la versión en cuadro completo ({pre.get('clave', 'seccion')}_mosca_"
+                          f"{'9x16' if formato == 'v' else '16x9'}.png).")
+    return " · ".join(partes), avisos
+
+
 def segundos(v) -> float:
     """Acepta 75.2, "75.2", "01:15.2", "00:01:15.200" o "00:01:15:05@25" (frames)."""
     if isinstance(v, (int, float)):
@@ -323,7 +465,7 @@ def leer_cortes(archivo: str | os.PathLike) -> tuple[str, list[dict]]:
 # ---------------------------------------------------------------- render (preview y master comparten el grafo)
 def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, vertical: bool,
            extras: list[tuple[int, float, bool]], primera_entrada: int, mosca: int | None,
-           fundido_outro: float = 0.0) -> str:
+           fundido_outro: float = 0.0, mosca_modo: str = "logo") -> str:
     """Un input por bloque (con -ss rápido): trim/atrim relativos, setpts/asetpts, micro-fundidos en cada unión
     y concat. `extras`: [(input, duracion, tiene_audio)] para intro (antes) y outro (después)."""
     if vertical:
@@ -379,12 +521,22 @@ def _grafo(bloques: list[dict], ancho: int, alto: int, fps_txt: str, xf: float, 
             pieza(idx, 0, dur, au, f"o{k}", False)
         n = len(etiquetas)
         partes.append("".join(etiquetas) + f"concat=n={n}:v=1:a=1[vc][ac]")
-    if mosca is not None:
+    if mosca is not None and mosca_modo == "video":
+        # mosca animada en cuadro completo (en bucle con -stream_loop): se recorta al largo del cuerpo y se corre
+        # al final de la intro, así no pisa la intro ni el outro (una sola marca por momento)
+        largo = max(fin_contenido - dur_intro, 0.04)
+        partes.append(f"[{mosca}:v]scale={ancho}:{alto},format=rgba,trim=duration={largo:.3f},"
+                      f"setpts=PTS-STARTPTS+{dur_intro:.3f}/TB[mo];[vc][mo]overlay=0:0:eof_action=pass[vout]")
+    elif mosca is not None:
         # la mosca va solo sobre el contenido: la intro y el outro ya traen su marca (una sola por pieza)
-        # un isotipo se escala por alto; un logotipo apaisado (más de 2:1), por ancho, para que no tape la imagen
-        lado = min(ancho, alto)
-        partes.append(f"[{mosca}:v]scale=w='if(gt(iw/ih,2),{lado // 5},-1)':h='if(gt(iw/ih,2),-1,{max(lado // 14, 40)})'"
-                      f"[mo];[vc][mo]overlay=W-w-{ancho // 30}:{alto // 30}:"
+        if mosca_modo == "cuadro":  # PNG en cuadro completo, ya ubicada
+            escala = f"scale={ancho}:{alto}"
+            donde = "0:0"
+        else:  # un isotipo se escala por alto; un logotipo apaisado (más de 2:1), por ancho, para que no tape
+            lado = min(ancho, alto)
+            escala = f"scale=w='if(gt(iw/ih,2),{lado // 5},-1)':h='if(gt(iw/ih,2),-1,{max(lado // 14, 40)})'"
+            donde = f"W-w-{ancho // 30}:{alto // 30}"
+        partes.append(f"[{mosca}:v]{escala}[mo];[vc][mo]overlay={donde}:"
                       f"enable='between(t,{dur_intro:.3f},{fin_contenido:.3f})'[vout]")
     else:
         partes.append("[vc]null[vout]")
@@ -406,10 +558,13 @@ def _armar(bloques: list[dict], pre: dict, destino: Path, *, calidad: str, verti
     else:
         ancho, alto = (1080, 1920) if vertical else (info["ancho"] or 1920, info["alto"] or 1080)
     fps_txt = info["fps_txt"] if calidad == "master" else "30"
-    sufijo = "_vertical" if vertical else ""
-    intro = ruta(pre.get("intro" + sufijo))
-    outro = ruta(pre.get("outro" + sufijo))
-    mosca = ruta(pre.get("mosca")) if calidad == "master" else None
+    marca = piezas_marca(pre, "v" if vertical else "h")
+    intro, outro = marca["intro"], marca["outro"]
+    mosca = marca["mosca"] if calidad == "master" else None
+    mosca_modo = "logo"
+    if mosca:
+        mosca_modo = ("video" if mosca.suffix.lower() in EXT_MARCA_VIDEO
+                      else "cuadro" if mosca_en_cuadro(mosca, "v" if vertical else "h") else "logo")
     entradas: list[str] = []
     extras: list[tuple[int, float, bool]] = []
     if calidad == "master" and intro and intro.is_file():
@@ -431,11 +586,11 @@ def _armar(bloques: list[dict], pre: dict, destino: Path, *, calidad: str, verti
         idx += 1
     idx_mosca = None
     if mosca and mosca.is_file():
-        entradas += ["-i", str(mosca)]
+        entradas += (["-stream_loop", "-1", "-i", str(mosca)] if mosca_modo == "video" else ["-i", str(mosca)])
         idx_mosca = idx
     fundido = float(pre.get("fundido_outro_s") or 0) if calidad == "master" else 0.0
     grafo = _grafo(bloques, ancho, alto, fps_txt, float(pre["crossfade_s"]), vertical, extras, primera, idx_mosca,
-                   fundido)
+                   fundido, mosca_modo)
     if calidad == "preview":
         cod = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac", "-b:a", "128k", "-ar", "48000"]
     else:
@@ -497,7 +652,8 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     crudo no tiene el tamaño de la secuencia, cada clip lleva la escala para llenar el cuadro (centrado).
     `fuente` (versión web, sin el video a mano): {"nombre", "fps", "ancho", "alto", "duracion"} del crudo. El XML
     apunta solo al nombre del archivo y Premiere pide ubicarlo («Vincular medios»); con fuente["marca"]=True suma la
-    intro y el outro de la sección (también por nombre, con los datos de «meta» en presets.json).
+    intro y el outro de la sección y con fuente["mosca"]=True la mosca en la pista V2 (también por nombre, con los
+    datos de «meta» en presets.json). Las piezas salen de piezas_marca(): las del formato de la secuencia.
     Con `destino=None` devuelve el texto en vez de guardarlo. Sin bloques válidos no arma nada (ErrorEditor)."""
     from xml.sax.saxutils import escape
 
@@ -524,46 +680,48 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
         formato = "v" if info0["alto"] > info0["ancho"] else "h"
     sec_w, sec_h = TAMANOS_SECUENCIA[formato]
     vertical = formato == "v"
-    items: list[tuple[Path, dict, float, float, str]] = []  # (archivo, info, in_s, out_s, nombre)
-    suf = "_vertical" if vertical and pre.get("intro_vertical") else ""
-    if fuente:
-        # en la web, intro y outro entran solo si se piden (marca=True): Premiere los vincula por nombre
-        intro, outro = ((Path(pre["intro" + suf]) if pre.get("intro" + suf) else None,
-                         Path(pre["outro" + suf]) if pre.get("outro" + suf) else None) if fuente.get("marca")
-                        else (None, None))
-    else:
-        intro, outro = ruta(pre.get("intro" + suf)), ruta(pre.get("outro" + suf))
+    items: list[tuple[Path, dict, float, float, str, str]] = []  # (archivo, info, in_s, out_s, nombre, papel)
+    # intro, outro y mosca: las del formato de la secuencia, con el mismo buscador que el Render Master. En la web
+    # entran solo si se piden (fuente["marca"] / fuente["mosca"]) y Premiere las vincula por nombre.
+    marca = piezas_marca(pre, formato, io=fuente.get("marca", False) if fuente else None,
+                         mosca=fuente.get("mosca", False) if fuente else None)
+    intro, outro, mosca = marca["intro"], marca["outro"], marca["mosca"]
 
-    def _info(p: Path, rel: str) -> dict | None:
-        if fuente:
-            return meta_pieza(rel)
+    def _info(p: Path) -> dict | None:
+        if fuente or p.suffix.lower() in EXT_MARCA_IMG:
+            return info_pieza(p)
         return sondear(p) if p.is_file() else None
 
-    si = _info(intro, pre.get("intro" + suf)) if intro else None
+    si = _info(intro) if intro else None
     if si:
-        items.append((intro, si, 0.0, si["duracion"], "Intro"))
+        items.append((intro, si, 0.0, si["duracion"], "Intro", "intro"))
     for b in bloques:
         v = _ruta(b["video"])
-        items.append((v, fuentes[str(v)], b["in_s"], b["out_s"], f"{b['n']:02d} {b.get('rol') or 'bloque'}"))
-    so = _info(outro, pre.get("outro" + suf)) if outro else None
+        items.append((v, fuentes[str(v)], b["in_s"], b["out_s"], f"{b['n']:02d} {b.get('rol') or 'bloque'}", "bloque"))
+    so = _info(outro) if outro else None
     if so:
-        items.append((outro, so, 0.0, so["duracion"], "Outro"))
+        items.append((outro, so, 0.0, so["duracion"], "Outro", "outro"))
     ids: dict[str, str] = {}
     rate = f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
     tc0 = f"<timecode>{rate}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
 
-    def archivo_xml(p: Path, info: dict) -> str:
+    def archivo_xml(p: Path, info: dict, cuadros: int | None = None) -> str:
+        """El archivo declara SU velocidad (la intro y el outro van a 30 cps aunque el crudo sea de 25)."""
         if str(p) in ids:
             return f'<file id="{ids[str(p)]}"/>'
         fid = f"file-{len(ids) + 1}"
         ids[str(p)] = fid
-        frames = max(1, int(round(info["duracion"] * fps)))
+        f_fps = float(info.get("fps") or fps)
+        f_tb, f_ntsc = _rate(f_fps)
+        f_rate = f"<rate><timebase>{f_tb}</timebase><ntsc>{f_ntsc}</ntsc></rate>"
+        frames = cuadros or max(1, int(round(info["duracion"] * f_fps)))
         audio = (f"<audio><samplecharacteristics><depth>16</depth><samplerate>{info['muestreo']}</samplerate>"
                  f"</samplecharacteristics><channelcount>2</channelcount></audio>") if info["audio"] else ""
         url = escape(p.name) if fuente else escape(_url(p))
-        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>{rate}'
-                f"<duration>{frames}</duration>{tc0}"
-                f"<media><video><samplecharacteristics>{rate}<width>{info['ancho']}</width><height>{info['alto']}</height>"
+        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>{f_rate}'
+                f"<duration>{frames}</duration><timecode>{f_rate}<string>00:00:00:00</string><frame>0</frame>"
+                f"<displayformat>NDF</displayformat></timecode>"
+                f"<media><video><samplecharacteristics>{f_rate}<width>{info['ancho']}</width><height>{info['alto']}</height>"
                 f"<pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>{audio}</media></file>")
 
     def escala(info: dict) -> str:
@@ -579,7 +737,8 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
 
     v_clips, a1, a2 = [], [], []
     t = 0
-    for k, (p, info, i_s, o_s, nom) in enumerate(items, 1):
+    ini_cuerpo = fin_cuerpo = None
+    for k, (p, info, i_s, o_s, nom, papel) in enumerate(items, 1):
         fi, fo = int(round(i_s * fps)), int(round(o_s * fps))
         largo = fo - fi
         if largo <= 0:
@@ -592,15 +751,41 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
             for pista, lista in ((1, a1), (2, a2)):
                 lista.append(f'<clipitem id="a{pista}-{k}">{comun}<file id="{ids[str(p)]}"/>'
                              f"<sourcetrack><mediatype>audio</mediatype><trackindex>{pista}</trackindex></sourcetrack></clipitem>")
+        if papel == "bloque":
+            ini_cuerpo = t if ini_cuerpo is None else ini_cuerpo
+            fin_cuerpo = t + largo
         t += largo
     if t <= 0:
         raise ErrorEditor("Los bloques no tienen duración: revisá que cada Out sea posterior a su In.")
+    # mosca: pista V2, solo sobre el cuerpo (del final de la intro al inicio del outro). Una mosca animada se repite
+    # en bucle hasta cubrirlo; una PNG va en un solo clip. Tiene que venir en cuadro completo (ya ubicada).
+    m_clips = []
+    if mosca and ini_cuerpo is not None and mosca_en_cuadro(mosca, formato):
+        largo_c = fin_cuerpo - ini_cuerpo
+        im = _info(mosca) or {}
+        if mosca.suffix.lower() in EXT_MARCA_IMG:
+            info_m = {**im, "duracion": largo_c / fps, "fps": fps, "audio": False}
+            m_clips.append(f'<clipitem id="m1"><name>Mosca</name><enabled>TRUE</enabled><duration>{largo_c}</duration>'
+                           f"{rate}<start>{ini_cuerpo}</start><end>{fin_cuerpo}</end><in>0</in><out>{largo_c}</out>"
+                           f"{archivo_xml(mosca, info_m, largo_c)}{escala(info_m)}</clipitem>")
+        elif im.get("duracion"):
+            info_m = {**im, "audio": False}
+            vuelta = max(1, int(round(im["duracion"] * fps)))
+            pos, n = ini_cuerpo, 0
+            while pos < fin_cuerpo:
+                n += 1
+                largo_m = min(vuelta, fin_cuerpo - pos)
+                m_clips.append(f'<clipitem id="m{n}"><name>Mosca</name><enabled>TRUE</enabled><duration>{vuelta}'
+                               f"</duration>{rate}<start>{pos}</start><end>{pos + largo_m}</end><in>0</in>"
+                               f"<out>{largo_m}</out>{archivo_xml(mosca, info_m)}{escala(info_m)}</clipitem>")
+                pos += largo_m
+    pista_mosca = f"<track>{''.join(m_clips)}</track>" if m_clips else ""
     attrs = (f'id="seq-1" MZ.Sequence.PreviewFrameSizeWidth="{sec_w}" MZ.Sequence.PreviewFrameSizeHeight="{sec_h}"')
     xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4"><sequence {attrs}>'
            f"<name>{escape(nombre)}</name><duration>{t}</duration>{rate}{tc0}<in>-1</in><out>-1</out>"
            f"<media><video><format><samplecharacteristics>{rate}<width>{sec_w}</width><height>{sec_h}</height>"
            f"<anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none"
-           f"</fielddominance></samplecharacteristics></format><track>{''.join(v_clips)}</track></video>"
+           f"</fielddominance></samplecharacteristics></format><track>{''.join(v_clips)}</track>{pista_mosca}</video>"
            f"<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth>"
            f"<samplerate>48000</samplerate></samplecharacteristics></format>"
            f"<track>{''.join(a1)}</track><track>{''.join(a2)}</track></audio></media></sequence></xmeml>\n")

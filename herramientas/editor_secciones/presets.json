@@ -18,8 +18,8 @@
       "padding_fin_s": 0.45,
       "crossfade_s": 0.1,
       "zocalos": [],
-      "notas": "Ciclo de encuentros. Intro (16,1 s / 12,6 s en vertical) y outro (7,1 s) separados de ENFOQUES_IN_OUT; el video entra al outro con un fundido de 0,6 s. Mosca disponible, apagada por defecto: la intro y el outro ya llevan la marca (una sola marca por pieza).",
-      "mosca_por_defecto": false
+      "notas": "Ciclo de encuentros. Intro (16,1 s / 12,6 s en vertical) y outro (7,1 s) separados de ENFOQUES_IN_OUT; el video entra al outro con un fundido de 0,6 s. Mosca: logotipo ENFOQUES arriba a la derecha, solo sobre el cuerpo (entre el final de la intro y el inicio del outro), en cuadro completo para Premiere (_16x9 / _9x16). Si se suma un *mosca*.mov animado en esta carpeta, se usa ese.",
+      "mosca_por_defecto": true
     },
     "a_fuego_fuerte": {
       "nombre": "A fuego fuerte",
@@ -89,6 +89,30 @@
       "alto": 1920,
       "fps": 30.0,
       "audio": true,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_mosca_16x9.png": {
+      "duracion": 0,
+      "ancho": 1920,
+      "alto": 1080,
+      "fps": 30.0,
+      "audio": false,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_mosca_9x16.png": {
+      "duracion": 0,
+      "ancho": 1080,
+      "alto": 1920,
+      "fps": 30.0,
+      "audio": false,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_mosca.png": {
+      "duracion": 0,
+      "ancho": 900,
+      "alto": 104,
+      "fps": 30.0,
+      "audio": false,
       "muestreo": 48000
     }
   }
