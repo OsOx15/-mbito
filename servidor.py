@@ -26,6 +26,7 @@ import base64
 import json
 import logging
 import mimetypes
+import os
 import re
 import threading
 import time
@@ -557,6 +558,33 @@ async def agenda_cron(request):
     return JSONResponse({"ok": True, **r}, headers={"Cache-Control": "no-store"})
 
 
+async def metricool_ingestar(request):
+    """Ingesta semanal de Metricool (cron, Make o Zapier): POST /api/metricool/ingestar.
+
+    Autenticación con METRICOOL_WEBHOOK_SECRET (variable de Render) en el header X-Metricool-Secret, en
+    Authorization: Bearer <secreto> o en ?token=. Con cuerpo JSON o CSV guarda esas publicaciones; sin cuerpo
+    sincroniza por la API de Metricool. Siempre sin duplicar y con el cruce contra el Oráculo."""
+    from services import metricool
+
+    if not os.getenv("METRICOOL_WEBHOOK_SECRET", "").strip():
+        return JSONResponse({"ok": False, "error": "Falta METRICOOL_WEBHOOK_SECRET en Render."}, status_code=503)
+    dado = (request.headers.get("x-metricool-secret") or request.query_params.get("token")
+            or request.headers.get("authorization", "").removeprefix("Bearer ").strip())
+    if not metricool.secreto_valido(dado):
+        return JSONResponse({"ok": False}, status_code=403)
+    cuerpo = await request.body()
+    if len(cuerpo) > 5_000_000:
+        return JSONResponse({"ok": False, "error": "El cuerpo supera 5 MB."}, status_code=413)
+    try:
+        r = await run_in_threadpool(metricool.ingestar_webhook, cuerpo, request.headers.get("content-type", ""))
+    except metricool.ErrorMetricool as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    except Exception as e:
+        logging.exception("metricool: ingesta por webhook")
+        return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=500)
+    return JSONResponse({"ok": True, **r}, headers={"Cache-Control": "no-store"})
+
+
 async def borradores_api(request):
     """Borradores de Contenidos en el servidor. GET ?plantilla=  (lista) · GET ?plantilla=&id= (uno) ·
     POST {plantilla, titulo, placas, datos} · DELETE ?plantilla=&id="""
@@ -791,6 +819,7 @@ app = st.App(
         Route("/ambito/api/borradores", borradores_api, methods=["GET", "POST", "DELETE"]),
         Route("/ambito/api/plantilla-config", plantilla_config_api, methods=["GET", "POST"]),
         Route("/ambito/api/agenda", agenda_api, methods=["GET", "POST", "DELETE"]),
+        Route("/api/metricool/ingestar", metricool_ingestar, methods=["POST"]),
         Route("/api/planilla", planilla, methods=["GET", "PUT"]),
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),

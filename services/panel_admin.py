@@ -452,6 +452,14 @@ def _panel(yo: dict) -> None:
             except Exception:
                 logging.exception("panel admin: aprendizaje")
                 st.warning("No se pudo mostrar el aprendizaje ahora.")
+            st.divider()
+            try:
+                from services import metricool_vista
+
+                metricool_vista.contraste()
+            except Exception:
+                logging.exception("panel admin: contraste Metricool")
+                st.warning("No se pudo mostrar el contraste con Instagram ahora.")
         with t_fil:
             try:
                 from herramientas.filtros_calidad import vista
@@ -464,6 +472,14 @@ def _panel(yo: dict) -> None:
             except Exception:
                 logging.exception("panel admin: filtros y Marfeel")
                 st.warning("No se pudo mostrar esta pestaña ahora.")
+            st.divider()
+            try:
+                from services import metricool_vista
+
+                metricool_vista.admin(yo)
+            except Exception:
+                logging.exception("panel admin: Metricool")
+                st.warning("No se pudo mostrar la conexión con Metricool ahora.")
         with t_eq:
             _pendientes(lista)
             _usuarios(lista, yo["email"], conex)
