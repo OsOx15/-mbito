@@ -485,17 +485,25 @@ def _rate(fps: float) -> tuple[int, str]:
     return base, ntsc
 
 
-def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: str = "Recorte",
-                 fuente: dict | None = None) -> Path | str:
-    """Secuencia con los bloques en orden (y la intro/outro de la sección si existen), lista para importar en
-    Premiere (Archivo → Importar). Un clip de video y dos de audio (estéreo) por bloque.
+TAMANOS_SECUENCIA = {"h": (1920, 1080), "v": (1080, 1920)}
 
+
+def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: str = "Recorte",
+                 fuente: dict | None = None, formato: str | None = None) -> Path | str:
+    """Secuencia FCP7 (xmeml 4) con los bloques en orden (y la intro/outro de la sección si existen), lista para
+    importar en Premiere o DaVinci (Archivo → Importar). Un clip de video y dos de audio (estéreo) por bloque.
+
+    `formato`: "h" (secuencia 1920 × 1080) o "v" (1080 × 1920); sin formato se toma la orientación del crudo. Si el
+    crudo no tiene el tamaño de la secuencia, cada clip lleva la escala para llenar el cuadro (centrado).
     `fuente` (versión web, sin el video a mano): {"nombre", "fps", "ancho", "alto", "duracion"} del crudo. El XML
     apunta solo al nombre del archivo y Premiere pide ubicarlo («Vincular medios»); con fuente["marca"]=True suma la
     intro y el outro de la sección (también por nombre, con los datos de «meta» en presets.json).
-    Con `destino=None` devuelve el texto en vez de guardarlo."""
+    Con `destino=None` devuelve el texto en vez de guardarlo. Sin bloques válidos no arma nada (ErrorEditor)."""
     from xml.sax.saxutils import escape
 
+    bloques = [b for b in bloques if float(b["out_s"]) > float(b["in_s"])]
+    if not bloques:
+        raise ErrorEditor("No hay bloques para exportar: generá el corte (o cargá In y Out) antes de bajar el XML.")
     fuentes: dict[str, dict] = {}
     if fuente:
         info_v = {"duracion": float(fuente.get("duracion") or 0), "ancho": int(fuente["ancho"]),
@@ -512,8 +520,11 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     info0 = fuentes[str(_ruta(bloques[0]["video"]))]
     tb, ntsc = _rate(info0["fps"])
     fps = info0["fps"]
+    if formato not in TAMANOS_SECUENCIA:
+        formato = "v" if info0["alto"] > info0["ancho"] else "h"
+    sec_w, sec_h = TAMANOS_SECUENCIA[formato]
+    vertical = formato == "v"
     items: list[tuple[Path, dict, float, float, str]] = []  # (archivo, info, in_s, out_s, nombre)
-    vertical = info0["alto"] > info0["ancho"]
     suf = "_vertical" if vertical and pre.get("intro_vertical") else ""
     if fuente:
         # en la web, intro y outro entran solo si se piden (marca=True): Premiere los vincula por nombre
@@ -538,46 +549,83 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     if so:
         items.append((outro, so, 0.0, so["duracion"], "Outro"))
     ids: dict[str, str] = {}
+    rate = f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
+    tc0 = f"<timecode>{rate}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
 
     def archivo_xml(p: Path, info: dict) -> str:
         if str(p) in ids:
             return f'<file id="{ids[str(p)]}"/>'
         fid = f"file-{len(ids) + 1}"
         ids[str(p)] = fid
-        frames = int(round(info["duracion"] * fps))
+        frames = max(1, int(round(info["duracion"] * fps)))
         audio = (f"<audio><samplecharacteristics><depth>16</depth><samplerate>{info['muestreo']}</samplerate>"
                  f"</samplecharacteristics><channelcount>2</channelcount></audio>") if info["audio"] else ""
         url = escape(p.name) if fuente else escape(_url(p))
-        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>'
-                f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate><duration>{frames}</duration>"
-                f"<media><video><samplecharacteristics><width>{info['ancho']}</width><height>{info['alto']}</height>"
-                f"</samplecharacteristics></video>{audio}</media></file>")
+        return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>{rate}'
+                f"<duration>{frames}</duration>{tc0}"
+                f"<media><video><samplecharacteristics>{rate}<width>{info['ancho']}</width><height>{info['alto']}</height>"
+                f"<pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>{audio}</media></file>")
+
+    def escala(info: dict) -> str:
+        """Llenar el cuadro de la secuencia (centrado): 1920×1080 en vertical → 177,78 %; 4K en HD → 50 %."""
+        w, h = int(info.get("ancho") or 0), int(info.get("alto") or 0)
+        if not w or not h or (w, h) == (sec_w, sec_h):
+            return ""
+        valor = round(max(sec_w / w, sec_h / h) * 100, 2)
+        return ("<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion"
+                "</effectcategory><effecttype>motion</effecttype><mediatype>video</mediatype>"
+                '<parameter authoringApp="PremierePro"><parameterid>scale</parameterid><name>Scale</name>'
+                f"<valuemin>0</valuemin><valuemax>1000</valuemax><value>{valor}</value></parameter></effect></filter>")
 
     v_clips, a1, a2 = [], [], []
     t = 0
     for k, (p, info, i_s, o_s, nom) in enumerate(items, 1):
         fi, fo = int(round(i_s * fps)), int(round(o_s * fps))
         largo = fo - fi
-        rate = f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
-        comun = (f"<name>{escape(nom)}</name><enabled>TRUE</enabled><duration>{int(round(info['duracion'] * fps))}</duration>"
+        if largo <= 0:
+            continue
+        total_src = max(fo, int(round(info["duracion"] * fps)))
+        comun = (f"<name>{escape(nom)}</name><enabled>TRUE</enabled><duration>{total_src}</duration>"
                  f"{rate}<start>{t}</start><end>{t + largo}</end><in>{fi}</in><out>{fo}</out>")
-        v_clips.append(f'<clipitem id="v{k}">{comun}{archivo_xml(p, info)}</clipitem>')
+        v_clips.append(f'<clipitem id="v{k}">{comun}{archivo_xml(p, info)}{escala(info)}</clipitem>')
         if info["audio"]:
             for pista, lista in ((1, a1), (2, a2)):
                 lista.append(f'<clipitem id="a{pista}-{k}">{comun}<file id="{ids[str(p)]}"/>'
                              f"<sourcetrack><mediatype>audio</mediatype><trackindex>{pista}</trackindex></sourcetrack></clipitem>")
         t += largo
-    xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4"><sequence id="seq-1">'
-           f"<name>{escape(nombre)}</name><duration>{t}</duration><rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
-           f"<media><video><format><samplecharacteristics><width>{info0['ancho']}</width><height>{info0['alto']}</height>"
-           f"<pixelaspectratio>square</pixelaspectratio><rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
-           f"</samplecharacteristics></format><track>{''.join(v_clips)}</track></video>"
-           f"<audio><track>{''.join(a1)}</track><track>{''.join(a2)}</track></audio></media></sequence></xmeml>\n")
+    if t <= 0:
+        raise ErrorEditor("Los bloques no tienen duración: revisá que cada Out sea posterior a su In.")
+    attrs = (f'id="seq-1" MZ.Sequence.PreviewFrameSizeWidth="{sec_w}" MZ.Sequence.PreviewFrameSizeHeight="{sec_h}"')
+    xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4"><sequence {attrs}>'
+           f"<name>{escape(nombre)}</name><duration>{t}</duration>{rate}{tc0}<in>-1</in><out>-1</out>"
+           f"<media><video><format><samplecharacteristics>{rate}<width>{sec_w}</width><height>{sec_h}</height>"
+           f"<anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none"
+           f"</fielddominance></samplecharacteristics></format><track>{''.join(v_clips)}</track></video>"
+           f"<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth>"
+           f"<samplerate>48000</samplerate></samplecharacteristics></format>"
+           f"<track>{''.join(a1)}</track><track>{''.join(a2)}</track></audio></media></sequence></xmeml>\n")
     if destino is None:
         return xml
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(xml, encoding="utf-8")
     return destino
+
+
+def srt_capcut(bloques: list[dict], titulo: str = "Recorte") -> str:
+    """Guía de cortes para CapCut (no lee XML): un subtítulo por bloque con los tiempos del crudo. Se importa sobre el
+    video original y marca dónde arranca y termina cada bloque."""
+    def t_srt(s: float) -> str:
+        s = max(0.0, s)
+        ms = int(round(s * 1000))
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+    out = []
+    for k, b in enumerate(sorted(bloques, key=lambda x: x["in_s"]), 1):
+        texto = (b.get("texto") or "").strip()
+        texto = (texto[:160] + "…") if len(texto) > 160 else texto
+        cab = f"BLOQUE {b['n']:02d} · {(b.get('rol') or 'bloque').upper()} · {b['out_s'] - b['in_s']:.1f} s".replace(".", ",")
+        out.append(f"{k}\n{t_srt(b['in_s'])} --> {t_srt(b['out_s'])}\n{cab}" + (f"\n{texto}" if texto else "") + "\n")
+    return "\n".join(out)
 
 
 def _tc_cuadros(t: float, fps: float) -> str:

@@ -191,6 +191,14 @@ def _con_marca(pre: dict, io: bool, mosca: bool) -> dict:
 FORMATOS = {"h": "Horizontal (16:9)", "v": "Vertical (9:16)", "a": "Ambos"}
 
 
+def nombre_secuencia(pre: dict, seccion: str, fmt: str) -> str:
+    """Nombre claro para la secuencia de Premiere: Enfoques_Horizontal_Corte / Enfoques_Vertical_Corte."""
+    import re
+
+    base = re.sub(r"[^\w]+", "_", pre.get("nombre", seccion)).strip("_") or "Recorte"
+    return f"{base}_{'Vertical' if fmt == 'v' else 'Horizontal'}_Corte"
+
+
 def _formatos(sel: str | None) -> list[str]:
     return ["h", "v"] if sel == "a" else [sel or "h"]
 
@@ -376,9 +384,11 @@ def _generar(modo: str, validos: list[dict], pre: dict, video: Path, seccion: st
                     p = ed.preview(validos, pre, out / f"{tag}_preview.mp4", v, avisar=st.write)
                     res.append({"tipo": "preview", "formato": nombre, "archivo": str(p)})
             if modo in ("todo", "xml"):
-                tag = f"{video.stem}_{seccion}"
-                p = ed.xml_premiere(validos, pre, out / f"{tag}.xml", tag)
-                res.append({"tipo": "xml", "formato": "Premiere", "archivo": str(p)})
+                for f in fmts:  # un XML por formato: secuencia 1920 × 1080 o 1080 × 1920
+                    v = f == "v"
+                    tag = f"{video.stem}_{seccion}" + ("_vertical" if v else "")
+                    p = ed.xml_premiere(validos, pre, out / f"{tag}.xml", nombre_secuencia(pre, seccion, f), formato=f)
+                    res.append({"tipo": "xml", "formato": "Vertical 9:16" if v else "Horizontal 16:9", "archivo": str(p)})
             estado.update(label="Listo", state="complete")
     except ed.ErrorEditor as e:
         st.error(str(e))
@@ -397,13 +407,20 @@ def _resultados(fmts: list[str]) -> None:
             with col:
                 st.caption(f"Vista previa · {r['formato']} · `{Path(r['archivo']).name}`")
                 st.video(r["archivo"])
+    xmls = [r for r in res if r["tipo"] == "xml"]
+    if xmls:
+        cols = st.columns(len(xmls), gap="small")
+        for col, r in zip(cols, xmls):
+            p = Path(r["archivo"])
+            col.download_button(f"Descargar XML · {r['formato']}", p.read_bytes(), file_name=p.name,
+                                mime="application/xml", icon=":material/download:", width="stretch",
+                                key=f"rr_bajar_xml_{p.stem}")
+        st.caption("En Premiere o DaVinci: Archivo → Importar → elegí el .xml. La secuencia trae los bloques en orden, "
+                   "en 1920 × 1080 o 1080 × 1920, con el crudo escalado para llenar el cuadro.")
     for r in res:
         p = Path(r["archivo"])
         if r["tipo"] == "xml":
-            st.download_button("Descargar XML para Premiere", p.read_bytes(), file_name=p.name,
-                               mime="application/xml", icon=":material/download:", key="rr_bajar_xml")
-            st.caption("En Premiere: Archivo → Importar → elegí el .xml. La secuencia trae los bloques en orden"
-                       + (" y el encuadre del crudo: el vertical se reencuadra en Premiere." if "v" in fmts else "."))
+            continue
         elif r["tipo"] == "master":
             ok = r.get("sincro_ok")
             (st.success if ok else st.error)(
@@ -417,8 +434,8 @@ def recorte() -> None:
     if EN_SERVIDOR:
         from audiovisual import recorte_web
 
-        recorte_web.abrir_en_local()
         recorte_web.preparar_cortes()
+        recorte_web.editor_local()
         return
     if _aviso_servidor("El Recorte rápido"):
         return

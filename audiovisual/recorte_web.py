@@ -1,9 +1,9 @@
 """Recorte rápido en la web (Render): sin crudos ni render, pero útil para cualquiera del equipo.
 
-1. Abrir la herramienta completa en la compu de edición (link a la app local + iniciador .bat).
-2. Preparar cortes desde la web: audio liviano (< 25 MB) o transcripción pegada → bloques propuestos (IA por el
-   orquestador central, con respaldo local) → guion aprobado → guion .txt, timecodes .csv, EDL y XML para Premiere,
-   y los cortes .json que la app local importa sobre el crudo.
+Flujo principal a todo ancho, en 3 pasos: sección y formato → audio liviano (< 25 MB) o transcripción pegada →
+propuesta de bloques (IA por el orquestador central, con respaldo local) → XML para Premiere / DaVinci (secuencia
+1920 × 1080 o 1080 × 1920) y SRT guía para CapCut; además guion, EDL, timecodes y cortes .json.
+Al final, en un desplegable cerrado, el editor local (.zip) para video pesado.
 """
 from __future__ import annotations
 
@@ -83,50 +83,37 @@ def _zip_local() -> bytes:
     return paquete_local.armar()
 
 
-def abrir_en_local() -> None:
+def editor_local() -> None:
+    """Editor local (.zip) en un desplegable cerrado al final: es la opción secundaria para video pesado."""
     from audiovisual import paquete_local
 
-    with st.container(border=True, key="rw_local"):
-        st.html('<div class="amb-rw-cab"><h4>¿Cómo querés usar Recorte rápido?</h4><p>Elegí una de las dos opciones. '
-                'La mayoría del equipo usa la web.</p></div>')
-        a, b = st.columns(2, gap="medium")
-        with a:
-            with st.container(border=True, key="rw_paso1"):
-                st.markdown('<p class="amb-rw-paso">Opción A · Recomendada</p><p class="amb-rw-tt">Usar en la web</p>',
-                            unsafe_allow_html=True)
-                st.markdown("Subí el audio o pegá la transcripción acá abajo para armar el guion y bajar el XML. "
-                            "No tenés que instalar nada.")
-                st.html('<a class="amb-rw-ir" href="#preparar-cortes">Ir a preparar cortes ↓</a>')
-        with b:
-            with st.container(border=True, key="rw_paso2"):
-                st.markdown('<p class="amb-rw-paso">Opción B · Opcional, solo una vez</p>'
-                            '<p class="amb-rw-tt">Editor local para video pesado</p>', unsafe_allow_html=True)
-                try:
-                    peso = f" · {paquete_local.peso_mb():.0f} MB".replace(".", ",")
-                except Exception:  # noqa: BLE001
-                    peso = ""
-                st.download_button(f"Descargar editor local (.zip){peso}", _zip_local, file_name=paquete_local.NOMBRE,
-                                   mime="application/zip", icon=":material/download:", type="primary",
-                                   width="stretch", key="rw_zip", on_click="ignore",
-                                   help="Solo el editor de video y el kit de marca: sin claves ni el resto de la app.")
-                st.html('<ol class="amb-rw-pasos"><li>Descargá y descomprimí la carpeta en tu compu.</li>'
-                        '<li>Abrí <b>abrir_editor_local.bat</b> (se configura una sola vez; requiere Python y '
-                        'FFmpeg).</li><li>Listo: los próximos días hacé clic en <b>Abrir en mi compu (Local)</b>.</li></ol>'
-                        '<p class="amb-rw-admin"><b>En Windows, para abrir el editor local la primera vez:</b> clic '
-                        'derecho sobre <b>abrir_editor_local.bat</b> → <b>Ejecutar como administrador</b> (si Windows '
-                        'lo bloquea: Propiedades → Desbloquear → Aplicar).</p>')
-                st.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:",
-                               width="stretch", help=f"Abre {URL_LOCAL}. Si no carga, encendé antes el editor con "
-                                                     "doble clic en abrir_editor_local.bat.")
-                with st.expander("¿Ya tenés el proyecto completo en tu compu?"):
-                    st.caption("Abrí la carpeta del proyecto (clic derecho → Abrir en Terminal) y pegá el comando una "
-                               "sola vez: deja un acceso directo en tu Escritorio.")
-                    _boton_copiar(COMANDO)
-                    if INICIADOR.exists():
-                        st.download_button("Descargar iniciador como .txt", INICIADOR.read_bytes(),
-                                           file_name="abrir_editor_local.txt", mime="text/plain",
-                                           icon=":material/description:", type="tertiary", key="rw_txt",
-                                           help='Cambiale ".txt" por ".bat" en tu compu para evitar el bloqueo de Windows.')
+    with st.expander("¿Video pesado (+25 MB) o querés cortar local en tu compu? (Opcional)",
+                     icon=":material/computer:"):
+        st.markdown("El editor local corta el video directamente en tu compu (vista previa, MP4 en alta y XML). "
+                    "No lleva claves ni el resto de la plataforma.")
+        try:
+            peso = f" · {paquete_local.peso_mb():.0f} MB".replace(".", ",")
+        except Exception:  # noqa: BLE001
+            peso = ""
+        a, b = st.columns(2, gap="small")
+        a.download_button(f"Descargar editor local (.zip){peso}", _zip_local, file_name=paquete_local.NOMBRE,
+                          mime="application/zip", icon=":material/download:", width="stretch", key="rw_zip",
+                          on_click="ignore", help="Solo el editor de video y el kit de marca.")
+        b.link_button("Abrir en mi compu (Local)", URL_LOCAL, icon=":material/open_in_new:", width="stretch",
+                      help=f"Abre {URL_LOCAL}. Si no carga, encendé antes el editor con abrir_editor_local.bat.")
+        st.html('<ol class="amb-rw-pasos"><li>Descargá y descomprimí la carpeta en tu compu.</li>'
+                '<li>Abrí <b>abrir_editor_local.bat</b> (se configura una sola vez; requiere Python y FFmpeg).</li>'
+                '<li>Listo: los próximos días hacé clic en <b>Abrir en mi compu (Local)</b>.</li></ol>'
+                '<p class="amb-rw-admin"><b>En Windows, para abrir el editor local la primera vez:</b> clic derecho '
+                'sobre <b>abrir_editor_local.bat</b> → <b>Ejecutar como administrador</b> (si Windows lo bloquea: '
+                'Propiedades → Desbloquear → Aplicar).</p>')
+        st.markdown("**¿Ya tenés el proyecto completo en tu compu?** Abrí su carpeta (clic derecho → Abrir en "
+                    "Terminal) y pegá el comando una sola vez: deja un acceso directo en tu Escritorio.")
+        _boton_copiar(COMANDO)
+        if INICIADOR.exists():
+            st.download_button("Descargar iniciador como .txt", INICIADOR.read_bytes(), file_name="abrir_editor_local.txt",
+                               mime="text/plain", icon=":material/description:", type="tertiary", key="rw_txt",
+                               help='Cambiale ".txt" por ".bat" en tu compu para evitar el bloqueo de Windows.')
 
 
 # ---------------------------------------------------------------- material → frases con tiempos
@@ -247,32 +234,51 @@ def _cortes_json(bloques: list[dict], seccion: str, crudo: str) -> str:
 
 
 # ---------------------------------------------------------------- vista
+FORMATOS_WEB = {"h": "Horizontal 16:9", "v": "Vertical 9:16"}
+
+
+def _paso(n: int, titulo: str, sub: str = "") -> None:
+    st.html(f'<div class="amb-rw-paso-cab"><b>{n}</b><div><strong>{titulo}</strong>'
+            + (f"<small>{sub}</small>" if sub else "") + "</div></div>")
+
+
 def preparar_cortes() -> None:
-    from audiovisual.pagina import _proponer  # misma propuesta (IA + respaldo) que la versión local
+    from audiovisual.pagina import _proponer, nombre_secuencia  # misma propuesta (IA + respaldo) que la local
 
     s = st.session_state
     presets = ed.cargar_presets()
-    with st.container(border=True):
-        st.html('<div id="preparar-cortes"></div>')
-        st.markdown("**Preparar cortes desde la web** · subí el audio o pegá la transcripción: sale la propuesta de "
-                    "bloques, el guion aprobado y los archivos para Premiere o CapCut.")
-        c1, c2 = st.columns([1, 1.6], vertical_alignment="bottom")
+    st.html('<div id="preparar-cortes"></div>')
+
+    # 1 · sección y formato
+    with st.container(border=True, key="rw_p1"):
+        _paso(1, "Elegí la sección y el formato")
+        c1, c2 = st.columns([1, 1.4], vertical_alignment="bottom")
         with c1:
             seccion = st.selectbox("Sección", list(presets), format_func=lambda k: presets[k].get("nombre", k),
                                    key="rw_seccion")
         with c2:
-            fuente = st.segmented_control("Material", ["Subir audio", "Pegar transcripción"], default="Subir audio",
-                                          key="rw_fuente") or "Subir audio"
+            fmt = st.segmented_control("Formato", list(FORMATOS_WEB), format_func=FORMATOS_WEB.get, default="h",
+                                       required=True, key="rw_fmt") or "h"
         from audiovisual import presets_video as pv
 
-        pre_kit = ed.preset(seccion)
-        if pv.tiene_kit(pre_kit):
-            with st.expander(f"Kit de marca · {pre_kit.get('nombre', seccion)} (intro, outro y mosca para descargar)",
+        pre = ed.preset(seccion)
+        if pv.tiene_kit(pre):
+            with st.expander(f"Kit de marca · {pre.get('nombre', seccion)} (intro, outro y mosca para descargar)",
                              icon=":material/branding_watermark:"):
-                pv.kit(seccion, pre_kit, "rw_kit")
+                pv.kit(seccion, pre, "rw_kit")
+    dv = pre.get("duracion_vertical_s") or [45, 60]
+    vmin, vmax = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
+    objetivo_fmt = (vmin + vmax) / 2 if fmt == "v" else float(pre.get("duracion_horizontal_s") or 240)
+
+    # 2 · audio → propuesta de bloques
+    with st.container(border=True, key="rw_p2"):
+        _paso(2, "Subí el audio (.mp3 / .wav / .m4a)", "o pegá la transcripción")
+        fuente = st.segmented_control("Material", ["Subir audio", "Pegar transcripción"], default="Subir audio",
+                                      required=True, key="rw_fuente", label_visibility="collapsed") or "Subir audio"
         if fuente == "Subir audio":
-            arch = st.file_uploader(f"Audio liviano (.mp3, .wav, .m4a · hasta {TOPE_MB} MB)",
-                                    type=["mp3", "wav", "m4a", "aac", "ogg", "mpeg", "mp4"], key="rw_audio", max_upload_size=TOPE_MB,
+            arch = st.file_uploader(f"Audio liviano (hasta {TOPE_MB} MB)",
+                                    type=["mp3", "wav", "m4a", "aac", "ogg", "mpeg", "mp4"], key="rw_audio",
+                                    max_upload_size=TOPE_MB,
                                     help="Exportá solo el audio del crudo (en Premiere: Archivo → Exportar → Medios → "
                                          "MP3). Una hora de entrevista en MP3 mono pesa unos 15 MB.")
             if arch is not None:
@@ -282,7 +288,8 @@ def preparar_cortes() -> None:
                 else:
                     huella = hashlib.md5(arch.getvalue()[:2_000_000] + str(arch.size).encode()).hexdigest()
                     if s.get("rw_huella") != huella:
-                        if st.button("Transcribir", icon=":material/graphic_eq:", type="primary", key="rw_transcribir"):
+                        if st.button("Transcribir el audio", icon=":material/graphic_eq:", type="primary",
+                                     key="rw_transcribir"):
                             with st.spinner("Transcribiendo el audio (1 o 2 minutos por hora de entrevista)…"):
                                 try:
                                     frases = _frases_de_audio(arch)
@@ -294,7 +301,7 @@ def preparar_cortes() -> None:
                                     st.error(f"No se pudo transcribir: {str(e)[:300]}")
                             st.rerun()
         else:
-            texto = st.text_area("Transcripción o guion", height=180, key="rw_texto",
+            texto = st.text_area("Transcripción o guion", height=160, key="rw_texto",
                                  placeholder="Pegá un .srt o líneas con timecode, por ejemplo:\n[00:01:15] Arrancamos "
                                              "en 2010 con un solo local…\n[00:01:32] La clave fue…")
             if st.button("Usar este texto", icon=":material/check:", type="primary", key="rw_usar",
@@ -304,115 +311,121 @@ def preparar_cortes() -> None:
                          rw_titulo=s.get("rw_titulo") or "Entrevista")
                 s.pop("rw_bloques", None)
                 st.rerun()
-    frases = s.get("rw_frases")
-    if not frases:
-        return
-    con_tiempos = s.get("rw_con_tiempos", True)
-    pre = ed.preset(seccion)
-    duracion = max(f["fin"] for f in frases)
-    with st.container(border=True):
-        st.markdown(f"**Material listo** · {len(frases)} frases · {_mmss(duracion)}"
-                    + ("" if con_tiempos else " · **sin timecodes** (tiempos estimados)"))
-        if not con_tiempos:
-            st.caption("El texto no trae tiempos: la propuesta sirve como guion, pero los in/out son estimados. Para "
-                       "timecodes, EDL y XML pegá un .srt o líneas con timecode, o subí el audio.")
-        with st.expander("Ver transcripción", icon=":material/subject:"):
-            st.text("\n".join(f"[{ed.tc(f['ini'])}] {f['texto']}" for f in frases)[:20000])
-        f1, f2 = st.columns([1, 2], vertical_alignment="bottom")
-        with f1:
-            formato = st.segmented_control("Formato", ["Horizontal", "Vertical"], default="Horizontal",
-                                           key="rw_formato") or "Horizontal"
-        with f2:
-            indicacion = st.text_input("Indicación (opcional)", key="rw_indicacion",
+        frases = s.get("rw_frases")
+        bloques: list[dict] = []
+        con_tiempos = s.get("rw_con_tiempos", True)
+        if frases:
+            duracion = max(f["fin"] for f in frases)
+            objetivo = min(objetivo_fmt, duracion * 0.9)
+            st.divider()
+            st.markdown(f"**Material listo** · {len(frases)} frases · {_mmss(duracion)}"
+                        + ("" if con_tiempos else " · **sin timecodes** (tiempos estimados)"))
+            if not con_tiempos:
+                st.caption("El texto no trae tiempos: la propuesta sirve como guion, pero no alcanza para el XML. "
+                           "Para el XML pegá un .srt o líneas con timecode, o subí el audio.")
+            with st.expander("Ver transcripción", icon=":material/subject:"):
+                st.text("\n".join(f"[{ed.tc(f['ini'])}] {f['texto']}" for f in frases)[:20000])
+            g1, g2 = st.columns([2, 1.2], vertical_alignment="bottom")
+            indicacion = g1.text_input("Indicación (opcional)", key="rw_indicacion",
                                        placeholder="Ej.: arrancá con la historia del local y cerrá con los planes")
-        dv = pre.get("duracion_vertical_s") or [45, 60]
-        vmin, vmax = (list(dv) * 2)[:2] if isinstance(dv, list) else (float(dv), float(dv))
-        objetivo = (vmin + vmax) / 2 if formato == "Vertical" else float(pre.get("duracion_horizontal_s") or 240)
-        objetivo = min(objetivo, duracion * 0.9)
-        if st.button(f"Proponer bloques (~{_mmss(objetivo)})", icon=":material/auto_awesome:", type="primary",
-                     key="rw_proponer"):
-            with st.spinner("Armando la propuesta…"):
-                nuevos, nota = _proponer(frases, objetivo, indicacion)
-            s["rw_bloques"] = nuevos
-            s["rw_v"] = s.get("rw_v", 0) + 1
-            s["rw_nota"] = nota
-            s.pop("rw_aprobado", None)
-            st.rerun()
-    if "rw_bloques" not in s:
-        return
-    with st.container(border=True):
-        st.markdown("**Bloques** · editá rol, in y out (segundos o `00:01:15.2`); el texto se arma solo.")
-        if s.get("rw_nota"):
-            st.caption(s.pop("rw_nota"))
-        editados = st.data_editor(_filas(s["rw_bloques"]) or [{"rol": "", "in": "", "out": ""}], num_rows="dynamic",
-                                  width="stretch", hide_index=True, key=f"rw_editor::{s.get('rw_v', 0)}",
-                                  column_config={"rol": st.column_config.TextColumn("Rol", width="small"),
-                                                 "in": st.column_config.TextColumn("In"),
-                                                 "out": st.column_config.TextColumn("Out")})
-        bloques, errores = _bloques(editados, frases)
-        for e in errores:
-            st.warning(e)
+            if g2.button(f"Generar propuesta de bloques (~{_mmss(objetivo)})", icon=":material/auto_awesome:",
+                         type="primary", width="stretch", key="rw_proponer"):
+                with st.spinner("Armando la propuesta…"):
+                    nuevos, nota = _proponer(frases, objetivo, indicacion)
+                s["rw_bloques"] = nuevos
+                s["rw_v"] = s.get("rw_v", 0) + 1
+                s["rw_nota"] = nota
+                st.rerun()
+            if "rw_bloques" in s:
+                if s.get("rw_nota"):
+                    st.info(s.pop("rw_nota"), icon=":material/check_circle:")
+                editados = st.data_editor(_filas(s["rw_bloques"]) or [{"rol": "", "in": "", "out": ""}],
+                                          num_rows="dynamic", width="stretch", hide_index=True,
+                                          key=f"rw_editor::{s.get('rw_v', 0)}",
+                                          column_config={"rol": st.column_config.TextColumn("Rol", width="small"),
+                                                         "in": st.column_config.TextColumn("In"),
+                                                         "out": st.column_config.TextColumn("Out")})
+                st.html('<p class="amb-rr-ayuda">Podés editar rol, In y Out (segundos o timecode, por ejemplo '
+                        '<span class="amb-rr-tc">00:01:15.2</span>): el texto y los archivos se actualizan solos.</p>')
+                bloques, errores = _bloques(editados, frases)
+                for e in errores:
+                    st.warning(e)
+                if bloques:
+                    total = sum(b["dur_s"] for b in bloques)
+                    with st.expander(f"Qué dice cada bloque · {len(bloques)} bloques · {_mmss(total)} "
+                                     f"(objetivo {_mmss(objetivo)})", icon=":material/format_list_numbered:"):
+                        st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
+                                       "Seg.": b["dur_s"], "Qué dice": b["texto"][:160]} for b in bloques],
+                                     hide_index=True, width="stretch")
+
+    # 3 · descargas
+    with st.container(border=True, key="rw_p3"):
+        _paso(3, "Descargá el proyecto listo", "XML para Premiere o DaVinci · guía SRT para CapCut")
         if not bloques:
-            st.caption("Cargá al menos un bloque.")
+            st.button("Descargar XML para Premiere / DaVinci", icon=":material/movie:", type="primary",
+                      width="stretch", disabled=True, key="rw_xml_off")
+            st.caption("Primero subí el audio y generá la propuesta de bloques: el XML nunca sale vacío.")
             return
-        total = sum(b["dur_s"] for b in bloques)
-        st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
-                       "Seg.": b["dur_s"], "Qué dice": b["texto"][:160]} for b in bloques],
-                     hide_index=True, width="stretch")
-        st.markdown(f"Total **{_mmss(total)}** · objetivo {_mmss(objetivo)}")
-        if st.button("Aprobar guion", icon=":material/task_alt:", type="primary", key="rw_aprobar"):
-            s["rw_aprobado"] = bloques
-    aprobado = s.get("rw_aprobado")
-    if not aprobado:
-        return
-    if [(b["in_s"], b["out_s"], b["rol"]) for b in aprobado] != [(b["in_s"], b["out_s"], b["rol"]) for b in bloques]:
-        st.caption(":material/info: Cambiaste bloques después de aprobar: tocá «Aprobar guion» otra vez para "
-                   "actualizar los archivos.")
-    _descargas(aprobado, presets[seccion].get("nombre", seccion), seccion, con_tiempos)
+        _descargas(bloques, presets[seccion].get("nombre", seccion), seccion, con_tiempos, fmt,
+                   nombre_secuencia(pre, seccion, fmt))
 
 
-def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiempos: bool) -> None:
+def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiempos: bool, fmt: str,
+               secuencia: str) -> None:
     s = st.session_state
     titulo = s.get("rw_titulo") or "Entrevista"
-    base = re.sub(r"[^\w\-]+", "_", f"{titulo}_{seccion}").strip("_")[:60]
-    with st.container(border=True):
-        st.markdown("**Guion aprobado · archivos para editar**")
-        st.download_button("Guion aprobado (.txt)", _guion(bloques, titulo, nombre_seccion, con_tiempos),
-                           file_name=f"{base}_guion.txt", mime="text/plain", icon=":material/description:",
-                           key="rw_d_guion")
-        if not con_tiempos:
-            return
-        c1, c2, c3 = st.columns([1.4, 0.8, 1.4], vertical_alignment="bottom")
-        with c1:
-            crudo = st.text_input("Nombre del crudo", key="rw_crudo", placeholder="Ej.: C0002.MP4",
-                                  help="El archivo original de la cámara: Premiere lo pide al abrir el XML y lo "
-                                       "vincula por este nombre.")
-        with c2:
-            fps_txt = st.selectbox("Cuadros por segundo", list(FPS), key="rw_fps")
-        with c3:
-            res_txt = st.selectbox("Resolución del crudo", list(RESOLUCIONES), key="rw_res")
-        crudo = (crudo or "").strip() or f"{titulo}.mp4"
-        fps = FPS[fps_txt]
-        ancho, alto = RESOLUCIONES[res_txt]
-        pre = ed.preset(seccion)
-        marca = False
-        if pre.get("intro") or pre.get("outro"):
-            marca = st.toggle(f"Incluir la intro y el outro de {nombre_seccion} en el XML", value=True, key="rw_marca",
-                              help="Premiere también los pide al abrir el XML: bajalos del kit de marca y ubicalos con "
-                                   "«Vincular medios».")
-        xml = ed.xml_premiere(bloques, pre, None, base, fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
-                                                                 "duracion": max(b["out_s"] for b in bloques) + 1,
-                                                                 "marca": marca})
+    base = re.sub(r"[^\w\-]+", "_", f"{titulo}_{seccion}").strip("_")[:60] + ("_vertical" if fmt == "v" else "")
+    guion = _guion(bloques, titulo, nombre_seccion, con_tiempos)
+    if not con_tiempos:
+        st.download_button("Descargar guion (.txt)", guion, file_name=f"{base}_guion.txt", mime="text/plain",
+                           icon=":material/description:", type="primary", width="stretch", key="rw_d_guion")
+        st.caption("Sin timecodes no se puede armar el XML: subí el audio o pegá un .srt para tener los tiempos.")
+        return
+    c1, c2, c3 = st.columns([1.4, 0.8, 1.4], vertical_alignment="bottom")
+    with c1:
+        crudo = st.text_input("Nombre del crudo", key="rw_crudo", placeholder="Ej.: C0002.MP4",
+                              help="El archivo original de la cámara: Premiere lo pide al abrir el XML y lo vincula "
+                                   "por este nombre («Vincular medios»).")
+    with c2:
+        fps_txt = st.selectbox("Cuadros por segundo", list(FPS), key="rw_fps")
+    with c3:
+        res_txt = st.selectbox("Resolución del crudo", list(RESOLUCIONES), key="rw_res",
+                               help="La del archivo de cámara. La secuencia sale en 1920 × 1080 (horizontal) o "
+                                    "1080 × 1920 (vertical) y el crudo se escala para llenar el cuadro.")
+    crudo = (crudo or "").strip() or f"{titulo}.mp4"
+    fps = FPS[fps_txt]
+    ancho, alto = RESOLUCIONES[res_txt]
+    pre = ed.preset(seccion)
+    marca = False
+    if pre.get("intro") or pre.get("outro"):
+        marca = st.toggle(f"Incluir la intro y el outro de {nombre_seccion}", value=True, key="rw_marca",
+                          help="Premiere también los pide al abrir el XML: bajalos del kit de marca (paso 1) y "
+                               "ubicalos con «Vincular medios».")
+    try:
+        xml = ed.xml_premiere(bloques, pre, None, secuencia, formato=fmt,
+                              fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
+                                      "duracion": max(b["out_s"] for b in bloques) + 1, "marca": marca})
+    except ed.ErrorEditor as e:
+        st.warning(str(e))
+        return
+    lado = "1920 × 1080" if fmt == "h" else "1080 × 1920"
+    st.download_button(f"Descargar XML para Premiere / DaVinci · {lado}", xml, file_name=f"{base}.xml",
+                       mime="application/xml", icon=":material/movie:", type="primary", width="stretch",
+                       key="rw_d_xml")
+    st.download_button("Descargar guía / SRT para CapCut", ed.srt_capcut(bloques, titulo),
+                       file_name=f"{base}_capcut.srt", mime="application/x-subrip", icon=":material/subtitles:",
+                       width="stretch", key="rw_d_srt")
+    st.caption(f"**Premiere / DaVinci:** Archivo → Importar → el .xml: aparece la secuencia «{secuencia}». Cuando lo "
+               "pida, ubicá el crudo («Vincular medios»). **CapCut no lee XML;** usá el SRT y los timecodes para "
+               "cortar en segundos: importá el .srt sobre el crudo y cada subtítulo marca un bloque.")
+    with st.expander("Más archivos (guion, EDL, timecodes y cortes para el editor local)", icon=":material/folder_zip:"):
         d1, d2, d3, d4 = st.columns(4, gap="small")
-        d1.download_button("XML Premiere", xml, file_name=f"{base}.xml", mime="application/xml",
-                           icon=":material/movie:", width="stretch", key="rw_d_xml")
-        d2.download_button("EDL (Premiere / DaVinci)", ed.edl(bloques, fps, crudo, base), file_name=f"{base}.edl",
-                           mime="text/plain", icon=":material/list:", width="stretch", key="rw_d_edl")
+        d1.download_button("Guion (.txt)", guion, file_name=f"{base}_guion.txt", mime="text/plain",
+                           icon=":material/description:", width="stretch", key="rw_d_guion")
+        d2.download_button("EDL", ed.edl(bloques, fps, crudo, base), file_name=f"{base}.edl", mime="text/plain",
+                           icon=":material/list:", width="stretch", key="rw_d_edl")
         d3.download_button("Timecodes (.csv)", _csv(bloques, fps), file_name=f"{base}_timecodes.csv",
                            mime="text/csv", icon=":material/table:", width="stretch", key="rw_d_csv")
-        d4.download_button("Cortes para la app local", _cortes_json(bloques, seccion, crudo),
-                           file_name=f"{base}_cortes.json", mime="application/json", icon=":material/upload_file:",
-                           width="stretch", key="rw_d_json")
-        st.caption("**Premiere:** Archivo → Importar → el .xml y, cuando lo pida, ubicá el crudo («Vincular medios»). "
-                   "**CapCut:** no importa XML ni EDL: usá el .csv de timecodes para marcar los cortes. "
-                   "**App local:** el .json se importa en Recorte rápido sobre el crudo y de ahí sale preview o master.")
+        d4.download_button("Cortes (.json)", _cortes_json(bloques, seccion, crudo), file_name=f"{base}_cortes.json",
+                           mime="application/json", icon=":material/upload_file:", width="stretch", key="rw_d_json")
+        st.caption("El .json se importa en el editor local («Importar cortes de la web») sobre el crudo.")

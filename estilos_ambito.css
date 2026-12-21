@@ -1342,3 +1342,12 @@ html:not([data-modo="dark"]) :is(.st-key-rr_paso1,.st-key-rr_paso3) .stButton bu
 .st-key-rr_b_todo button { min-height:52px; font-size:16px; }
 .amb-rw-admin { margin:10px 0 4px; padding:9px 12px; border-left:3px solid #022AAA; background:#EEF2FF; border-radius:0 8px 8px 0; color:#0F172A; font-size:13.5px; line-height:1.45; }
 html[data-modo="dark"] .amb-rw-admin { background:rgba(96,165,250,.12); border-left-color:#60A5FA; color:#E2E8F0; }
+
+/* ---------- Recorte rápido web: 3 pasos a todo ancho ---------- */
+.amb-rw-paso-cab { display:flex; gap:12px; align-items:center; margin:0 0 4px; }
+.amb-rw-paso-cab > b { flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:#022AAA; color:#FFFFFF; font:800 15px/1 var(--sans); }
+.amb-rw-paso-cab strong { display:block; font:800 1.02rem/1.25 var(--sans); color:var(--titulo); }
+.amb-rw-paso-cab small { display:block; font:500 .84rem/1.3 var(--sans); color:var(--tx2); }
+html:not([data-modo="dark"]) :is(.st-key-rw_p1,.st-key-rw_p2,.st-key-rw_p3) { background:#FFFFFF; border-color:#DCE3F0 !important; }
+html[data-modo="dark"] .amb-rw-paso-cab > b { background:#60A5FA; color:#0B1326; }
+.st-key-rw_d_xml button, .st-key-rw_xml_off button { min-height:52px; font-size:16px; }
