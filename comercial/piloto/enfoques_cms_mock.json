@@ -1,11 +1,27 @@
 {
-  "_descripcion": "Mock del feed del CMS de ambito.com filtrado por el tag «enfoques». Contenido de ejemplo para el piloto: los textos, fechas e imágenes los reemplaza el CMS real.",
-  "_campos_obligatorios": ["id", "titulo", "volanta", "bajada", "fecha", "autor", "imagen_url", "video_url", "categoria", "es_destacada"],
-  "_campos_opcionales": ["url", "tipo", "duracion", "formato", "tags"],
+  "_descripcion": "Datos de ejemplo de la sub-sección Enfoques (micrositio propio, sin CMS de terceros ni publicidad). Cada bloque de la página sale de una clave de este archivo: reemplazar los textos, fechas e imágenes por los reales.",
+  "_campos_obligatorios": [
+    "id",
+    "titulo",
+    "volanta",
+    "bajada",
+    "fecha",
+    "imagen_url",
+    "categoria",
+    "es_destacada"
+  ],
+  "_campos_opcionales": [
+    "url",
+    "tipo",
+    "video_url",
+    "duracion",
+    "formato",
+    "tags",
+    "galeria"
+  ],
   "fuente": {
-    "endpoint_sugerido": "/api/v1/notas?tag=enfoques&limite=20",
     "tag": "enfoques",
-    "actualizado": "2026-12-17T09:00:00-03:00"
+    "actualizado": "2026-12-21T09:00:00-03:00"
   },
   "notas": [
     {
@@ -14,14 +30,35 @@
       "volanta": "Ciclo de encuentros",
       "bajada": "Ámbito presenta un ciclo de paneles presenciales con referentes de la economía, la energía, las finanzas y la innovación, con cobertura periodística antes, durante y después de cada encuentro.",
       "fecha": "2026-12-17T08:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/debate.jpg",
-      "video_url": "video/enfoques_youtube.mp4",
+      "video_url": "",
       "categoria": "Encuentros 2027",
       "es_destacada": true,
       "url": "/enfoques/enfoques-2027-diez-encuentros-agenda-economica-n0001",
       "tipo": "nota",
-      "tags": ["enfoques", "encuentros", "agenda 2027"]
+      "tags": [
+        "enfoques",
+        "encuentros",
+        "agenda 2027"
+      ],
+      "galeria": [
+        {
+          "src": "img/debate.jpg",
+          "epigrafe": "Un panel de Enfoques en el estudio de Ámbito."
+        },
+        {
+          "src": "img/sala.jpg",
+          "epigrafe": "La sala, antes de la apertura de un encuentro."
+        },
+        {
+          "src": "img/experiencia.jpg",
+          "epigrafe": "Cada encuentro se transmite en vivo y queda en video."
+        },
+        {
+          "src": "img/video_panel.jpg",
+          "epigrafe": "Los paneles se graban para la cobertura posterior."
+        }
+      ]
     },
     {
       "id": "enf-0002",
@@ -29,14 +66,16 @@
       "volanta": "5 de mayo",
       "bajada": "Mercado de capitales, crédito y asignación de capital: los ejes del primer panel financiero del ciclo.",
       "fecha": "2026-12-16T18:30:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_finanzas.jpg",
       "video_url": "",
       "categoria": "Finanzas",
       "es_destacada": false,
       "url": "/enfoques/finanzas-inversiones-credito-corporativo-n0002",
       "tipo": "nota",
-      "tags": ["enfoques", "finanzas"]
+      "tags": [
+        "enfoques",
+        "finanzas"
+      ]
     },
     {
       "id": "enf-0003",
@@ -44,14 +83,16 @@
       "volanta": "23 de junio",
       "bajada": "Talento, automatización y nuevos modelos de negocio, en el panel dedicado a la transformación digital.",
       "fecha": "2026-12-16T12:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_ia.jpg",
       "video_url": "",
       "categoria": "IA & Innovación",
       "es_destacada": false,
       "url": "/enfoques/innovacion-ia-productividad-n0003",
       "tipo": "nota",
-      "tags": ["enfoques", "ia"]
+      "tags": [
+        "enfoques",
+        "ia"
+      ]
     },
     {
       "id": "enf-0004",
@@ -59,14 +100,16 @@
       "volanta": "30 de septiembre",
       "bajada": "Infraestructura energética y el rol de la Argentina en la transición, con operadoras, mineras e inversores.",
       "fecha": "2026-12-15T17:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_energia.jpg",
       "video_url": "",
       "categoria": "Energía",
       "es_destacada": false,
       "url": "/enfoques/energia-mineria-transicion-n0004",
       "tipo": "nota",
-      "tags": ["enfoques", "energía"]
+      "tags": [
+        "enfoques",
+        "energía"
+      ]
     },
     {
       "id": "enf-0005",
@@ -74,7 +117,6 @@
       "volanta": "Video",
       "bajada": "La conversación completa, con las preguntas del público.",
       "fecha": "2026-12-14T20:00:00-03:00",
-      "autor": "Ámbito Video",
       "imagen_url": "img/video_panel.jpg",
       "video_url": "video/enfoques_youtube.mp4",
       "categoria": "Videos",
@@ -83,7 +125,10 @@
       "tipo": "video",
       "duracion": "0:12",
       "formato": "16:9",
-      "tags": ["enfoques", "video"]
+      "tags": [
+        "enfoques",
+        "video"
+      ]
     },
     {
       "id": "enf-0006",
@@ -91,7 +136,6 @@
       "volanta": "Reel",
       "bajada": "El resumen vertical para redes, en menos de un minuto.",
       "fecha": "2026-12-14T19:00:00-03:00",
-      "autor": "Ámbito Video",
       "imagen_url": "img/video_reel.jpg",
       "video_url": "video/enfoques_redes.mp4",
       "categoria": "Videos",
@@ -100,7 +144,11 @@
       "tipo": "video",
       "duracion": "0:12",
       "formato": "9:16",
-      "tags": ["enfoques", "video", "reel"]
+      "tags": [
+        "enfoques",
+        "video",
+        "reel"
+      ]
     },
     {
       "id": "enf-0007",
@@ -108,7 +156,6 @@
       "volanta": "Entrevistas",
       "bajada": "Detrás de escena de una grabación de Ámbito Debate.",
       "fecha": "2026-12-13T11:00:00-03:00",
-      "autor": "Ámbito Video",
       "imagen_url": "img/sala.jpg",
       "video_url": "video/enfoques_youtube.mp4",
       "categoria": "Entrevistas",
@@ -117,7 +164,10 @@
       "tipo": "video",
       "duracion": "0:12",
       "formato": "16:9",
-      "tags": ["enfoques", "entrevista"]
+      "tags": [
+        "enfoques",
+        "entrevista"
+      ]
     },
     {
       "id": "enf-0008",
@@ -125,7 +175,6 @@
       "volanta": "Producción",
       "bajada": "Luces, cámaras y streaming: el despliegue técnico de cada panel.",
       "fecha": "2026-12-12T16:00:00-03:00",
-      "autor": "Ámbito Video",
       "imagen_url": "img/experiencia.jpg",
       "video_url": "video/enfoques_redes.mp4",
       "categoria": "Videos",
@@ -134,7 +183,10 @@
       "tipo": "video",
       "duracion": "0:12",
       "formato": "9:16",
-      "tags": ["enfoques", "video"]
+      "tags": [
+        "enfoques",
+        "video"
+      ]
     },
     {
       "id": "enf-0009",
@@ -142,14 +194,17 @@
       "volanta": "12 de agosto",
       "bajada": "Infraestructura de carga y transición energética aplicada al transporte.",
       "fecha": "2026-12-11T10:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_negocios.jpg",
       "video_url": "",
       "categoria": "Energía",
       "es_destacada": false,
       "url": "/enfoques/movilidad-sostenible-n0009",
       "tipo": "nota",
-      "tags": ["enfoques", "energía", "movilidad"]
+      "tags": [
+        "enfoques",
+        "energía",
+        "movilidad"
+      ]
     },
     {
       "id": "enf-0010",
@@ -157,14 +212,16 @@
       "volanta": "15 de abril",
       "bajada": "Descarbonización y economía circular, en el encuentro que abre el ciclo.",
       "fecha": "2026-12-10T10:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_energia.jpg",
       "video_url": "",
       "categoria": "Energía",
       "es_destacada": false,
       "url": "/enfoques/futuro-sostenible-esg-n0010",
       "tipo": "nota",
-      "tags": ["enfoques", "sustentabilidad"]
+      "tags": [
+        "enfoques",
+        "sustentabilidad"
+      ]
     },
     {
       "id": "enf-0011",
@@ -172,14 +229,17 @@
       "volanta": "19 de mayo",
       "bajada": "La gestión de la incertidumbre en la industria aseguradora.",
       "fecha": "2026-12-09T10:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_finanzas.jpg",
       "video_url": "",
       "categoria": "Finanzas",
       "es_destacada": false,
       "url": "/enfoques/riesgos-seguros-n0011",
       "tipo": "nota",
-      "tags": ["enfoques", "finanzas", "seguros"]
+      "tags": [
+        "enfoques",
+        "finanzas",
+        "seguros"
+      ]
     },
     {
       "id": "enf-0012",
@@ -187,33 +247,214 @@
       "volanta": "17 de noviembre",
       "bajada": "Los principales referentes empresariales, en el encuentro final del año.",
       "fecha": "2026-12-08T10:00:00-03:00",
-      "autor": "Redacción Ámbito",
       "imagen_url": "img/eje_ia.jpg",
       "video_url": "",
       "categoria": "IA & Innovación",
       "es_destacada": false,
       "url": "/enfoques/cita-de-ceos-n0012",
       "tipo": "nota",
-      "tags": ["enfoques", "ceos"]
+      "tags": [
+        "enfoques",
+        "ceos"
+      ]
     }
   ],
   "encuentros": [
-    {"fecha": "2027-04-15", "nombre": "Futuro Sostenible", "eje": "Sostenibilidad y futuro"},
-    {"fecha": "2027-04-22", "nombre": "CannaB2B", "eje": "Estrategia y negocios"},
-    {"fecha": "2027-05-05", "nombre": "Finanzas & Inversiones", "eje": "Estrategia y negocios"},
-    {"fecha": "2027-05-19", "nombre": "Riesgos & Seguros", "eje": "Estrategia y negocios"},
-    {"fecha": "2027-06-09", "nombre": "Turismo 360°", "eje": "Estrategia y negocios"},
-    {"fecha": "2027-06-23", "nombre": "Innovación & IA", "eje": "Sostenibilidad y futuro"},
-    {"fecha": "2027-08-12", "nombre": "Movilidad Sostenible", "eje": "Sostenibilidad y futuro"},
-    {"fecha": "2027-09-09", "nombre": "Real Estate", "eje": "Estrategia y negocios"},
-    {"fecha": "2027-09-30", "nombre": "Energía & Minería", "eje": "Sostenibilidad y futuro"},
-    {"fecha": "2027-11-17", "nombre": "Cita de CEOs", "eje": "Estrategia y negocios"}
+    {
+      "fecha": "2027-04-15",
+      "nombre": "Futuro Sostenible",
+      "eje": "Sostenibilidad y futuro",
+      "descripcion": "Estrategias ESG, descarbonización, economía circular y nuevos estándares para acceder a financiamiento verde.",
+      "publico": "Directores de sustentabilidad, asuntos corporativos y finanzas; inversores de impacto y referentes institucionales.",
+      "temas": [
+        "Estrategias ESG",
+        "Descarbonización",
+        "Economía circular",
+        "Nuevos estándares"
+      ],
+      "relacionadas": [
+        "enf-0010",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-04-22",
+      "nombre": "CannaB2B",
+      "eje": "Estrategia y negocios",
+      "descripcion": "Marco regulatorio, desarrollo productivo, biotecnología y oportunidades de exportación de una industria en expansión.",
+      "publico": "Empresas de la cadena productiva, laboratorios, inversores, especialistas regulatorios y funcionarios del sector.",
+      "temas": [
+        "Marco regulatorio",
+        "Desarrollo productivo",
+        "Biotecnología",
+        "Oportunidades de exportación"
+      ],
+      "relacionadas": [
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-05-05",
+      "nombre": "Finanzas & Inversiones",
+      "eje": "Estrategia y negocios",
+      "descripcion": "Mercado de capitales, crédito corporativo, coyuntura macroeconómica y asignación de capital para 2027.",
+      "publico": "CFOs, bancos, sociedades de bolsa, fondos de inversión, aseguradoras y family offices.",
+      "temas": [
+        "Mercado de capitales",
+        "Crédito corporativo",
+        "Coyuntura macroeconómica",
+        "Asignación de capital"
+      ],
+      "relacionadas": [
+        "enf-0002",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-05-19",
+      "nombre": "Riesgos & Seguros",
+      "eje": "Estrategia y negocios",
+      "descripcion": "Gestión de la incertidumbre, ciberseguridad, cobertura climática y transformación digital de la industria aseguradora.",
+      "publico": "Aseguradoras, brokers, gerentes de riesgo, áreas legales y de tecnología de grandes empresas.",
+      "temas": [
+        "Gestión de la incertidumbre",
+        "Ciberseguridad",
+        "Cobertura climática",
+        "Transformación digital"
+      ],
+      "relacionadas": [
+        "enf-0011",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-06-09",
+      "nombre": "Turismo 360°",
+      "eje": "Estrategia y negocios",
+      "descripcion": "Conectividad, inversión hotelera, experiencias de alto valor y posicionamiento internacional de los destinos argentinos.",
+      "publico": "Cadenas hoteleras, aerolíneas, operadores, desarrolladores y organismos de promoción turística.",
+      "temas": [
+        "Conectividad",
+        "Inversión hotelera",
+        "Experiencias de alto valor",
+        "Posicionamiento internacional"
+      ],
+      "relacionadas": [
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-06-23",
+      "nombre": "Innovación & IA",
+      "eje": "Sostenibilidad y futuro",
+      "descripcion": "Inteligencia artificial aplicada a la productividad, talento, automatización y nuevos modelos de negocio.",
+      "publico": "CEOs, CTOs, líderes de transformación digital, startups, fondos de capital emprendedor y academia.",
+      "temas": [
+        "Inteligencia artificial",
+        "Talento",
+        "Automatización",
+        "Nuevos modelos de negocio"
+      ],
+      "relacionadas": [
+        "enf-0003",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-08-12",
+      "nombre": "Movilidad Sostenible",
+      "eje": "Sostenibilidad y futuro",
+      "descripcion": "Electromovilidad, logística eficiente, infraestructura de carga y transición energética aplicada al transporte.",
+      "publico": "Automotrices, empresas de logística, energía e infraestructura, flotas corporativas y gobiernos locales.",
+      "temas": [
+        "Electromovilidad",
+        "Logística eficiente",
+        "Infraestructura de carga",
+        "Transición energética"
+      ],
+      "relacionadas": [
+        "enf-0009",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-09-09",
+      "nombre": "Real Estate",
+      "eje": "Estrategia y negocios",
+      "descripcion": "Desarrollos urbanos, crédito hipotecario, costos de construcción y nuevas demandas de espacios corporativos y residenciales.",
+      "publico": "Desarrolladores, constructoras, bancos, brokers inmobiliarios, inversores y estudios de arquitectura.",
+      "temas": [
+        "Desarrollos urbanos",
+        "Crédito hipotecario",
+        "Costos de construcción",
+        "Espacios corporativos y residenciales"
+      ],
+      "relacionadas": [
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-09-30",
+      "nombre": "Energía & Minería",
+      "eje": "Sostenibilidad y futuro",
+      "descripcion": "Vaca Muerta, litio, cobre, infraestructura energética y el rol de la Argentina en la transición global.",
+      "publico": "Operadoras, mineras, proveedores de servicios, inversores, cámaras sectoriales y funcionarios provinciales.",
+      "temas": [
+        "Vaca Muerta",
+        "Litio",
+        "Cobre",
+        "Infraestructura energética",
+        "Transición global"
+      ],
+      "relacionadas": [
+        "enf-0004",
+        "enf-0005"
+      ]
+    },
+    {
+      "fecha": "2027-11-17",
+      "nombre": "Cita de CEOs",
+      "eje": "Estrategia y negocios",
+      "descripcion": "El encuentro de cierre con los principales referentes empresariales para proyectar la agenda económica 2028.",
+      "publico": "CEOs y presidentes de compañías líderes de distintas industrias.",
+      "temas": [
+        "Referentes empresariales",
+        "Agenda económica 2028"
+      ],
+      "relacionadas": [
+        "enf-0012",
+        "enf-0005"
+      ]
+    }
   ],
-  "ads": [
-    {"id": "div-gpt-ad-enfoques-top", "formato": "Leaderboard", "desktop": [970, 90], "mobile": [320, 50], "ubicacion": "Debajo de la navegación"},
-    {"id": "div-gpt-ad-enfoques-mrec", "formato": "MREC", "desktop": [300, 250], "mobile": [300, 250], "ubicacion": "Columna lateral del bloque principal"},
-    {"id": "div-gpt-ad-enfoques-mid", "formato": "Leaderboard", "desktop": [728, 90], "mobile": [320, 100], "ubicacion": "Entre Videos y Ejes"},
-    {"id": "div-gpt-ad-enfoques-halfpage", "formato": "Half-page", "desktop": [300, 600], "mobile": null, "ubicacion": "Columna lateral de Ejes (solo desktop)"},
-    {"id": "div-gpt-ad-enfoques-sponsor", "formato": "Zócalo sponsor", "desktop": [728, 90], "mobile": [320, 50], "ubicacion": "Fijo abajo, con cierre"}
-  ]
+  "_bloques": {
+    "notas": "Notas y videos. La de es_destacada=true va arriba; si trae «galeria», se muestra como carrusel de fotos.",
+    "destacado_vertical": "Bloque asimétrico: texto y dos fotos a la izquierda, video vertical 9:16 a la derecha.",
+    "encuentros": "Agenda 2027. «relacionadas» son ids de notas que aparecen en el panel de detalle."
+  },
+  "destacado_vertical": {
+    "id": "enf-v01",
+    "volanta": "Cápsulas verticales",
+    "titulo": "Tres ideas para leer la agenda 2027, en menos de un minuto",
+    "bajada": "Las cápsulas verticales de Enfoques resumen cada encuentro en el formato que se mira en el celular: una idea por plano, con los protagonistas y sus datos clave.",
+    "texto": "Se publican antes del encuentro para presentar el tema, durante la transmisión con los mejores momentos y después, con las conclusiones.",
+    "fotos": [
+      {
+        "src": "img/experiencia.jpg",
+        "epigrafe": "La grabación de una cápsula en el set."
+      },
+      {
+        "src": "img/sala.jpg",
+        "epigrafe": "Cada panel suma piezas para redes."
+      }
+    ],
+    "video": {
+      "src": "video/enfoques_redes.mp4",
+      "poster": "img/video_reel.jpg",
+      "etiqueta": "Enfoques · Cápsula",
+      "titulo": "Agenda 2027 en tres ideas",
+      "duracion": "0:12"
+    },
+    "url": "/enfoques/capsula-agenda-2027-n0006"
+  }
 }

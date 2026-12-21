@@ -561,22 +561,22 @@ def _landing_enfoques() -> None:
     </div>
   </div>
 </div>""")
-    # tarjeta hermana: el piloto periodístico (CMS y publicidad) para revisar con Sistemas
+    # tarjeta hermana: el piloto del micrositio de Enfoques (diseño propio, sin publicidad)
     pu = h.escape(f"{_base_url()}{PILOTO_RUTA}", quote=True)
     feed = h.escape(f"{_base_url()}{PILOTO_RUTA}enfoques_cms_mock.json", quote=True)
     st.html(f"""<div class="amb-lp amb-lp-piloto">
   <div class="amb-lp-wire" aria-hidden="true"><i class="cab"></i><i class="nota"></i><i class="lat"></i><i class="ad"></i><i class="ad2"></i></div>
   <div class="amb-lp-grid">
     <div class="amb-lp-texto">
-      <span class="amb-lp-volanta">Piloto editorial · Sistemas &amp; CMS</span>
+      <span class="amb-lp-volanta">Piloto editorial · Micrositio</span>
       <p class="amb-lp-tit">La sección <span class="brand-enfoque">Enfoques</span> dentro de ambito.com</p>
-      <p class="amb-lp-bajada">Vista previa periodística con los espacios de publicidad y los campos del CMS marcados, para revisar con Sistemas.</p>
+      <p class="amb-lp-bajada">Página propia de la sección, sin publicidad: galería en la nota principal, cápsulas verticales y agenda interactiva.</p>
     </div>
     <div class="amb-lp-acciones">
       <a class="amb-lp-btn pri" href="{pu}" target="_blank" rel="noopener">Abrir Piloto Editorial <span aria-hidden="true">↗</span></a>
       <div class="amb-lp-par">
         <button type="button" class="amb-lp-btn sec" data-amb-copiar="{pu}">Copiar link del piloto</button>
-        <a class="amb-lp-btn sec" href="{feed}" target="_blank" rel="noopener">Ver feed JSON (CMS)</a>
+        <a class="amb-lp-btn sec" href="{feed}" target="_blank" rel="noopener">Ver datos (JSON)</a>
       </div>
     </div>
   </div>
