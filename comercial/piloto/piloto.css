@@ -117,9 +117,9 @@ figure{margin:0}
 .vertical-txt .tit{font-size:clamp(28px,2.6vw,40px);line-height:1.1}
 .vertical-txt .bajada{font-size:18px}
 .vertical-txt .texto{margin:12px 0 0;color:var(--tinta2);font:400 16px/1.55 var(--sans)}
-.vertical-fotos{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:24px}
-.vertical-fotos figure:last-child{margin-top:44px}
-.vertical-fotos .media{aspect-ratio:4/5}
+.vertical-fotos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px;align-items:start}
+.vertical-fotos .media{aspect-ratio:1/1}
+.vertical-fotos .media img{width:100%;height:100%;object-fit:cover}
 .vertical-fotos figcaption{margin-top:7px;font:400 12px/1.4 var(--sans);color:var(--gris)}
 .reel{position:relative;aspect-ratio:9/16;background:#0B0B0B;overflow:hidden;border-radius:4px}
 .reel video{width:100%;height:100%;object-fit:cover;display:block}
@@ -138,14 +138,18 @@ figure{margin:0}
 .videos .tit{font-size:18px;line-height:1.25}
 
 /* ---------- ejes: tres columnas simétricas a ancho completo ---------- */
-.ejes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.eje{padding-inline:24px;border-left:1px solid var(--regla)}
+.ejes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:0}
+.eje{display:grid;grid-row:span 6;grid-template-rows:subgrid;align-content:start;padding-inline:24px;border-left:1px solid var(--regla)}
+.eje .prin{display:contents}
+.eje .volanta{margin:0 0 8px}
+.eje .bajada{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .eje:first-child{padding-left:0;border-left:0}
 .eje:last-child{padding-right:0}
 .eje h3{margin:0 0 14px;font:600 italic 22px/1.1 var(--serif);color:var(--cobalto)}
-.eje .media{margin-bottom:12px}
+.eje .media{margin-bottom:14px;aspect-ratio:1/1}
+.eje .media img{width:100%;height:100%;object-fit:cover}
 .eje .prin .tit{font-size:21px;line-height:1.22}
-.eje ul{list-style:none;margin:16px 0 0;padding:0}
+.eje ul{list-style:none;margin:16px 0 0;padding:0;align-self:start}
 .eje li{padding-block:12px;border-top:1px solid var(--regla)}
 .eje li .tit{font-size:16px;line-height:1.3}
 
@@ -166,13 +170,14 @@ figure{margin:0}
 .agenda{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px;border-top:1px solid var(--regla)}
 .agenda li{border-bottom:1px solid var(--regla)}
 .agenda li[hidden]{display:none}
-.agenda button{width:100%;display:grid;grid-template-columns:118px minmax(0,1fr) 16px;align-items:center;gap:12px;padding:18px 4px 18px 0;text-align:left;transition:background .2s,padding .2s}
+.agenda button{width:100%;min-height:82px;display:grid;grid-template-columns:100px minmax(0,1fr) 16px;align-items:center;gap:12px;padding:14px 4px 14px 0;text-align:left;transition:background .2s,padding .2s}
 .agenda button:hover{background:var(--papel);padding-left:10px}
-.agenda strong{display:block;font:600 18px/1.2 var(--serif)}
-.agenda .eje-txt{display:block;margin-top:4px;font:400 12px/1.3 var(--sans);color:var(--gris)}
+.agenda .nombre{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
+.agenda strong{display:block;min-width:0;font:600 18px/1.2 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agenda .eje-txt{display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.3 var(--sans);color:var(--gris)}
 .agenda .flecha{color:var(--cobalto);font-weight:700;opacity:.5;transition:opacity .2s,transform .2s}
 .agenda button:hover .flecha{opacity:1;transform:translateX(3px)}
-.agenda li.es-proximo strong::after{content:"Próximo";margin-left:8px;padding:2px 6px;vertical-align:3px;background:var(--cobalto);color:#fff;font:700 9px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase}
+.agenda .badge{flex:none;padding:3px 5px;background:var(--cobalto);color:#fff;font:700 9px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase}
 .agenda-vacia{padding:18px 0;color:var(--gris)}
 
 /* ---------- panel lateral de detalle ---------- */
@@ -251,7 +256,6 @@ body.cargando main,body.cargando .pie{visibility:hidden}
   .secundarias article,.secundarias article+article{padding:0 0 18px;border-left:0}
   .cab-izq .lupa{display:none}
   .gal-cont{display:none}
-  .vertical-fotos figure:last-child{margin-top:24px}
 }
 @media (max-width:360px){.ir-ambito{font-size:0;gap:0;padding:0 8px 8px}.cab-logo img{height:15px}}
 @media (prefers-reduced-motion:reduce){
@@ -260,3 +264,33 @@ body.cargando main,body.cargando .pie{visibility:hidden}
 }
 .d-fecha{display:flex;align-items:baseline;gap:12px}
 .d-fecha .anio{font:900 13px/1 var(--sans);letter-spacing:.14em;color:var(--gris)}
+
+/* ---------- menú lateral (botón ≡) ---------- */
+.menu{position:fixed;z-index:41;top:0;left:0;bottom:0;width:min(340px,88%);background:var(--cobalto);color:#fff;display:flex;flex-direction:column;
+  transform:translateX(-100%);transition:transform .32s cubic-bezier(.2,.7,.2,1);outline:none;box-shadow:18px 0 40px rgba(0,0,0,.2)}
+.menu.visible{transform:none}
+.menu-tope{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 22px;border-bottom:1px solid rgba(255,255,255,.18)}
+.menu-tope img{height:20px;width:auto}
+.menu .cerrar{color:#fff;border-color:rgba(255,255,255,.4)}
+.menu .cerrar:hover{border-color:#fff}
+.menu nav ul{list-style:none;margin:0;padding:10px 0}
+.menu nav a{display:flex;align-items:center;justify-content:space-between;padding:15px 22px;font:700 15px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;transition:background .2s,padding .2s}
+.menu nav a::after{content:"→";opacity:.5;transition:opacity .2s,transform .2s}
+.menu nav a:hover{background:rgba(255,255,255,.08);padding-left:28px}
+.menu nav a:hover::after{opacity:1;transform:translateX(3px)}
+.menu-pie{margin-top:auto;padding:20px 22px 26px;border-top:1px solid rgba(255,255,255,.18)}
+.menu-pie a{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;background:#fff;color:var(--cobalto);font:700 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase}
+.menu-pie .marca{display:block;width:72px;height:20px;background:var(--cobalto);-webkit-mask:url(img/ambito_blanco.png) center/contain no-repeat;mask:url(img/ambito_blanco.png) center/contain no-repeat}
+.menu-pie p{margin:12px 0 0;font:400 12px/1.4 var(--sans);color:#C9D4FF;text-align:center}
+/* ejes: columnas exactamente del mismo ancho (separación fija y filete entre columnas) */
+.ejes{column-gap:48px}
+.eje,.eje:first-child,.eje:last-child{padding-inline:0;border-left:0}
+.eje+.eje{position:relative}
+.eje+.eje::before{content:"";position:absolute;left:-24px;top:0;bottom:0;border-left:1px solid var(--regla)}
+@media (max-width:860px){.eje+.eje::before{display:none}.ejes{column-gap:0}}
+/* celular: el nombre puede bajar de línea antes que cortarse; el badge queda pegado al nombre */
+@media (max-width:560px){
+  .agenda button{grid-template-columns:86px minmax(0,1fr) 14px;min-height:76px}
+  .agenda .nombre{flex-wrap:wrap;row-gap:4px}
+  .agenda strong{white-space:normal;overflow:visible}
+}

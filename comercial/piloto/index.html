@@ -18,7 +18,7 @@
 <header class="cab">
   <div class="cab-barra">
     <div class="cab-izq">
-      <button type="button" aria-label="Menú"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
+      <button type="button" id="abrir-menu" aria-label="Abrir el menú" aria-controls="menu" aria-expanded="false"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
       <button type="button" class="lupa" aria-label="Buscar">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
       </button>
@@ -79,6 +79,29 @@
     <span>Una sección de <b>ámbito</b> · El valor de la información</span>
   </div>
 </footer>
+
+<!-- Menú lateral (botón ≡) -->
+<div class="velo" id="velo-menu" hidden></div>
+<aside class="menu" id="menu" role="dialog" aria-modal="true" aria-label="Menú de Enfoques" hidden tabindex="-1">
+  <div class="menu-tope">
+    <img src="img/enfoques_blanco.svg" alt="Enfoques" width="174" height="20">
+    <button type="button" class="cerrar" id="cerrar-menu" aria-label="Cerrar el menú">✕</button>
+  </div>
+  <nav aria-label="Accesos de Enfoques">
+    <ul>
+      <li><a href="#portada">Portada</a></li>
+      <li><a href="#ejes">Encuentros 2027</a></li>
+      <li><a href="#videos" data-filtro="Entrevistas">Entrevistas</a></li>
+      <li><a href="#videos" data-filtro="todos">Videos</a></li>
+      <li><a href="#agenda">Agenda</a></li>
+      <li><a href="#capsulas">Cápsulas</a></li>
+    </ul>
+  </nav>
+  <div class="menu-pie">
+    <a href="https://www.ambito.com/" target="_blank" rel="noopener">Volver a <span class="marca" role="img" aria-label="ámbito"></span></a>
+    <p>El valor de la información</p>
+  </div>
+</aside>
 
 <!-- Panel de detalle de un encuentro -->
 <div class="velo" id="velo" hidden></div>

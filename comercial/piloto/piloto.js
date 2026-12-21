@@ -281,9 +281,12 @@
   var EJES = ['Energía', 'IA & Innovación', 'Finanzas'];
   function ejes(notas) {
     var caja = $('#lista-ejes');
-    EJES.forEach(function (eje) {
-      var del = notas.filter(function (x) { return x.categoria === eje && x.tipo !== 'video'; });
-      if (!del.length) return;
+    var grupos = EJES.map(function (eje) { return notas.filter(function (x) { return x.categoria === eje && x.tipo !== 'video'; }); })
+      .filter(function (g) { return g.length; });
+    // todas las columnas muestran la misma cantidad de títulos en la lista: quedan parejas
+    var enLista = Math.min(3, Math.min.apply(null, grupos.map(function (g) { return g.length - 1; })));
+    grupos.forEach(function (del) {
+      var eje = del[0].categoria;
       var prin = del[0];
       caja.appendChild(h('section', { class: 'eje aparece', 'aria-label': eje }, [
         h('h3', { text: eje }),
@@ -291,7 +294,7 @@
           imagen(prin.imagen_url, ''), h('span', { class: 'volanta', text: prin.volanta }),
           enlace(prin, [h('h4', { class: 'tit', text: prin.titulo })]), h('p', { class: 'bajada', text: prin.bajada })
         ]),
-        h('ul', {}, del.slice(1, 4).map(function (n) {
+        h('ul', {}, del.slice(1, 1 + enLista).map(function (n) {
           return h('li', { class: 'pieza', 'data-id': n.id }, [enlace(n, [h('span', { class: 'tit', text: n.titulo })])]);
         }))
       ]));
@@ -325,7 +328,8 @@
     if (!visibles.length) { caja.appendChild(h('li', { class: 'agenda-vacia', text: 'No hay encuentros para este eje.' })); return; }
     visibles.forEach(function (e) {
       var b = h('button', { type: 'button', 'aria-label': e.nombre + ', ' + partes(e.fecha).d + ' de ' + MESES[partes(e.fecha).m - 1] + '. Ver el detalle.' }, [
-        fechaLinea(e.fecha), h('span', {}, [h('strong', { text: e.nombre }), h('span', { class: 'eje-txt', text: e.eje })]),
+        fechaLinea(e.fecha), h('span', { style: 'min-width:0' }, [h('span', { class: 'nombre' }, [h('strong', { text: e.nombre }),
+          prox && e === prox ? h('span', { class: 'badge', text: 'Próximo' }) : null]), h('span', { class: 'eje-txt', text: e.eje })]),
         h('span', { class: 'flecha', 'aria-hidden': 'true', text: '→' })
       ]);
       b.addEventListener('click', function () { abrir(e, b); });
@@ -406,6 +410,44 @@
     }
   }
 
+  // ---------- menú lateral ----------
+  function menu(notas) {
+    var boton = $('#abrir-menu'), m = $('#menu'), velo = $('#velo-menu');
+    function abrirMenu() {
+      velo.hidden = false; m.hidden = false;
+      document.body.classList.add('panel-abierto');
+      boton.setAttribute('aria-expanded', 'true');
+      requestAnimationFrame(function () { velo.classList.add('visible'); m.classList.add('visible'); });
+      m.focus();
+    }
+    function cerrarMenu(volverFoco) {
+      if (m.hidden) return;
+      velo.classList.remove('visible'); m.classList.remove('visible');
+      document.body.classList.remove('panel-abierto');
+      boton.setAttribute('aria-expanded', 'false');
+      setTimeout(function () { velo.hidden = true; m.hidden = true; }, MOV_REDUCIDO ? 0 : 320);
+      if (volverFoco !== false) boton.focus();
+    }
+    boton.addEventListener('click', abrirMenu);
+    $('#cerrar-menu').addEventListener('click', function () { cerrarMenu(); });
+    velo.addEventListener('click', function () { cerrarMenu(); });
+    $$('nav a', m).forEach(function (a) {
+      a.addEventListener('click', function () {
+        var f = a.getAttribute('data-filtro');
+        if (f) { filtroVideo = f; videos(notas); }
+        cerrarMenu(false);
+      });
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (m.hidden) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); cerrarMenu(); return; }
+      if (ev.key !== 'Tab') return;
+      var f = $$('a[href],button', m);
+      if (ev.shiftKey && (document.activeElement === f[0] || document.activeElement === m)) { ev.preventDefault(); f[f.length - 1].focus(); }
+      else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+    });
+  }
+
   // ---------- links de notas (datos de ejemplo) y navegación ----------
   function enlaces(notas) {
     document.addEventListener('click', function (ev) {
@@ -449,6 +491,7 @@
       ejes(notas);
       agenda();
       enlaces(notas);
+      menu(notas);
       panel();
       apariciones();
       document.body.classList.remove('cargando');
