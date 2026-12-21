@@ -294,3 +294,37 @@ body.cargando main,body.cargando .pie{visibility:hidden}
   .agenda .nombre{flex-wrap:wrap;row-gap:4px}
   .agenda strong{white-space:normal;overflow:visible}
 }
+
+/* ---------- ajustes de alineación y escala ---------- */
+/* videos: el pie (categoría · fecha) queda en la misma línea en todas las tarjetas */
+.videos article{height:100%}
+.videos article>.meta{margin-top:auto;padding-top:2px}
+
+/* cápsulas: el video vertical empata arriba y abajo con el bloque de texto y fotos */
+.vertical{align-items:stretch}
+.vertical .reel{aspect-ratio:auto;height:100%;min-height:520px}
+.vertical .reel video{position:absolute;inset:0}
+
+/* hero: ~20 % más grande (ancho, titular, bajada e imagen) */
+.lead{--lead-max:min(1488px,100vw - 64px);width:var(--lead-max);margin-inline:calc((100% - var(--lead-max))/2)}
+.lead-prin .grid{grid-template-columns:minmax(0,4.2fr) minmax(0,7.8fr);gap:28px}
+.lead-prin .tit{font-size:clamp(31px,2.75vw,42px);line-height:1.12}
+.lead-prin .bajada{font-size:20px;line-height:1.5}
+.lead-prin .volanta{font-size:13px}
+.lead .breve .tit{font-size:22px}
+.lead .breve .media{width:110px}
+.lead .breve .fila{grid-template-columns:minmax(0,1fr) 110px}
+
+@media (max-width:1100px){
+  .lead-prin .grid{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .vertical .reel{aspect-ratio:9/16;height:auto;min-height:0}
+  .lead-prin .tit{font-size:clamp(28px,6.5vw,36px)}
+  .lead-prin .bajada{font-size:18px}
+}
+@media (max-width:560px){
+  .lead .breve .media{width:96px}
+  .lead .breve .fila{grid-template-columns:minmax(0,1fr) 96px}
+}
+@media (max-width:1300px){.lead{width:auto;margin-inline:0}}
