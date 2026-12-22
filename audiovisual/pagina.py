@@ -203,13 +203,35 @@ def _con_marca(pre: dict, io: bool, mosca: bool) -> dict:
     return {**pre, "usar_io": io, "usar_mosca": mosca}
 
 
-def _linea_marca(pre: dict, fmts: list[str]) -> None:
-    """Una línea por formato con los 3 archivos que se van a usar, y aviso si falta alguno."""
+def _tabla_rutas(filas: list[dict]) -> str:
+    """Rutas exactas que va a escribir el XML, con su estado."""
+    from html import escape
+
+    def estado(f: dict) -> str:
+        if f["ruta"] is None:
+            return '<span class="amb-rr-mal">sin carpeta: Premiere va a pedir «Vincular medios»</span>'
+        if f["existe"] is None:
+            return '<span class="amb-rr-dudoso">revisá que esté ahí</span>'
+        return '<span class="amb-rr-ok">está</span>' if f["existe"] else '<span class="amb-rr-mal">no está</span>'
+
+    cuerpo = "".join(f"<tr><td><b>{escape(f['papel'])}</b></td><td><code>{escape(f['ruta'] or f['archivo'])}</code>"
+                     f"</td><td>{estado(f)}</td></tr>" for f in filas)
+    return f'<table class="amb-rr-rutas">{cuerpo}</table>'
+
+
+def _linea_marca(pre: dict, fmts: list[str], video: Path | None = None) -> None:
+    """Una línea por formato con los archivos que se van a usar, su ruta exacta en disco y aviso si falta alguno."""
     for f in fmts:
         linea, avisos = ed.resumen_marca(pre, f)
         st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if f == "v" else "Horizontal"}</b> · {linea}</p>')
+        filas = ed.rutas_xml(pre, f, crudo=video)
+        st.html(_tabla_rutas(filas))
         for a in avisos:
             st.warning(a, icon=":material/warning:")
+        faltan = [x["ruta"] for x in filas if x["existe"] is False]
+        if faltan:
+            st.error("Estos archivos no están en disco y el XML no se va a armar: " + "; ".join(faltan),
+                     icon=":material/error:")
 
 
 FORMATOS = {"h": "Horizontal (16:9)", "v": "Vertical (9:16)", "a": "Ambos"}
@@ -596,7 +618,7 @@ def recorte() -> None:
         st.dataframe([{"#": b["n"], "Rol": b["rol"], "In": ed.tc(b["in_s"]), "Out": ed.tc(b["out_s"]),
                        "Seg.": b["dur_s"], "Qué dice": b["texto"][:140], "Ajustes": "; ".join(b["avisos"])}
                       for b in validos], hide_index=True, width="stretch")
-        _linea_marca(pre, fmts)
+        _linea_marca(pre, fmts, Path(video))
         modo = None
         if st.button("Generar preview y exportar MP4 / XML", icon=":material/rocket_launch:", type="primary",
                      width="stretch", key="rr_b_todo"):

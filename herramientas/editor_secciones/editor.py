@@ -643,6 +643,11 @@ def ruta_windows_real(texto: str) -> str:
     Saca comillas y barras finales; acepta \\ o /. Solo traduce las carpetas de sistema (segundo nivel en adelante
     hasta la carpeta del usuario y sus carpetas estándar), nunca carpetas propias como «Videos» dentro de un proyecto."""
     t = (texto or "").strip().strip('"').strip("'").replace("\\", "/").rstrip("/")
+    # prefijo de rutas largas de Windows (\\?\C:\... o \\?\UNC\servidor\...): Premiere no lo entiende en un pathurl
+    if t.startswith("//?/UNC/"):
+        t = "//" + t[8:]
+    elif t.startswith("//?/") or t.startswith("//./"):
+        t = t[4:]
     if not t:
         return ""
     partes = t.split("/")
@@ -659,6 +664,37 @@ def url_windows(carpeta: str, nombre: str) -> str:
     """pathurl FCP7 para un archivo en otra computadora: file://localhost/C:/Users/.../archivo (codificado)."""
     r = ruta_windows_real(carpeta) + "/" + nombre
     return "file://localhost/" + quote(r, safe="/:")
+
+
+def rutas_xml(pre: dict, formato: str, io: bool | None = None, mosca: bool | None = None,
+              crudo: Path | None = None, web: dict | None = None) -> list[dict]:
+    """La ruta exacta que el XML escribe para cada archivo, en formato Windows: [{"papel", "archivo", "ruta", "existe"}].
+
+    Local (`crudo` = el video): rutas reales en disco y `existe` True / False.
+    Web (`web` = {"nombre", "carpeta_crudo", "carpeta_marca"}): la carpeta que indicó el editor + el nombre; `existe`
+    queda en None porque desde el servidor no se ve la compu del editor. Sin carpeta, `ruta` es None (el XML lleva
+    solo el nombre y Premiere pide «Vincular medios»)."""
+    r = piezas_marca(pre, formato, io, mosca)
+    filas = []
+
+    def fila(papel: str, p: Path | None, carpeta_web: str | None = None) -> None:
+        if p is None:
+            return
+        if web is None:
+            filas.append({"papel": papel, "archivo": p.name, "existe": p.is_file(),
+                          "ruta": ruta_windows_real(str(p.resolve())).replace("/", "\\")})
+        else:
+            c = ruta_windows_real(carpeta_web or "")
+            filas.append({"papel": papel, "archivo": p.name, "existe": None,
+                          "ruta": (c + "/" + p.name).replace("/", "\\") if c else None})
+
+    if web is None:
+        fila("Video", crudo)
+    else:
+        fila("Video", Path(web["nombre"]), web.get("carpeta_crudo"))
+    for papel, rol in (("Intro", "intro"), ("Outro", "outro"), ("Mosca", "mosca")):
+        fila(papel, r[rol], (web or {}).get("carpeta_marca"))
+    return filas
 
 
 def _url(p: Path) -> str:
@@ -732,6 +768,12 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     so = _info(outro) if outro else None
     if so:
         items.append((outro, so, 0.0, so["duracion"], "Outro", "outro"))
+    if not fuente:  # local: nunca escribir una ruta a un archivo que no está
+        faltan = [str(p) for p in dict.fromkeys(i[0] for i in items) if not p.is_file()]
+        if mosca and not mosca.is_file():
+            faltan.append(str(mosca))
+        if faltan:
+            raise ErrorEditor("No armé el XML porque estos archivos no están en disco: " + "; ".join(faltan))
     ids: dict[str, str] = {}
     rate = f"<rate><timebase>{tb}</timebase><ntsc>{ntsc}</ntsc></rate>"
     tc0 = f"<timecode>{rate}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"

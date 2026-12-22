@@ -498,6 +498,18 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
                    "directo; si no, ubicalo con «Vincular medios».")
     linea, avisos = ed.resumen_marca(pre, fmt, io=marca, mosca=mosca)
     st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if fmt == "v" else "Horizontal"}</b> · {linea}</p>')
+    from audiovisual.pagina import _tabla_rutas
+
+    filas = ed.rutas_xml(pre, fmt, io=marca, mosca=mosca,
+                         web={"nombre": crudo, "carpeta_crudo": carpeta_crudo, "carpeta_marca": carpeta_marca})
+    st.html('<p class="amb-rr-sub">Rutas que va a escribir el XML</p>' + _tabla_rutas(filas))
+    sin = [x["papel"].lower() for x in filas if x["ruta"] is None]
+    if sin:
+        st.warning("Sin carpeta, el XML lleva solo el nombre y Premiere lo busca al lado del .xml (por eso decía "
+                   f"«Faltan medios»). Falta la carpeta para: {', '.join(sin)}. Completá los dos campos de arriba.",
+                   icon=":material/folder_off:")
+    else:
+        st.caption("La web no puede ver tu compu: revisá que cada archivo esté en esa ruta antes de abrir el XML.")
     for a in avisos:
         st.warning(a, icon=":material/warning:")
     try:

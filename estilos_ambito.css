@@ -1364,3 +1364,17 @@ html[data-modo="dark"] .amb-rr-marca b { color:#7FCDE5; }
 .amb-rr-sub b { color:#0F172A; }
 html[data-modo="dark"] .amb-rr-sub { color:#94A3B8; }
 html[data-modo="dark"] .amb-rr-sub b { color:#E2E8F0; }
+
+/* Recorte rápido: rutas exactas del XML */
+.amb-rr-rutas { width:100%; border-collapse:collapse; margin:2px 0 8px; font-size:12.5px; }
+.amb-rr-rutas td { padding:5px 8px; border-bottom:1px solid #DCE3F0; vertical-align:top; }
+.amb-rr-rutas td:first-child { width:64px; color:#022AAA; }
+.amb-rr-rutas td:last-child { width:1%; white-space:nowrap; }
+.amb-rr-rutas code { font-size:12px; background:none; color:#0F172A; word-break:break-all; padding:0; }
+.amb-rr-ok { color:#15803D; font-weight:600; } .amb-rr-mal { color:#B91C1C; font-weight:600; }
+.amb-rr-dudoso { color:#B45309; font-weight:600; }
+html[data-modo="dark"] .amb-rr-rutas td { border-color:rgba(96,165,250,.18); }
+html[data-modo="dark"] .amb-rr-rutas code { color:#E2E8F0; }
+html[data-modo="dark"] .amb-rr-rutas td:first-child { color:#93C5FD; }
+html[data-modo="dark"] .amb-rr-ok { color:#4ADE80; } html[data-modo="dark"] .amb-rr-mal { color:#F87171; }
+html[data-modo="dark"] .amb-rr-dudoso { color:#FBBF24; }
