@@ -3,7 +3,10 @@
 (function () {
   'use strict';
 
-  var FEED = 'enfoques_cms_mock.json';
+  // en el sitio publicado lo lee del CMS (window.ENFOQUES_FEED); el piloto sigue usando los datos de ejemplo
+  var FEED = window.ENFOQUES_FEED || 'enfoques_cms_mock.json';
+  var FIJAS = null; // orden armado en «Armado de portada» del CMS (si viene)
+  function fijas(clave) { return FIJAS && FIJAS[clave] && FIJAS[clave].length ? FIJAS[clave].map(function (i) { return porId[i]; }).filter(Boolean) : null; }
   var ZONA = 'America/Argentina/Buenos_Aires';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -161,7 +164,7 @@
 
   // ---------- bloque principal ----------
   function lead(notas) {
-    var n = notas.filter(function (x) { return x.es_destacada; })[0] || notas[0];
+    var n = (FIJAS && FIJAS.destacada && porId[FIJAS.destacada]) || notas.filter(function (x) { return x.es_destacada; })[0] || notas[0];
     var media = (n.galeria && n.galeria.length) ? galeria(n.galeria, n.titulo)
       : n.video_url ? facade(n, 'Ver el video') : imagen(n.imagen_url, n.titulo);
     $('#lead-prin').appendChild(h('article', { class: 'pieza', 'data-id': n.id }, [
@@ -179,7 +182,7 @@
   }
   function breves(notas, excluir) {
     var caja = $('#lead-lat');
-    var elegidas = notas.filter(function (x) { return x.tipo !== 'video' && x.id !== excluir; }).slice(0, 4);
+    var elegidas = (fijas('laterales') || notas.filter(function (x) { return x.tipo !== 'video' && x.id !== excluir; })).slice(0, 4);
     elegidas.forEach(function (n) {
       caja.appendChild(h('article', { class: 'breve pieza', 'data-id': n.id }, [
         h('div', { class: 'fila' }, [
@@ -193,7 +196,7 @@
   }
   function secundarias(notas, usadas) {
     var caja = h('div', { class: 'secundarias' });
-    notas.filter(function (x) { return x.tipo !== 'video' && usadas.indexOf(x.id) < 0; }).slice(0, 2).forEach(function (n) {
+    (fijas('secundarias') || notas.filter(function (x) { return x.tipo !== 'video' && usadas.indexOf(x.id) < 0; })).slice(0, 2).forEach(function (n) {
       caja.appendChild(h('article', { class: 'pieza', 'data-id': n.id }, [
         imagen(n.imagen_url, ''),
         h('span', { class: 'volanta', text: n.volanta }),
@@ -260,7 +263,7 @@
   var filtroVideo = 'todos';
   var FILTROS_V = [['todos', 'Todos'], ['Entrevistas', 'Entrevistas'], ['9:16', 'Cápsulas verticales']];
   function videos(notas) {
-    var lista = notas.filter(function (x) { return x.tipo === 'video'; });
+    var lista = fijas('videos') || notas.filter(function (x) { return x.tipo === 'video'; });
     var cajaF = $('#filtros-video'); cajaF.textContent = '';
     FILTROS_V.forEach(function (f) {
       var b = h('button', { type: 'button', 'aria-pressed': String(filtroVideo === f[0]), text: f[1] });
@@ -281,7 +284,11 @@
   var EJES = ['Energía', 'IA & Innovación', 'Finanzas'];
   function ejes(notas) {
     var caja = $('#lista-ejes');
-    var grupos = EJES.map(function (eje) { return notas.filter(function (x) { return x.categoria === eje && x.tipo !== 'video'; }); })
+    var porEje = FIJAS && FIJAS.ejes ? FIJAS.ejes : null;
+    var grupos = EJES.map(function (eje) {
+      var f = porEje && porEje[eje] && porEje[eje].length ? porEje[eje].map(function (i) { return porId[i]; }).filter(Boolean) : null;
+      return f || notas.filter(function (x) { return x.categoria === eje && x.tipo !== 'video'; });
+    })
       .filter(function (g) { return g.length; });
     // todas las columnas muestran la misma cantidad de títulos en la lista: quedan parejas
     var enLista = Math.min(3, Math.min.apply(null, grupos.map(function (g) { return g.length - 1; })));
@@ -449,10 +456,11 @@
   }
 
   // ---------- links de notas (datos de ejemplo) y navegación ----------
+  var MODO_CMS = false;
   function enlaces(notas) {
     document.addEventListener('click', function (ev) {
       var a = ev.target.closest('a.pieza');
-      if (!a) return;
+      if (!a || MODO_CMS) return; // publicado: el link abre la nota
       ev.preventDefault();
       aviso('En producción abre la nota: ambito.com' + (a.getAttribute('href') || ''));
     });
@@ -483,6 +491,16 @@
     .then(function (datos) {
       var notas = datos.notas.slice().sort(function (a, b) { return new Date(b.fecha) - new Date(a.fecha); });
       notas.forEach(function (n) { porId[n.id] = n; });
+      MODO_CMS = !!(datos.fuente && datos.fuente.modo === 'cms');
+      FIJAS = datos.portada || null;
+      if (!notas.length) {
+        document.body.classList.remove('cargando');
+        $('#lead-prin').appendChild(h('p', { class: 'bajada', text: 'Muy pronto, las primeras notas de Enfoques.' }));
+        ['#capsulas', '#videos', '#ejes'].forEach(function (s) { var e = $(s); if (e) e.remove(); });
+        encuentros = (datos.encuentros || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+        agenda(); menu(notas); panel();
+        return;
+      }
       encuentros = (datos.encuentros || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
       var destacada = lead(notas);
       secundarias(notas, breves(notas, destacada));

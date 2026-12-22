@@ -12,6 +12,8 @@ Servidor de la app (lo que corre Render): la app de Streamlit (app.py) más unas
 - POST /api/salir    cierra la sesión (borra la cookie).
 - El HTML inicial de la app sale con lang="es" y la pantalla de carga de Ámbito (estaticos/portada.html)
   desde el primer instante, en vez de los rectángulos grises de Streamlit.
+- GET /enfoques/...  sitio público de Enfoques (CMS propio, enfoques_cms/): portada, /nota/<slug>, feed,
+                     sitemap y tarjetas para ámbito.com. En enfoques.ambito.com vive en la raíz.
 - GET/PUT /api/planilla  la planilla compartida del equipo (base de datos). Pide la clave que la
                      app pone en la planilla solo después de entrar con la contraseña.
 
@@ -117,6 +119,7 @@ async def archivo_enfoques(request):
 # archivos de comercial/piloto con extensiones conocidas (nada fuera de esa carpeta).
 PILOTO = CARPETA / "comercial" / "piloto"
 TIPOS_PILOTO = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "application/javascript",
+                ".webp": "image/webp",
                 ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png",
                 ".svg": "image/svg+xml", ".mp4": "video/mp4"}
 
@@ -133,6 +136,131 @@ async def piloto_enfoques(request):
     cache = f"public, max-age={UN_DIA}" if ruta.suffix in (".jpg", ".png", ".svg", ".mp4") else "no-cache"
     return FileResponse(ruta, media_type=TIPOS_PILOTO[ruta.suffix],
                         headers={"Cache-Control": cache, "X-Robots-Tag": "noindex, nofollow"})
+
+
+# ---------------------------------------------------------------- Enfoques: sitio público del CMS propio
+# Lectura pública separada de la escritura: estas rutas no piden sesión ni tocan Streamlit, y cada página se arma una
+# sola vez por versión del sitio (enfoques_cms/publico.py). En su dominio (ENFOQUES_HOST, ej. enfoques.ambito.com)
+# viven en la raíz; en la dirección de Render, en /enfoques/ (con canónica al dominio propio y noindex).
+def _enf_contexto(request) -> tuple[str, bool]:
+    from enfoques_cms import publico
+
+    host = request.headers.get("host", "").split(":")[0].lower()
+    propio = bool(publico.HOST) and host == publico.HOST
+    return ("" if propio else publico.PREFIJO), propio
+
+
+async def _enf_responder(request, clave, armar, tipo, cache=None, cors=False):
+    from enfoques_cms import publico
+
+    pref, propio = _enf_contexto(request)
+    try:
+        cuerpo, version = await run_in_threadpool(publico.en_cache, (pref, *clave), armar(pref, propio))
+    except Exception as error:  # Neon caído: mejor un aviso corto que un 500 con traza
+        print(f"enfoques: {clave[0]}: {type(error).__name__}: {error}")
+        return PlainTextResponse("Enfoques no está disponible en este momento.", status_code=503,
+                                 headers={"Retry-After": "30", "Cache-Control": "no-store"})
+    if cuerpo is None:
+        return PlainTextResponse("No encontramos esa nota.", status_code=404,
+                                 headers={"Cache-Control": "public, max-age=60"})
+    etiqueta = publico.etag(version, (pref, *clave))
+    cab = {"Cache-Control": cache or publico.CACHE_HTML, "ETag": etiqueta, "Vary": "Host"}
+    if not propio:
+        cab["X-Robots-Tag"] = "noindex, nofollow"
+    if cors:
+        cab["Access-Control-Allow-Origin"] = "*"
+    if request.headers.get("if-none-match") == etiqueta:
+        return Response(status_code=304, headers=cab)
+    return Response(b"" if request.method == "HEAD" else cuerpo, media_type=tipo, headers=cab)
+
+
+async def enfoques_home(request):
+    from enfoques_cms import publico
+
+    if not request.url.path.endswith("/"):
+        pref, _ = _enf_contexto(request)
+        return Response(status_code=308, headers={"Location": f"{pref}/"})
+    return await _enf_responder(request, ("home",), lambda p, i: lambda: publico.home(p, i), "text/html; charset=utf-8")
+
+
+async def enfoques_feed(request):
+    from enfoques_cms import publico
+
+    return await _enf_responder(request, ("feed",), lambda p, i: lambda: publico.feed(p),
+                                "application/json; charset=utf-8", "public, max-age=30, s-maxage=120, "
+                                "stale-while-revalidate=86400")
+
+
+async def enfoques_nota(request):
+    from enfoques_cms import publico
+
+    slug = request.path_params["slug"].strip("/").lower()
+    if not re.fullmatch(r"[a-z0-9-]{1,120}", slug):
+        return PlainTextResponse("No encontramos esa nota.", status_code=404)
+    return await _enf_responder(request, ("nota", slug), lambda p, i: lambda: publico.nota(slug, p, i),
+                                "text/html; charset=utf-8")
+
+
+async def enfoques_sitemap(request):
+    from enfoques_cms import publico
+
+    return await _enf_responder(request, ("sitemap",), lambda p, i: publico.sitemap, "application/xml; charset=utf-8",
+                                "public, max-age=300, s-maxage=900")
+
+
+async def enfoques_robots(request):
+    from enfoques_cms import publico
+
+    return await _enf_responder(request, ("robots",), lambda p, i: lambda: publico.robots(i),
+                                "text/plain; charset=utf-8", "public, max-age=3600")
+
+
+async def enfoques_tarjeta(request):
+    """Para la home de ámbito.com: título, volanta, foto y URL canónica (sin duplicar la nota)."""
+    from enfoques_cms import publico
+
+    slug = request.path_params.get("slug", "").lower()
+    if slug:
+        if not re.fullmatch(r"[a-z0-9-]{1,120}", slug):
+            return JSONResponse({"error": "no encontrada"}, status_code=404)
+        return await _enf_responder(request, ("tarjeta", slug), lambda p, i: lambda: publico.tarjeta(slug),
+                                    "application/json; charset=utf-8", "public, max-age=60, s-maxage=300", cors=True)
+    try:
+        n = max(1, min(int(request.query_params.get("n", "6")), 20))
+    except ValueError:
+        n = 6
+    return await _enf_responder(request, ("tarjetas", n), lambda p, i: lambda: publico.tarjetas(n),
+                                "application/json; charset=utf-8", "public, max-age=60, s-maxage=300", cors=True)
+
+
+async def enfoques_archivo(request):
+    from enfoques_cms import publico
+
+    nombre = request.path_params["ruta"]
+    ruta = publico.archivo_estatico(nombre)
+    if ruta is None or ruta.suffix not in TIPOS_PILOTO or ruta.name in ("index.html", "enfoques_cms_mock.json"):
+        return PlainTextResponse("No encontrado.", status_code=404)
+    cache = (f"public, max-age={UN_DIA}" if ruta.suffix in (".jpg", ".png", ".svg", ".mp4", ".webp")
+             else "public, max-age=300")
+    return FileResponse(ruta, media_type=TIPOS_PILOTO[ruta.suffix], headers={"Cache-Control": cache})
+
+
+class DominioEnfoques:
+    """En enfoques.ambito.com todo es el micrositio: / -> /enfoques/, /nota/x -> /enfoques/nota/x. La app interna
+    no queda expuesta en ese dominio (solo /health, para el monitor)."""
+
+    def __init__(self, app):
+        self.app = app
+        self.host = os.getenv("ENFOQUES_HOST", "enfoques.ambito.com").lower().encode()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and self.host:
+            host = dict(scope["headers"]).get(b"host", b"").split(b":")[0].lower()
+            ruta = scope["path"]
+            if host == self.host and ruta != "/health" and not ruta.startswith("/enfoques"):
+                nueva = "/enfoques" + ruta
+                scope = dict(scope, path=nueva, raw_path=nueva.encode())
+        return await self.app(scope, receive, send)
 
 
 MAXIMO_PLANILLA = 2_000_000  # bytes: la pauta entera pesa unos pocos KB
@@ -684,7 +812,7 @@ async def quitar_fondo(request):
 
 # ---------------------------------------------------------------- HTML inicial con la pantalla de Ámbito
 
-RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js")
+RESERVADAS = ("/_stcore/", "/static/", "/media/", "/component/", "/ambito/", "/api/", "/health", "/sw.js", "/enfoques")
 
 
 # Fondo de página (claro u oscuro según el tema guardado) antes de que llegue el CSS de la app: sin pantallazo blanco
@@ -811,6 +939,15 @@ app = st.App(
         Route("/ambito/enfoques-piloto", piloto_enfoques, methods=["GET", "HEAD"]),
         Route("/ambito/enfoques-piloto/", piloto_enfoques, methods=["GET", "HEAD"]),
         Route("/ambito/enfoques-piloto/{ruta:path}", piloto_enfoques, methods=["GET", "HEAD"]),
+        Route("/enfoques", enfoques_home, methods=["GET", "HEAD"]),
+        Route("/enfoques/", enfoques_home, methods=["GET", "HEAD"]),
+        Route("/enfoques/feed.json", enfoques_feed, methods=["GET", "HEAD"]),
+        Route("/enfoques/nota/{slug}", enfoques_nota, methods=["GET", "HEAD"]),
+        Route("/enfoques/sitemap.xml", enfoques_sitemap, methods=["GET", "HEAD"]),
+        Route("/enfoques/robots.txt", enfoques_robots, methods=["GET", "HEAD"]),
+        Route("/enfoques/api/tarjetas", enfoques_tarjeta, methods=["GET"]),
+        Route("/enfoques/api/tarjeta/{slug}", enfoques_tarjeta, methods=["GET"]),
+        Route("/enfoques/{ruta:path}", enfoques_archivo, methods=["GET", "HEAD"]),
         Route("/ambito/{nombre}", estatico, methods=["GET"]),
         Route("/ambito/api/imagen", imagen, methods=["POST"]),
         Route("/ambito/api/quitar-fondo", quitar_fondo, methods=["POST"]),
@@ -824,5 +961,5 @@ app = st.App(
         Route("/api/sesion", guardar_sesion, methods=["POST"]),
         Route("/api/salir", cerrar_sesion, methods=["POST"]),
     ],
-    middleware=[Middleware(MarcaAmbito), Middleware(PortadaAmbito)],
+    middleware=[Middleware(DominioEnfoques), Middleware(MarcaAmbito), Middleware(PortadaAmbito)],
 )

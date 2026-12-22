@@ -1,0 +1,529 @@
+"""Panel Admin → CMS · Enfoques: listado de notas, editor por bloques, armado de portada y autores.
+
+Todo corre dentro de un @st.fragment: escribir o mover un bloque no recarga el resto del Panel Admin.
+Los botones que cambian datos usan callbacks (on_click), así pueden tocar el estado de los widgets antes de dibujarlos.
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date, datetime
+from html import escape
+from zoneinfo import ZoneInfo
+
+import streamlit as st
+
+from enfoques_cms import datos, publico, storage
+
+ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
+VISTAS = {"lista": ":material/list: Notas", "editor": ":material/edit_note: Editor",
+          "portada": ":material/dashboard: Armado de portada", "autores": ":material/person: Autores"}
+FILTROS = {"todas": "Todas", "draft": "Borradores", "published": "Publicadas", "archived": "Archivadas"}
+CAMPOS = ("kicker", "title", "subtitle", "slug", "category", "kind", "featured_slot", "author_id", "cover_image_url",
+          "vertical_video_url", "seo_title", "seo_description")
+SS = st.session_state
+
+
+# ---------------------------------------------------------------- estado y mensajes
+def _aviso(tipo: str, texto: str) -> None:
+    SS["enf_msg"] = (tipo, texto)
+
+
+def _mostrar_aviso() -> None:
+    if m := SS.pop("enf_msg", None):
+        (st.success if m[0] == "ok" else st.error if m[0] == "error" else st.info)(m[1])
+
+
+def _yo() -> str:
+    return (SS.get("usuario") or {}).get("email", "")
+
+
+def _k(campo: str) -> str:
+    return f"enf_{SS['enf_ed']['tok']}_{campo}"
+
+
+def _abrir(nid: int | None) -> None:
+    """Carga una nota (o una nueva) en el editor con claves de widgets nuevas."""
+    n = datos.obtener(nid) if nid else None
+    if nid and not n:
+        _aviso("error", "Esa nota ya no existe.")
+        return
+    n = n or {"id": None, "kicker": "", "title": "", "subtitle": "", "slug": "", "category": "", "kind": "nota",
+              "featured_slot": "", "author_id": None, "cover_image_url": "", "vertical_video_url": "",
+              "seo_title": "", "seo_description": "", "status": "draft", "published_at": "",
+              "body_blocks": [{"tipo": "parrafo", "texto": ""}]}
+    SS["enf_ed"] = {"id": n["id"], "tok": uuid.uuid4().hex[:6], "n": n,
+                    "bloques": [{**b, "uid": uuid.uuid4().hex[:8]} for b in n["body_blocks"]]}
+    SS["enf_vista"] = "editor"
+
+
+def _recoger() -> dict:
+    """La nota tal como está en los campos del editor."""
+    ed = SS["enf_ed"]
+    n = dict(ed["n"])
+    for c in CAMPOS:
+        n[c] = SS.get(_k(c), n.get(c))
+    n["slug"] = (n.get("slug") or "").strip().lower()
+    fecha = SS.get(_k("fecha"))
+    if isinstance(fecha, date):
+        n["published_at"] = datetime(fecha.year, fecha.month, fecha.day, 12, tzinfo=ZONA).isoformat()
+    elif not n.get("published_at"):
+        n["published_at"] = None
+    bloques = []
+    for b in ed["bloques"]:
+        u = b["uid"]
+        x = {"tipo": b["tipo"]}
+        for campo in ("texto", "src", "epigrafe", "autor", "poster"):
+            v = SS.get(f"enf_b_{u}_{campo}", b.get(campo, ""))
+            if v:
+                x[campo] = v.strip() if isinstance(v, str) else v
+        bloques.append(x)
+    n["body_blocks"] = bloques
+    return n
+
+
+# ---------------------------------------------------------------- callbacks del editor
+def _cb_guardar(publicar: bool = False) -> None:
+    ed = SS["enf_ed"]
+    n = _recoger()
+    if not n["slug"]:
+        n["slug"] = datos.slugify(n["title"])
+    nid, err = datos.guardar(n, _yo(), ed["id"])
+    if err:
+        _aviso("error", "No se guardó: " + " ".join(err))
+        return
+    ed["id"] = nid
+    ed["n"] = datos.obtener(nid)
+    SS[_k("slug")] = ed["n"]["slug"]
+    if publicar:
+        err = datos.publicar(nid, _yo())
+        if err:
+            _aviso("error", "Quedó guardada como borrador, pero todavía no se puede publicar: " + " ".join(err))
+            ed["n"] = datos.obtener(nid)
+            return
+        ed["n"] = datos.obtener(nid)
+        publico.invalidar()
+        _aviso("ok", f"Publicada. Ya está en {publico.url_nota(ed['n']['slug'])} y la portada se actualizó.")
+        return
+    if ed["n"]["status"] == "published":
+        publico.invalidar()
+        _aviso("ok", "Cambios guardados: la nota publicada ya se ve actualizada.")
+    else:
+        _aviso("ok", "Borrador guardado.")
+
+
+def _cb_estado(estado: str, texto: str) -> None:
+    ed = SS["enf_ed"]
+    if not ed["id"]:
+        return
+    datos.cambiar_estado(ed["id"], estado, _yo())
+    ed["n"] = datos.obtener(ed["id"])
+    publico.invalidar()
+    _aviso("ok", texto)
+
+
+def _cb_eliminar() -> None:
+    ed = SS["enf_ed"]
+    if ed["id"]:
+        datos.eliminar(ed["id"], _yo())
+        publico.invalidar()
+    SS.pop("enf_ed", None)
+    SS["enf_vista"] = "lista"
+    _aviso("ok", "La nota se eliminó.")
+
+
+def _cb_slug_desde_titulo() -> None:
+    SS[_k("slug")] = datos.slugify(SS.get(_k("title"), ""))
+
+
+def _cb_bloque_mover(i: int, paso: int) -> None:
+    b = SS["enf_ed"]["bloques"]
+    j = i + paso
+    if 0 <= j < len(b):
+        b[i], b[j] = b[j], b[i]
+
+
+def _cb_bloque_quitar(i: int) -> None:
+    SS["enf_ed"]["bloques"].pop(i)
+
+
+def _cb_bloque_sumar() -> None:
+    tipo = SS.get(_k("tipo_nuevo"), "parrafo")
+    SS["enf_ed"]["bloques"].append({"tipo": tipo, "uid": uuid.uuid4().hex[:8]})
+
+
+def _cb_subir(clave_archivo: str, clave_destino: str, es_video: bool = False) -> None:
+    f = SS.get(clave_archivo)
+    if not f:
+        _aviso("error", "Elegí un archivo primero.")
+        return
+    try:
+        if es_video:
+            SS[clave_destino] = storage.subir_video(f.getvalue(), f.name)
+        else:
+            SS[clave_destino] = storage.subir_imagen(f.getvalue(), f.name)["url"]
+        _aviso("ok", f"«{f.name}» quedó subido y optimizado.")
+    except storage.ErrorStorage as e:
+        _aviso("error", str(e))
+    except Exception:
+        logging.exception("enfoques: subida")
+        _aviso("error", "No se pudo subir el archivo ahora. Probá de nuevo o pegá la URL.")
+
+
+# ---------------------------------------------------------------- piezas visuales
+def _estado_badge(estado: str) -> str:
+    color = {"published": "green", "draft": "orange", "archived": "gray"}.get(estado, "gray")
+    return f":{color}-badge[{datos.ESTADOS.get(estado, estado)}]"
+
+
+def _fecha_corta(iso: str) -> str:
+    try:
+        d = datetime.fromisoformat(iso).astimezone(ZONA)
+        return d.strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return "sin fecha"
+
+
+def _subida(etiqueta: str, destino: str, tipos: list[str], es_video: bool = False) -> None:
+    if not storage.proveedor():
+        return
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    with c1:
+        clave = destino + "_archivo"
+        st.file_uploader(etiqueta, type=tipos, key=clave, label_visibility="collapsed")
+    with c2:
+        st.button("Subir", key=destino + "_subir", on_click=_cb_subir, args=(clave, destino, es_video),
+                  use_container_width=True)
+
+
+def _vista_portada(url: str) -> None:
+    if not url:
+        st.caption("Sin foto de portada todavía.")
+        return
+    u = escape(url)
+    st.html(f"""<div class="enf-recortes">
+      <figure><img src="{u}" alt="" style="aspect-ratio:1/1"><figcaption>Cuadrada (grillas)</figcaption></figure>
+      <figure><img src="{u}" alt="" style="aspect-ratio:16/9"><figcaption>Horizontal (destacada y nota)</figcaption></figure>
+    </div>""")
+
+
+def _vista_seo(n: dict) -> None:
+    titulo = n.get("seo_title") or n.get("title") or "Título de la nota"
+    desc = n.get("seo_description") or n.get("subtitle") or "La bajada aparece acá si no escribís una descripción."
+    url = publico.url_nota(n.get("slug") or "url-de-la-nota")
+    img = escape(n.get("cover_image_url") or "")
+    st.html(f"""<div class="enf-seo">
+      <p class="enf-seo-et">Google</p>
+      <div class="enf-g"><span class="enf-g-url">{escape(url)}</span>
+        <span class="enf-g-tit">{escape(titulo[:70])}{"…" if len(titulo) > 70 else ""}</span>
+        <span class="enf-g-desc">{escape(desc[:160])}{"…" if len(desc) > 160 else ""}</span></div>
+      <p class="enf-seo-et">WhatsApp</p>
+      <div class="enf-w">{f'<img src="{img}" alt="">' if img else '<div class="enf-w-sin">Sin foto</div>'}
+        <div><b>{escape(titulo[:90])}</b><span>{escape(desc[:110])}</span><i>{escape(publico.BASE.split("//")[-1])}</i></div></div>
+    </div>""")
+
+
+# ---------------------------------------------------------------- vistas
+def _listado() -> None:
+    c1, c2, c3 = st.columns([2.2, 2, 1], vertical_alignment="bottom")
+    with c1:
+        filtro = st.segmented_control("Estado", list(FILTROS), format_func=FILTROS.get, default="todas",
+                                      key="enf_filtro", label_visibility="collapsed") or "todas"
+    with c2:
+        buscar = st.text_input("Buscar por título", key="enf_buscar", placeholder="Buscar por título",
+                               label_visibility="collapsed")
+    with c3:
+        st.button("Nueva nota", icon=":material/add:", type="primary", key="enf_nueva", on_click=_abrir,
+                  args=(None,), use_container_width=True)
+    notas = datos.listar(None if filtro == "todas" else filtro, buscar)
+    if not notas:
+        if filtro == "todas" and not buscar and not datos.listar():
+            st.info("Todavía no hay notas. Podés empezar de cero con «Nueva nota» o cargar las 12 notas del piloto "
+                    "como borradores para editarlas (no se publica nada solo).")
+            if st.button("Cargar notas del piloto como borradores", key="enf_ejemplos"):
+                n = datos.importar_ejemplos(_yo())
+                _aviso("ok", f"Se cargaron {n} borradores. Revisalos y publicá los que correspondan.")
+                st.rerun(scope="fragment")
+        else:
+            st.caption("No hay notas con ese filtro.")
+        return
+    st.caption(f"{len(notas)} nota{'s' if len(notas) != 1 else ''}")
+    for n in notas:
+        with st.container(border=True, key=f"enf_fila_{n['id']}"):
+            a, b = st.columns([5, 2.4], vertical_alignment="center")
+            with a:
+                cab = " · ".join(x for x in (n["kicker"], n["category"]) if x)
+                st.markdown(f"{_estado_badge(n['status'])} **{escape(n['title']) or '(sin título)'}**")
+                fecha = _fecha_corta(n["published_at"]) if n["status"] == "published" else (
+                    "editada " + _fecha_corta(n["updated_at"]))
+                st.caption(" · ".join(x for x in (cab, f"/nota/{n['slug']}", fecha) if x))
+            with b:
+                x1, x2, x3 = st.columns(3)
+                x1.button("Editar", key=f"enf_ed_{n['id']}", on_click=_abrir, args=(n["id"],),
+                          use_container_width=True)
+                url = publico.url_nota(n["slug"])
+                if n["status"] == "published":
+                    x2.link_button("Ver", url, use_container_width=True, help="Abre la nota publicada")
+                    with x3.popover("URL", use_container_width=True):
+                        st.caption("Tocá el ícono para copiar")
+                        st.code(url, language=None)
+                else:
+                    x2.button("Ver", key=f"enf_ver_{n['id']}", disabled=True, use_container_width=True,
+                              help="Se puede ver cuando esté publicada")
+                    x3.button("URL", key=f"enf_url_{n['id']}", disabled=True, use_container_width=True)
+
+
+def _bloques() -> None:
+    bloques = SS["enf_ed"]["bloques"]
+    st.markdown("**Cuerpo de la nota**")
+    if not bloques:
+        st.caption("Sin bloques: sumá uno abajo.")
+    for i, b in enumerate(bloques):
+        u = b["uid"]
+        with st.container(border=True, key=f"enf_blq_{u}"):
+            t, m1, m2, m3 = st.columns([6, 0.7, 0.7, 0.7], vertical_alignment="center")
+            t.caption(f"{i + 1} · {datos.TIPOS_BLOQUE.get(b['tipo'], b['tipo'])}")
+            m1.button("", icon=":material/arrow_upward:", key=f"enf_up_{u}", on_click=_cb_bloque_mover,
+                      args=(i, -1), disabled=i == 0, help="Subir")
+            m2.button("", icon=":material/arrow_downward:", key=f"enf_dn_{u}", on_click=_cb_bloque_mover,
+                      args=(i, 1), disabled=i == len(bloques) - 1, help="Bajar")
+            m3.button("", icon=":material/close:", key=f"enf_x_{u}", on_click=_cb_bloque_quitar, args=(i,),
+                      help="Quitar el bloque")
+            tipo = b["tipo"]
+            if tipo == "parrafo":
+                st.text_area("Texto", value=b.get("texto", ""), key=f"enf_b_{u}_texto", height=150,
+                             label_visibility="collapsed", placeholder="Texto. Dejá una línea en blanco entre párrafos.")
+            elif tipo == "subtitulo":
+                st.text_input("Subtítulo", value=b.get("texto", ""), key=f"enf_b_{u}_texto",
+                              label_visibility="collapsed", placeholder="Subtítulo intermedio")
+            elif tipo == "cita":
+                st.text_area("Cita", value=b.get("texto", ""), key=f"enf_b_{u}_texto", height=90,
+                             label_visibility="collapsed", placeholder="La frase, sin comillas")
+                st.text_input("Quién lo dice", value=b.get("autor", ""), key=f"enf_b_{u}_autor",
+                              placeholder="Nombre y cargo (opcional)")
+            elif tipo in ("imagen", "video_vertical"):
+                es_video = tipo == "video_vertical"
+                _subida("Archivo", f"enf_b_{u}_src", list(storage.TIPOS_VIDEO) if es_video else
+                        ["jpg", "jpeg", "png", "webp"], es_video)
+                st.text_input("URL del archivo", value=b.get("src", ""), key=f"enf_b_{u}_src",
+                              placeholder="https://… (o subilo arriba)")
+                st.text_input("Epígrafe", value=b.get("epigrafe", ""), key=f"enf_b_{u}_epigrafe",
+                              placeholder="Epígrafe (opcional)")
+                src = SS.get(f"enf_b_{u}_src") or ""
+                if src and not es_video:
+                    st.html(f'<img class="enf-mini" src="{escape(src)}" alt="">')
+    c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+    c1.selectbox("Tipo de bloque", list(datos.TIPOS_BLOQUE), format_func=datos.TIPOS_BLOQUE.get,
+                 key=_k("tipo_nuevo"), label_visibility="collapsed")
+    c2.button("Agregar bloque", icon=":material/add:", key=_k("sumar"), on_click=_cb_bloque_sumar,
+              use_container_width=True)
+
+
+def _editor() -> None:
+    if "enf_ed" not in SS:
+        st.info("Elegí una nota del listado o creá una nueva.")
+        st.button("Nueva nota", icon=":material/add:", type="primary", key="enf_nueva2", on_click=_abrir, args=(None,))
+        return
+    ed = SS["enf_ed"]
+    n0 = ed["n"]
+    estado = n0["status"]
+    cab = st.columns([5, 1.4], vertical_alignment="center")
+    cab[0].markdown(f"{_estado_badge(estado)} &nbsp; **{'Nueva nota' if not ed['id'] else 'Editando'}**")
+    if ed["id"] and estado == "published":
+        cab[1].link_button("Ver publicada", publico.url_nota(n0["slug"]), icon=":material/open_in_new:",
+                           use_container_width=True)
+    izq, der = st.columns([1.75, 1], gap="large")
+    with izq:
+        st.text_input("Volanta", value=n0["kicker"], key=_k("kicker"), max_chars=60, placeholder="ENCUENTROS 2027")
+        st.text_area("Título", value=n0["title"], key=_k("title"), height=90, max_chars=160)
+        st.text_area("Bajada", value=n0["subtitle"], key=_k("subtitle"), height=100, max_chars=320)
+        _bloques()
+    with der:
+        with st.container(border=True, key="enf_lado_pub"):
+            st.markdown("**Publicación**")
+            if estado == "published":
+                st.button("Guardar cambios", type="primary", icon=":material/save:", key=_k("g"),
+                          on_click=_cb_guardar, use_container_width=True)
+                st.button("Despublicar (pasa a borrador)", key=_k("despub"), on_click=_cb_estado,
+                          args=("draft", "La nota salió del sitio y quedó como borrador."), use_container_width=True)
+            else:
+                st.button("Publicar", type="primary", icon=":material/public:", key=_k("pub"), on_click=_cb_guardar,
+                          args=(True,), use_container_width=True)
+                st.button("Guardar borrador", icon=":material/save:", key=_k("g"), on_click=_cb_guardar,
+                          use_container_width=True)
+            if ed["id"] and estado != "archived":
+                st.button("Archivar", key=_k("arch"), on_click=_cb_estado,
+                          args=("archived", "Nota archivada: no se ve en el sitio."), use_container_width=True)
+            elif ed["id"]:
+                st.button("Restaurar como borrador", key=_k("rest"), on_click=_cb_estado,
+                          args=("draft", "La nota volvió a borradores."), use_container_width=True)
+            if ed["id"]:
+                with st.popover("Eliminar", icon=":material/delete_outline:", use_container_width=True):
+                    st.caption("Se borra de la base para siempre y no se puede deshacer. Si solo querés sacarla del "
+                               "sitio, usá «Archivar».")
+                    st.button("Eliminar definitivamente", type="primary", key=_k("del"), on_click=_cb_eliminar)
+        with st.container(border=True, key="enf_lado_datos"):
+            aut = datos.autores()
+            ids = [None] + [a["id"] for a in aut]
+            nombres = {a["id"]: a["name"] for a in aut}
+            st.selectbox("Autor", ids, index=ids.index(n0["author_id"]) if n0["author_id"] in ids else 0,
+                         format_func=lambda i: nombres.get(i, "Sin firma"), key=_k("author_id"),
+                         help="Se suman en la vista «Autores»")
+            cats = datos.CATEGORIAS + ([n0["category"]] if n0["category"] and n0["category"] not in datos.CATEGORIAS
+                                       else [])
+            st.selectbox("Categoría", [""] + cats, index=([""] + cats).index(n0["category"]),
+                         format_func=lambda c: c or "Elegí una", key=_k("category"),
+                         help="Energía, IA & Innovación y Finanzas son las tres columnas de la portada")
+            c1, c2 = st.columns(2)
+            c1.selectbox("Tipo", list(datos.TIPOS_NOTA), index=list(datos.TIPOS_NOTA).index(n0["kind"]),
+                         format_func=datos.TIPOS_NOTA.get, key=_k("kind"))
+            c2.selectbox("Lugar fijo", list(datos.LUGARES), index=list(datos.LUGARES).index(n0["featured_slot"] or ""),
+                         format_func=datos.LUGARES.get, key=_k("featured_slot"))
+            fecha = None
+            if n0.get("published_at"):
+                try:
+                    fecha = datetime.fromisoformat(n0["published_at"]).astimezone(ZONA).date()
+                except ValueError:
+                    fecha = None
+            st.date_input("Fecha de publicación", value=fecha, key=_k("fecha"), format="DD/MM/YYYY",
+                          help="Vacía: se pone sola al publicar")
+            s1, s2 = st.columns([3, 1], vertical_alignment="bottom")
+            s1.text_input("URL de la nota", value=n0["slug"], key=_k("slug"), placeholder="se-arma-con-el-titulo",
+                          help="Solo minúsculas, números y guiones. Cambiarla en una nota publicada rompe los links "
+                               "ya compartidos.")
+            s2.button("", icon=":material/autorenew:", key=_k("slug_auto"), on_click=_cb_slug_desde_titulo,
+                      help="Armarla con el título")
+            st.caption(publico.url_nota(SS.get(_k("slug")) or "…"))
+        with st.container(border=True, key="enf_lado_portada"):
+            st.markdown("**Foto de portada**")
+            _subida("Foto de portada", _k("cover_image_url"), ["jpg", "jpeg", "png", "webp"])
+            st.text_input("URL de la foto", value=n0["cover_image_url"], key=_k("cover_image_url"),
+                          placeholder="https://…", label_visibility="collapsed" if storage.proveedor() else "visible")
+            _vista_portada(SS.get(_k("cover_image_url")) or "")
+            if SS.get(_k("kind")) == "video" or n0["vertical_video_url"]:
+                st.markdown("**Video vertical**")
+                _subida("Video", _k("vertical_video_url"), list(storage.TIPOS_VIDEO), True)
+                st.text_input("URL del video", value=n0["vertical_video_url"], key=_k("vertical_video_url"),
+                              placeholder="https://… (.mp4 vertical)")
+        with st.container(border=True, key="enf_lado_seo"):
+            st.markdown("**SEO y redes**")
+            st.text_input("Título para Google", value=n0["seo_title"], key=_k("seo_title"), max_chars=70,
+                          help="Vacío: usa el título")
+            st.text_area("Descripción", value=n0["seo_description"], key=_k("seo_description"), max_chars=170,
+                         height=80, help="Vacía: usa la bajada")
+            _vista_seo(_recoger())
+
+
+def _portada() -> None:
+    pub = datos.publicadas()
+    if not pub:
+        st.info("Cuando haya notas publicadas, acá elegís cuáles van en cada lugar de la portada.")
+        return
+    info = datos.portada_info()
+    cfg = info["config"]
+    por_id = {n["id"]: n for n in pub}
+    titulo = lambda i: (por_id[i]["title"][:80] if i in por_id else "")  # noqa: E731
+    notas = [n["id"] for n in pub if n["kind"] != "video"]
+    videos = [n["id"] for n in pub if n["kind"] == "video"]
+    con_video = [n["id"] for n in pub if n["vertical_video_url"] or any(
+        b.get("tipo") == "video_vertical" for b in n["body_blocks"])]
+
+    def vale(lista, opciones):
+        return [i for i in (lista or []) if i in opciones]
+
+    st.caption("Lo que dejes vacío se completa solo con las notas más nuevas. Los cambios se ven en el sitio al guardar."
+               + (f" Última vez: {_fecha_corta(info['updated_at'])}." if info["updated_at"] else ""))
+    with st.form("enf_portada", border=False):
+        with st.container(border=True):
+            st.markdown("**Arriba de todo**")
+            op = [None] + [n["id"] for n in pub]
+            dest = st.selectbox("Nota destacada (con su carrusel de fotos)", op,
+                                index=op.index(cfg.get("destacada")) if cfg.get("destacada") in op else 0,
+                                format_func=lambda i: titulo(i) if i else "Automática (la marcada como destacada o "
+                                                                          "la más nueva)")
+            lat = st.multiselect("Columna derecha (hasta 4)", notas, vale(cfg.get("laterales"), notas),
+                                 format_func=titulo, max_selections=4)
+            sec = st.multiselect("Debajo de la destacada (2, quedan parejas)", notas, vale(cfg.get("secundarias"), notas),
+                                 format_func=titulo, max_selections=2)
+        with st.container(border=True):
+            st.markdown("**Cápsulas y videos**")
+            opc = [None] + con_video
+            cap = st.selectbox("Cápsula vertical", opc,
+                               index=opc.index(cfg.get("capsula")) if cfg.get("capsula") in opc else 0,
+                               format_func=lambda i: titulo(i) if i else "Sin cápsula (el bloque no se muestra)",
+                               help="Solo notas con video vertical")
+            vid = st.multiselect("Videos (hasta 4)", videos, vale(cfg.get("videos"), videos), format_func=titulo,
+                                 max_selections=4)
+        with st.container(border=True):
+            st.markdown("**Ejes: las tres columnas simétricas**")
+            st.caption("Cada columna muestra la misma cantidad de títulos (la de la columna más corta), así quedan "
+                       "parejas.")
+            cols = st.columns(3)
+            ejes = {}
+            for c, eje in zip(cols, datos.EJES):
+                with c:
+                    ejes[eje] = st.multiselect(eje, notas, vale((cfg.get("ejes") or {}).get(eje), notas),
+                                               format_func=titulo, max_selections=4)
+        if st.form_submit_button("Guardar portada", type="primary", icon=":material/save:"):
+            datos.guardar_portada({"destacada": dest, "laterales": lat, "secundarias": sec, "videos": vid,
+                                   "ejes": ejes, "capsula": cap}, _yo())
+            publico.invalidar()
+            _aviso("ok", "Portada guardada: ya se ve así en el sitio.")
+            st.rerun(scope="fragment")
+
+
+def _autores() -> None:
+    aut = datos.autores()
+    if aut:
+        for a in aut:
+            with st.container(border=True, key=f"enf_aut_{a['id']}"):
+                c1, c2 = st.columns([5, 1], vertical_alignment="center")
+                c1.markdown(f"**{escape(a['name'])}**" + (f" · {escape(a['role'])}" if a["role"] else ""))
+                if c2.button("Quitar", key=f"enf_aut_x_{a['id']}", use_container_width=True,
+                             help="Las notas que firmaba quedan sin firma"):
+                    datos.borrar_autor(a["id"])
+                    _aviso("ok", f"Se quitó a {a['name']}.")
+                    st.rerun(scope="fragment")
+    else:
+        st.caption("Todavía no hay autores. Las notas pueden salir sin firma.")
+    with st.form("enf_aut_nuevo", clear_on_submit=True, border=True):
+        st.markdown("**Sumar autor**")
+        c1, c2 = st.columns(2)
+        nombre = c1.text_input("Nombre y apellido")
+        rol = c2.text_input("Rol", placeholder="Redacción, Editor de Enfoques…")
+        avatar = st.text_input("Foto (URL, opcional)")
+        if st.form_submit_button("Sumar", type="primary"):
+            if datos.guardar_autor(nombre, rol, avatar):
+                _aviso("ok", f"Se sumó a {nombre.strip()}.")
+                st.rerun(scope="fragment")
+            else:
+                st.error("Falta el nombre.")
+
+
+@st.fragment
+def mostrar() -> None:
+    st.markdown("#### CMS · Enfoques")
+    base_render = f"{publico.PREFIJO}/"
+    st.caption(f"Sitio público: {publico.BASE} · en esta dirección: {base_render} · sin publicidad. "
+               "Los borradores no se ven afuera.")
+    if storage.proveedor():
+        st.caption(f"Fotos y videos: {storage.descripcion()} (se optimizan a WebP antes de subir).")
+    else:
+        st.caption("Fotos y videos: por ahora se pegan por URL. Para subir archivos desde acá hay que configurar el "
+                   "storage (R2 o Cloudinary) en Render.")
+    SS.setdefault("enf_vista", "lista")
+    try:
+        _mostrar_aviso()
+        vista = st.segmented_control("Vista", list(VISTAS), format_func=VISTAS.get, key="enf_vista",
+                                     label_visibility="collapsed") or "lista"
+        if vista == "lista":
+            _listado()
+        elif vista == "editor":
+            _editor()
+        elif vista == "portada":
+            _portada()
+        else:
+            _autores()
+    except Exception:
+        logging.exception("CMS Enfoques")
+        st.error("El CMS no pudo leer la base ahora. Probá de nuevo en un momento: no se perdió nada de lo guardado.")

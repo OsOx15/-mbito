@@ -43,6 +43,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/enfoques')) return; // sitio público: nunca la pantalla de carga de la app
   if (req.mode === 'navigate') {
     e.respondWith(abrir(req));
   } else if (url.pathname.startsWith('/ambito/') && url.pathname !== '/ambito/cargando.html') {
