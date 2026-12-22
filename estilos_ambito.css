@@ -1378,3 +1378,6 @@ html[data-modo="dark"] .amb-rr-rutas code { color:#E2E8F0; }
 html[data-modo="dark"] .amb-rr-rutas td:first-child { color:#93C5FD; }
 html[data-modo="dark"] .amb-rr-ok { color:#4ADE80; } html[data-modo="dark"] .amb-rr-mal { color:#F87171; }
 html[data-modo="dark"] .amb-rr-dudoso { color:#FBBF24; }
+
+.amb-rr-neutro { color:#475569; font-weight:600; }
+html[data-modo="dark"] .amb-rr-neutro { color:#94A3B8; }

@@ -65,6 +65,20 @@ def _zip(lista: list[tuple[str, str, Path]]):
     return armar
 
 
+def kit_formato(pre: dict, fmt: str, io: bool, mosca: bool) -> tuple[list[Path], str]:
+    """Solo las piezas que usa el XML de ese formato (intro, outro y mosca: animada si hay, si no la PNG) y su peso."""
+    r = ed.piezas_marca(pre, fmt, io=io, mosca=mosca)
+    lista = [p for p in (r["intro"], r["outro"], r["mosca"]) if p and p.is_file()]
+    total = sum(p.stat().st_size for p in lista)
+    peso = (f"{total / 1e6:.1f} MB" if total >= 1e6 else f"{total / 1e3:.0f} KB").replace(".", ",")
+    return lista, peso
+
+
+def zip_archivos(lista: list[Path]):
+    """El .zip se arma recién al tocar el botón; los archivos van sueltos, sin carpeta, para que queden al lado del .xml."""
+    return _zip([("", "", p) for p in lista])
+
+
 def _dur(p: Path) -> str:
     m = ed.info_pieza(p)
     if not m:

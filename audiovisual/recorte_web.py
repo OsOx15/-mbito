@@ -465,51 +465,42 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
     t1, t2 = st.columns(2, gap="small")
     if hay["intro"] or hay["outro"]:
         marca = t1.toggle(f"Incluir la intro y el outro de {nombre_seccion}", value=True, key="rw_marca",
-                          help="Premiere también los pide al abrir el XML: bajalos del kit de marca (paso 1) y "
-                               "ubicalos con «Vincular medios».")
+                          help="Van por nombre: descomprimí el kit de la sección (botón de abajo) al lado del .xml.")
     if hay["mosca"]:
         mosca = t2.toggle("Sumar la mosca (pista V2, solo sobre el cuerpo)", value=bool(pre.get("mosca_por_defecto")),
                           key=f"rw_mosca_{seccion}", help="Va del final de la intro al inicio del outro. Si hay mosca "
                           "animada en el kit, se usa esa; si no, la PNG en cuadro completo.")
     rutas = _rutas_guardadas()
-    r1, r2 = st.columns(2, gap="small")
-    with r1:
-        carpeta_crudo = st.text_input(
-            "Carpeta del video en tu compu (opcional)", value=rutas.get("crudo", ""), key="rw_carpeta_crudo",
-            placeholder=r"Ej.: C:\Users\tu_usuario\Downloads\Videos",
-            help="Copiala de la barra del Explorador. Si Windows la muestra en español («Usuarios», «Descargas»), "
-                 "se pasa sola a los nombres reales («Users», «Downloads»).")
-    with r2:
-        carpeta_marca = st.text_input(
-            f"Carpeta del kit de {nombre_seccion} (opcional)", value=rutas.get(seccion, ""),
-            key=f"rw_carpeta_marca_{seccion}",
-            placeholder=rf"Ej.: C:\Users\tu_usuario\...\ÁMBITO AP\assets\presets_video\{seccion}",
-            help="Donde están la intro, el outro y la mosca: la carpeta assets\\presets_video de la app o donde "
-                 "descomprimiste el kit de marca. Todas las piezas de marca salen de esta misma carpeta.")
+    carpeta_crudo = st.text_input(
+        "Carpeta del video crudo en tu compu (opcional)", value=rutas.get("crudo", ""), key="rw_carpeta_crudo",
+        placeholder=r"Ej.: C:\Users\tu_usuario\Downloads\Videos",
+        help="Copiala de la barra del Explorador. Si Windows la muestra en español («Usuarios», «Descargas»), se pasa "
+             "sola a los nombres reales («Users», «Downloads»). Si la dejás vacía, Premiere te pide el video al abrir.")
     carpeta_crudo = ed.ruta_windows_real(carpeta_crudo)
-    carpeta_marca = ed.ruta_windows_real(carpeta_marca)
-    if carpeta_crudo != rutas.get("crudo", "") or carpeta_marca != rutas.get(seccion, ""):
-        _guardar_rutas({**rutas, "crudo": carpeta_crudo, seccion: carpeta_marca})
-    if carpeta_crudo:
-        st.caption(f"El XML apunta a **{carpeta_crudo}/{crudo}**. Si el video está en otro lado, Premiere lo pide "
-                   "con «Vincular medios».")
-    else:
-        st.caption(f"Premiere va a buscar el crudo como **{crudo}**: con la carpeta del video cargada lo abre "
-                   "directo; si no, ubicalo con «Vincular medios».")
+    if carpeta_crudo != rutas.get("crudo", ""):
+        _guardar_rutas({**rutas, "crudo": carpeta_crudo})
+    carpeta_marca = ""  # las piezas del kit van por nombre: Premiere las toma al lado del .xml
     linea, avisos = ed.resumen_marca(pre, fmt, io=marca, mosca=mosca)
     st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if fmt == "v" else "Horizontal"}</b> · {linea}</p>')
+    from audiovisual import presets_video as pv
     from audiovisual.pagina import _tabla_rutas
 
     filas = ed.rutas_xml(pre, fmt, io=marca, mosca=mosca,
-                         web={"nombre": crudo, "carpeta_crudo": carpeta_crudo, "carpeta_marca": carpeta_marca})
-    st.html('<p class="amb-rr-sub">Rutas que va a escribir el XML</p>' + _tabla_rutas(filas))
-    sin = [x["papel"].lower() for x in filas if x["ruta"] is None]
-    if sin:
-        st.warning("Sin carpeta, el XML lleva solo el nombre y Premiere lo busca al lado del .xml (por eso decía "
-                   f"«Faltan medios»). Falta la carpeta para: {', '.join(sin)}. Completá los dos campos de arriba.",
-                   icon=":material/folder_off:")
-    else:
-        st.caption("La web no puede ver tu compu: revisá que cada archivo esté en esa ruta antes de abrir el XML.")
+                         web={"nombre": crudo, "carpeta_crudo": carpeta_crudo, "carpeta_marca": ""})
+    with st.container(border=True, key="rw_rutas"):
+        st.html('<p class="amb-rr-sub">Rutas que va a escribir el XML</p>' + _tabla_rutas(filas))
+        piezas, peso = pv.kit_formato(pre, fmt, marca, mosca)
+        if piezas:
+            k1, k2 = st.columns([1.15, 1], vertical_alignment="center", gap="small")
+            k1.download_button(
+                f"Descargar kit de {nombre_seccion} · {'vertical' if fmt == 'v' else 'horizontal'} ({peso})",
+                pv.zip_archivos(piezas), file_name=f"kit_{seccion}_{'9x16' if fmt == 'v' else '16x9'}.zip",
+                mime="application/zip", icon=":material/folder_zip:", width="stretch",
+                key=f"rw_kit_{seccion}_{fmt}", on_click="ignore")
+            k2.caption("Bajalo una sola vez y descomprimilo **en la misma carpeta donde guardes el .xml**.")
+        video = f"**{crudo}**" + (f" (en {carpeta_crudo})" if carpeta_crudo else "")
+        st.caption(f"Para abrirlo en Premiere solo hace falta tener el kit de {nombre_seccion} al lado del .xml y el "
+                   f"video crudo {video}: si no lo encuentra, ubicalo con «Vincular medios».")
     for a in avisos:
         st.warning(a, icon=":material/warning:")
     try:
