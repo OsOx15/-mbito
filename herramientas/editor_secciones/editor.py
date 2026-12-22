@@ -630,8 +630,39 @@ def verificar(archivo: Path) -> dict:
 
 
 # ---------------------------------------------------------------- XML para Premiere (FCP7 xmeml v4)
+# Windows muestra algunas carpetas traducidas («Usuarios», «Descargas»), pero en disco se llaman en inglés: una ruta
+# copiada de la barra del Explorador en español no existe para Premiere.
+_CARPETAS_WINDOWS = {"usuarios": "Users", "descargas": "Downloads", "documentos": "Documents",
+                     "escritorio": "Desktop", "imágenes": "Pictures", "imagenes": "Pictures", "música": "Music",
+                     "musica": "Music", "vídeos": "Videos", "videos": "Videos", "archivos de programa": "Program Files",
+                     "acceso público": "Public", "acceso publico": "Public", "público": "Public"}
+
+
+def ruta_windows_real(texto: str) -> str:
+    """Ruta de Windows con los nombres reales en disco: «C:\\Usuarios\\ana\\Descargas» → «C:/Users/ana/Downloads».
+    Saca comillas y barras finales; acepta \\ o /. Solo traduce las carpetas de sistema (segundo nivel en adelante
+    hasta la carpeta del usuario y sus carpetas estándar), nunca carpetas propias como «Videos» dentro de un proyecto."""
+    t = (texto or "").strip().strip('"').strip("'").replace("\\", "/").rstrip("/")
+    if not t:
+        return ""
+    partes = t.split("/")
+    # C: / Usuarios / <usuario> / Descargas / ...  → solo las posiciones 1 y 3 son carpetas de sistema
+    if len(partes) > 1 and partes[1].lower() in _CARPETAS_WINDOWS and partes[1].lower() in (
+            "usuarios", "archivos de programa"):
+        partes[1] = _CARPETAS_WINDOWS[partes[1].lower()]
+    if len(partes) > 3 and partes[1] == "Users" and partes[3].lower() in _CARPETAS_WINDOWS:
+        partes[3] = _CARPETAS_WINDOWS[partes[3].lower()]
+    return "/".join(partes)
+
+
+def url_windows(carpeta: str, nombre: str) -> str:
+    """pathurl FCP7 para un archivo en otra computadora: file://localhost/C:/Users/.../archivo (codificado)."""
+    r = ruta_windows_real(carpeta) + "/" + nombre
+    return "file://localhost/" + quote(r, safe="/:")
+
+
 def _url(p: Path) -> str:
-    return "file://localhost/" + quote(str(p.resolve()).replace("\\", "/"), safe="/:")
+    return "file://localhost/" + quote(ruta_windows_real(str(p.resolve())), safe="/:")
 
 
 def _rate(fps: float) -> tuple[int, str]:
@@ -717,7 +748,11 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
         frames = cuadros or max(1, int(round(info["duracion"] * f_fps)))
         audio = (f"<audio><samplecharacteristics><depth>16</depth><samplerate>{info['muestreo']}</samplerate>"
                  f"</samplecharacteristics><channelcount>2</channelcount></audio>") if info["audio"] else ""
-        url = escape(p.name) if fuente else escape(_url(p))
+        if not fuente:
+            url = escape(_url(p))
+        else:  # web: con la carpeta que indicó el editor, ruta completa; si no, solo el nombre («Vincular medios»)
+            carpeta = fuente.get("carpeta_crudo" if p.name == fuente["nombre"] else "carpeta_marca") or ""
+            url = escape(url_windows(carpeta, p.name) if carpeta.strip() else p.name)
         return (f'<file id="{fid}"><name>{escape(p.name)}</name><pathurl>{url}</pathurl>{f_rate}'
                 f"<duration>{frames}</duration><timecode>{f_rate}<string>00:00:00:00</string><frame>0</frame>"
                 f"<displayformat>NDF</displayformat></timecode>"

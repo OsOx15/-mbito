@@ -386,6 +386,38 @@ def _registrar_export(bloques: list[dict], fmt: str, crudo: str, seccion: str) -
                                material=crudo)
 
 
+def _clave_rutas() -> str:
+    u = st.session_state.get("usuario") or {}
+    return str(u.get("email") or "anonimo").lower()
+
+
+def _rutas_guardadas() -> dict:
+    """Carpetas del crudo y del kit que cargó este usuario (plantillas_config «recorte_rutas», por email)."""
+    s = st.session_state
+    if "rw_rutas" not in s:
+        try:
+            from services import plantillas_config
+
+            todo = (plantillas_config.leer("recorte_rutas") or {}).get("config") or {}
+            s["rw_rutas"] = dict((todo.get("usuarios") or {}).get(_clave_rutas()) or {})
+        except Exception:
+            s["rw_rutas"] = {}
+    return s["rw_rutas"]
+
+
+def _guardar_rutas(rutas: dict) -> None:
+    st.session_state["rw_rutas"] = rutas
+    try:
+        from services import plantillas_config
+
+        todo = (plantillas_config.leer("recorte_rutas") or {}).get("config") or {}
+        usuarios = dict(todo.get("usuarios") or {})
+        usuarios[_clave_rutas()] = rutas
+        plantillas_config.guardar("recorte_rutas", {"usuarios": usuarios}, _clave_rutas())
+    except Exception:
+        pass  # sin base, quedan solo en esta sesión
+
+
 EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".mpeg", ".mpga", ".opus", ".flac", ".wma"}
 
 
@@ -439,8 +471,31 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         mosca = t2.toggle("Sumar la mosca (pista V2, solo sobre el cuerpo)", value=bool(pre.get("mosca_por_defecto")),
                           key=f"rw_mosca_{seccion}", help="Va del final de la intro al inicio del outro. Si hay mosca "
                           "animada en el kit, se usa esa; si no, la PNG en cuadro completo.")
-    st.caption(f"Premiere va a buscar el crudo como **{crudo}**: si subiste «entrevista.mp3», tené el video "
-               "«entrevista.mp4» en la misma carpeta o ubicalo con «Vincular medios».")
+    rutas = _rutas_guardadas()
+    r1, r2 = st.columns(2, gap="small")
+    with r1:
+        carpeta_crudo = st.text_input(
+            "Carpeta del video en tu compu (opcional)", value=rutas.get("crudo", ""), key="rw_carpeta_crudo",
+            placeholder=r"Ej.: C:\Users\tu_usuario\Downloads\Videos",
+            help="Copiala de la barra del Explorador. Si Windows la muestra en español («Usuarios», «Descargas»), "
+                 "se pasa sola a los nombres reales («Users», «Downloads»).")
+    with r2:
+        carpeta_marca = st.text_input(
+            f"Carpeta del kit de {nombre_seccion} (opcional)", value=rutas.get(seccion, ""),
+            key=f"rw_carpeta_marca_{seccion}",
+            placeholder=rf"Ej.: C:\Users\tu_usuario\...\ÁMBITO AP\assets\presets_video\{seccion}",
+            help="Donde están la intro, el outro y la mosca: la carpeta assets\\presets_video de la app o donde "
+                 "descomprimiste el kit de marca. Todas las piezas de marca salen de esta misma carpeta.")
+    carpeta_crudo = ed.ruta_windows_real(carpeta_crudo)
+    carpeta_marca = ed.ruta_windows_real(carpeta_marca)
+    if carpeta_crudo != rutas.get("crudo", "") or carpeta_marca != rutas.get(seccion, ""):
+        _guardar_rutas({**rutas, "crudo": carpeta_crudo, seccion: carpeta_marca})
+    if carpeta_crudo:
+        st.caption(f"El XML apunta a **{carpeta_crudo}/{crudo}**. Si el video está en otro lado, Premiere lo pide "
+                   "con «Vincular medios».")
+    else:
+        st.caption(f"Premiere va a buscar el crudo como **{crudo}**: con la carpeta del video cargada lo abre "
+                   "directo; si no, ubicalo con «Vincular medios».")
     linea, avisos = ed.resumen_marca(pre, fmt, io=marca, mosca=mosca)
     st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if fmt == "v" else "Horizontal"}</b> · {linea}</p>')
     for a in avisos:
@@ -449,7 +504,8 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         xml = ed.xml_premiere(bloques, pre, None, secuencia, formato=fmt,
                               fuente={"nombre": crudo, "fps": fps, "ancho": ancho, "alto": alto,
                                       "duracion": max(b["out_s"] for b in bloques) + 1, "marca": marca,
-                                      "mosca": mosca})
+                                      "mosca": mosca, "carpeta_crudo": carpeta_crudo,
+                                      "carpeta_marca": carpeta_marca})
     except ed.ErrorEditor as e:
         st.warning(str(e))
         return
