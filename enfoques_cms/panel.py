@@ -24,6 +24,25 @@ CAMPOS = ("kicker", "title", "subtitle", "slug", "category", "kind", "featured_s
 SS = st.session_state
 
 
+def base_visible() -> str:
+    """Dónde se abre el sitio hoy. Con ENFOQUES_BASE_URL cargada en Render (dominio propio activo) es ese dominio;
+    mientras tanto, la dirección de la app + /enfoques (la canónica igual apunta al dominio propio)."""
+    import os
+
+    if os.getenv("ENFOQUES_BASE_URL", "").strip():
+        return publico.BASE
+    try:
+        from agenda_editorial.pagina import _base_url
+
+        return f"{_base_url()}{publico.PREFIJO}"
+    except Exception:
+        return publico.PREFIJO
+
+
+def url_visible(slug: str) -> str:
+    return f"{base_visible()}/nota/{slug}"
+
+
 # ---------------------------------------------------------------- estado y mensajes
 def _aviso(tipo: str, texto: str) -> None:
     SS["enf_msg"] = (tipo, texto)
@@ -42,7 +61,7 @@ def _k(campo: str) -> str:
     return f"enf_{SS['enf_ed']['tok']}_{campo}"
 
 
-def _abrir(nid: int | None) -> None:
+def _abrir(nid: int | None, cambiar_vista: bool = True) -> None:
     """Carga una nota (o una nueva) en el editor con claves de widgets nuevas."""
     n = datos.obtener(nid) if nid else None
     if nid and not n:
@@ -54,7 +73,8 @@ def _abrir(nid: int | None) -> None:
               "body_blocks": [{"tipo": "parrafo", "texto": ""}]}
     SS["enf_ed"] = {"id": n["id"], "tok": uuid.uuid4().hex[:6], "n": n,
                     "bloques": [{**b, "uid": uuid.uuid4().hex[:8]} for b in n["body_blocks"]]}
-    SS["enf_vista"] = "editor"
+    if cambiar_vista:  # desde un botón (callback); dentro de la corrida el selector ya está dibujado
+        SS["enf_vista"] = "editor"
 
 
 def _recoger() -> dict:
@@ -103,7 +123,7 @@ def _cb_guardar(publicar: bool = False) -> None:
             return
         ed["n"] = datos.obtener(nid)
         publico.invalidar()
-        _aviso("ok", f"Publicada. Ya está en {publico.url_nota(ed['n']['slug'])} y la portada se actualizó.")
+        _aviso("ok", f"Publicada: ya se ve en {url_visible(ed['n']['slug'])} y la portada se actualizó.")
         return
     if ed["n"]["status"] == "published":
         publico.invalidar()
@@ -130,6 +150,10 @@ def _cb_eliminar() -> None:
     SS.pop("enf_ed", None)
     SS["enf_vista"] = "lista"
     _aviso("ok", "La nota se eliminó.")
+
+
+def _ir(vista: str) -> None:
+    SS["enf_vista"] = vista
 
 
 def _cb_slug_desde_titulo() -> None:
@@ -261,7 +285,7 @@ def _listado() -> None:
                 x1, x2, x3 = st.columns(3)
                 x1.button("Editar", key=f"enf_ed_{n['id']}", on_click=_abrir, args=(n["id"],),
                           use_container_width=True)
-                url = publico.url_nota(n["slug"])
+                url = url_visible(n["slug"])
                 if n["status"] == "published":
                     x2.link_button("Ver", url, use_container_width=True, help="Abre la nota publicada")
                     with x3.popover("URL", use_container_width=True):
@@ -327,10 +351,12 @@ def _editor() -> None:
     ed = SS["enf_ed"]
     n0 = ed["n"]
     estado = n0["status"]
-    cab = st.columns([5, 1.4], vertical_alignment="center")
-    cab[0].markdown(f"{_estado_badge(estado)} &nbsp; **{'Nueva nota' if not ed['id'] else 'Editando'}**")
+    cab = st.columns([1.2, 4, 1.4], vertical_alignment="center")
+    cab[0].button("Notas", icon=":material/arrow_back:", key="enf_volver", on_click=_ir, args=("lista",),
+                  use_container_width=True)
+    cab[1].markdown(f"{_estado_badge(estado)} &nbsp; **{'Nueva nota' if not ed['id'] else 'Editando'}**")
     if ed["id"] and estado == "published":
-        cab[1].link_button("Ver publicada", publico.url_nota(n0["slug"]), icon=":material/open_in_new:",
+        cab[2].link_button("Ver publicada", url_visible(n0["slug"]), icon=":material/open_in_new:",
                            use_container_width=True)
     izq, der = st.columns([1.75, 1], gap="large")
     with izq:
@@ -396,6 +422,9 @@ def _editor() -> None:
             st.caption(publico.url_nota(SS.get(_k("slug")) or "…"))
         with st.container(border=True, key="enf_lado_portada"):
             st.markdown("**Foto de portada**")
+            if not storage.proveedor():
+                st.caption("Por ahora se pega la URL de la foto. Para subir archivos desde acá falta conectar el "
+                           "storage (R2 o Cloudinary) en Render.")
             _subida("Foto de portada", _k("cover_image_url"), ["jpg", "jpeg", "png", "webp"])
             st.text_input("URL de la foto", value=n0["cover_image_url"], key=_k("cover_image_url"),
                           placeholder="https://…", label_visibility="collapsed" if storage.proveedor() else "visible")
@@ -500,22 +529,71 @@ def _autores() -> None:
                 st.error("Falta el nombre.")
 
 
+def _launchpad(n_pub: int, n_borr: int, info: dict) -> None:
+    """Tarjeta protagonista, como la de Enfoques 2027 en Comercial: abre el sitio y copia el link."""
+    import streamlit.components.v1 as components
+    from comercial.pagina import COPIAR_JS
+
+    base = base_visible()
+    a = escape(base + "/", quote=True)
+    mapa = escape(base + "/sitemap.xml", quote=True)
+    dominio = publico.BASE.split("//")[-1]
+    activo = base == publico.BASE
+    chips = [f"{n_pub} publicada{'s' if n_pub != 1 else ''}", f"{n_borr} borrador{'es' if n_borr != 1 else ''}"]
+    if info.get("updated_at"):
+        chips.append(f"Portada al {_fecha_corta(info['updated_at'])}")
+    nota = ("Se abre sin iniciar sesión, en celular o notebook." if activo else
+            f"Hoy se abre desde la app. Cuando se active {dominio}, este botón va directo ahí.")
+    st.html(f"""<div class="amb-lp amb-lp-cms">
+  <div class="amb-lp-curvas" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="pt"></i></div>
+  <div class="amb-lp-grid">
+    <div class="amb-lp-texto">
+      <a class="amb-lp-marca" href="{a}" target="_blank" rel="noopener" title="Abrir el sitio de Enfoques en una pestaña nueva">
+        <img class="logo" src="/ambito/enfoques-2027/logo_enfoques_blanco.png" alt="Enfoques" width="208" height="24">
+      </a>
+      <p class="amb-lp-tit">El sitio de <span class="brand-enfoque">Enfoques</span>, con diseño propio y sin publicidad.</p>
+      <ul class="amb-lp-chips">{"".join(f"<li>{escape(c)}</li>" for c in chips)}</ul>
+    </div>
+    <div class="amb-lp-acciones">
+      <a class="amb-lp-btn pri" href="{a}" target="_blank" rel="noopener">Abrir el sitio <span aria-hidden="true">↗</span></a>
+      <div class="amb-lp-par">
+        <button type="button" class="amb-lp-btn sec" data-amb-copiar="{a}">Copiar link</button>
+        <a class="amb-lp-btn sec" href="{mapa}" target="_blank" rel="noopener" title="Lo que lee Google: todas las notas publicadas">Mapa del sitio</a>
+      </div>
+      <span class="amb-lp-nota">{escape(nota)}</span>
+    </div>
+  </div>
+</div>""")
+    with st.container(key="amb_scripts_cms"):
+        components.html(COPIAR_JS, height=0)
+
+
+def pagina() -> None:
+    """Sección CMS de la app: barra, acceso al sitio y el panel editorial."""
+    import iconos
+
+    st.markdown(iconos.barra("CMS · Enfoques", "Notas, portada y autores del sitio de Enfoques", "cms"),
+                unsafe_allow_html=True)
+    mostrar()
+
+
 @st.fragment
 def mostrar() -> None:
-    st.markdown("#### CMS · Enfoques")
-    base_render = f"{publico.PREFIJO}/"
-    st.caption(f"Sitio público: {publico.BASE} · en esta dirección: {base_render} · sin publicidad. "
-               "Los borradores no se ven afuera.")
-    if storage.proveedor():
-        st.caption(f"Fotos y videos: {storage.descripcion()} (se optimizan a WebP antes de subir).")
-    else:
-        st.caption("Fotos y videos: por ahora se pegan por URL. Para subir archivos desde acá hay que configurar el "
-                   "storage (R2 o Cloudinary) en Render.")
     SS.setdefault("enf_vista", "lista")
     try:
+        todas = datos.listar()
+        n_notas = len(todas)
+        # dentro del fragmento: los contadores se actualizan al publicar o cargar notas
+        _launchpad(sum(n["status"] == "published" for n in todas), sum(n["status"] == "draft" for n in todas),
+                   datos.portada_info())
         _mostrar_aviso()
-        vista = st.segmented_control("Vista", list(VISTAS), format_func=VISTAS.get, key="enf_vista",
+        etiquetas = dict(VISTAS)
+        if n_notas:
+            etiquetas["lista"] = f"{VISTAS['lista']} · {n_notas}"
+        vista = st.segmented_control("Vista", list(VISTAS), format_func=etiquetas.get, key="enf_vista",
                                      label_visibility="collapsed") or "lista"
+        if vista == "editor" and "enf_ed" not in SS:
+            _abrir(None, cambiar_vista=False)
         if vista == "lista":
             _listado()
         elif vista == "editor":

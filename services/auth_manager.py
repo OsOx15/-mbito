@@ -38,6 +38,7 @@ SECCIONES = {  # clave -> nombre visible
     "planillas": "Planillas",
     "cerebro": "Cerebro Editorial",
     "agenda": "Agenda",
+    "cms": "CMS · Enfoques",
 }
 # secciones habilitadas para toda persona aprobada salvo que un admin la apague (permisos["apagadas"])
 POR_DEFECTO = ("agenda",)

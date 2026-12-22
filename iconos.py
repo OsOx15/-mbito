@@ -100,6 +100,8 @@ def script_js() -> str:
 # Tres tonos por clase (los pinta estilos_ambito.css): t = tinta #0F172A, a = azul Ámbito #004B93, c = celeste #BAE6FD
 # (relleno). En modo oscuro la tinta pasa a clara para que se siga viendo.
 ILUSTRACIONES = {
+    "cms": '<rect class="c" x="5.5" y="6.5" width="8" height="6" rx="1"/><rect class="t" x="3.5" y="3.5" width="19" height="19" rx="2"/>'
+           '<path class="t" d="M3.5 8h19"/><path class="a" d="M15.5 11h4M15.5 14h4M5.5 17h14M5.5 20h9"/>',
     "planillas": '<rect class="c" x="3.5" y="4" width="19" height="5" rx="1.5"/><rect class="t" x="3.5" y="4" width="19" height="18" rx="2"/>'
                  '<path class="t" d="M3.5 9h19M3.5 14.5h19M9.5 9v13"/><path class="a" d="m12.8 18 1.8 1.8 3.8-3.9"/>',
     "contenidos": '<rect class="c" x="6" y="6.5" width="14" height="8.5" rx="1"/><rect class="t" x="3.5" y="3.5" width="19" height="19" rx="2"/>'

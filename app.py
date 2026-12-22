@@ -1038,6 +1038,12 @@ def pagina_mediakits() -> None:
     audiovisual.media_kits()
 
 
+def pagina_cms() -> None:
+    from enfoques_cms import panel as cms  # se carga recién al abrir la pestaña
+
+    cms.pagina()
+
+
 def pagina_admin() -> None:
     from services import panel_admin
 
@@ -1065,6 +1071,7 @@ SECCIONES_APP = [
     (pagina_guionado, "Analista Audio", "guionado", "audio"),
     (pagina_proyectos, "Proyectos", "proyectos", "audio"),
     (pagina_mediakits, "Media Kits", "media-kits", "audio"),
+    (pagina_cms, "CMS", "cms", "cms"),
     (pagina_admin, "Panel Admin", "admin", "admin"),
 ]
 
@@ -1081,6 +1088,8 @@ GRUPOS = [
      "Presentaciones, documentos oficiales y la landing de Enfoques 2027."),
     ("audiovisual", "Audiovisual", ":material/smart_display:", ["recorte", "guionado", "proyectos", "media-kits"],
      "Recortes asistidos, análisis de entrevistas, proyectos y kits de cada sección."),
+    ("cms", "CMS", ":material/newspaper:", ["cms"],
+     "Cargá, publicá y ordená las notas del sitio de Enfoques, sin depender de otro sistema."),
 ]
 GRUPO_DE = {r: g[0] for g in GRUPOS for r in g[3]}
 # subpestañas: (etiqueta, ícono)

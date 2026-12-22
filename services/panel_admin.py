@@ -439,10 +439,9 @@ def _panel(yo: dict) -> None:
     conex = _conexiones(lista)
     n_pend = sum(1 for u in lista if u["estado"] == "pending")
     with st.container(key="adm_tabs"):
-        t_apr, t_fil, t_eq, t_cms, t_sis = st.tabs([
-            ":material/insights: Aprendizaje", ":material/tune: Filtros & Marfeel",
-            ":material/group: Equipo & Permisos" + (f" · {n_pend}" if n_pend else ""),
-            ":material/newspaper: CMS · Enfoques", ":material/settings: Sistema & Auditoría"])
+        t_apr, t_fil, t_eq, t_sis = st.tabs([":material/insights: Aprendizaje", ":material/tune: Filtros & Marfeel",
+                                             ":material/group: Equipo & Permisos" + (f" · {n_pend}" if n_pend else ""),
+                                             ":material/settings: Sistema & Auditoría"])
         with t_apr:
             try:
                 from herramientas.filtros_calidad import vista
@@ -492,14 +491,6 @@ def _panel(yo: dict) -> None:
         with t_eq:
             _pendientes(lista)
             _usuarios(lista, yo["email"], conex)
-        with t_cms:
-            try:
-                from enfoques_cms import panel as cms_enfoques
-
-                cms_enfoques.mostrar()
-            except Exception:
-                logging.exception("panel admin: CMS Enfoques")
-                st.warning("No se pudo abrir el CMS de Enfoques ahora.")
         with t_sis:
             _auditoria()
             st.divider()
