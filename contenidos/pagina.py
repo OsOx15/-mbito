@@ -38,12 +38,13 @@ TEMA = ("<script>(function(){var r=document.documentElement,K='ambito-tema';"
 
 # orden visual del editor (alto de ventana, placa fija, miniaturas y panel en 3 grupos): ver web/ordenar.js
 def _ordenar_js() -> str:
-    return "<script>" + (WEB / "ordenar.js").read_text(encoding="utf-8") + "</script>"
+    # después del orden del panel, la edición directa sobre la placa (arrastre, capas, deshacer): ver web/lienzo.js
+    return "".join("<script>" + (WEB / n).read_text(encoding="utf-8") + "</script>" for n in ("ordenar.js", "lienzo.js"))
 
 
 def version_herramienta(nombre: str) -> float:
     """Fecha más nueva entre la herramienta, su estilo y los assets: sirve de clave de caché."""
-    archivos = [WEB / nombre, WEB / "estilo_app.css", WEB / "ordenar.js"]
+    archivos = [WEB / nombre, WEB / "estilo_app.css", WEB / "ordenar.js", WEB / "lienzo.js"]
     for carpeta in CARPETAS_ASSETS.values():
         archivos += [a for a in carpeta.iterdir() if a.is_file()]
     return max(a.stat().st_mtime for a in archivos)
