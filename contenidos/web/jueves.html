@@ -7,6 +7,8 @@
 <style>
 @font-face{font-family:Lato;font-weight:400;src:url({{F:Lato-Regular.ttf}})}
 @font-face{font-family:Lato;font-weight:700;src:url({{F:Lato-Bold.ttf}})}
+@font-face{font-family:Lato;font-weight:400;font-style:italic;src:url({{F:Lato-Italic.ttf}})}
+@font-face{font-family:Lato;font-weight:700;font-style:italic;src:url({{F:Lato-BoldItalic.ttf}})}
 @font-face{font-family:Lora;font-weight:400 700;font-style:normal;src:url({{F:Lora.ttf}})}
 @font-face{font-family:Lora;font-weight:400 700;font-style:italic;src:url({{F:Lora-Italic.ttf}})}
 :root{--azul:#0088cd;--oscuro:#022aaa;--fondo:#F8FAFC;--borde:#e3e9f2;--tinta:#0F172A;--gris:#64748b}
@@ -294,11 +296,23 @@ function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)retu
  else ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
 
 /* ---------- texto ---------- */
-const F={lato:(s,b)=>`${b?700:400} ${s}px Lato`,lora:(s,b)=>`${b?700:400} ${s}px Lora`,loraIt:(s,b)=>`italic ${b?700:400} ${s}px Lora`};
-function tokens(t,marcas){ // -> [{w,kw,b,sep,br}] ; marcas: //…// (o [ ] de antes) palabra clave, ** negrita
- const out=[];let kw=false,b=false,sep=false;
- for(const parte of (t||'').replace(/\r/g,'').split(/(\*\*|\/\/|\[|\]|\n|[^\S\n]+)/)){if(!parte)continue;
-  if(parte==='**'&&marcas){b=!b;continue;}if((parte==='['||parte===']')&&marcas){kw=parte==='[';continue;}if(parte==='//'&&marcas){kw=!kw;continue;}
+// estilo de cada tramo: false, true (negrita), 'i' (itálica) o 'bi' (las dos)
+const esB=b=>b===true||b==='bi',esI=b=>b==='i'||b==='bi',sty=(n,i)=>n&&i?'bi':n?true:i?'i':false;
+const sumar=(b,n,i)=>sty(esB(b)||!!n,esI(b)||!!i);
+// en un texto que ya va en itálica, la itálica marcada se ve recta (como en un diario)
+const F={lato:(s,b)=>`${esI(b)?'italic ':''}${esB(b)?700:400} ${s}px Lato`,lora:(s,b)=>`${esI(b)?'italic ':''}${esB(b)?700:400} ${s}px Lora`,loraIt:(s,b)=>`${esI(b)?'':'italic '}${esB(b)?700:400} ${s}px Lora`};
+// Marcas de formato: ***negrita e itálica***, **negrita**, *itálica* o _itálica_ (también **_así_**).
+// Solo cuentan de a pares: un asterisco suelto queda como texto. Cada marca se reemplaza por otra del mismo largo,
+// así las posiciones del texto no cambian (el editor las usa para dar formato a lo seleccionado).
+function marcasFmt(t){return String(t||'').replace(/\r/g,'')
+ .replace(/(^|[\s(«"“*])_(?=\S)([^_\n]*?\S)_(?=$|[\s.,;:!?)»"”*])/g,'$1*$2*')
+ .replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g,'\uE003\uE003\uE003$1\uE003\uE003\uE003')
+ .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g,'\uE002\uE002$1\uE002\uE002')
+ .replace(/\*(?=\S)([^*\n]*?\S)\*/g,'\uE001$1\uE001');}
+function tokens(t,marcas){ // -> [{w,kw,b,sep,br}] ; marcas: //…// (o [ ] de antes) palabra clave; ** negrita, * itálica
+ const out=[];let kw=false,n=false,it=false,b=false,sep=false;
+ for(const parte of (marcas?marcasFmt(t):(t||'').replace(/\r/g,'')).split(/(\uE003{3}|\uE002{2}|\uE001|\/\/|\[|\]|\n|[^\S\n]+)/)){if(!parte)continue;
+  if(parte[0]>='\uE001'&&parte[0]<='\uE003'){if(parte[0]!=='\uE001')n=!n;if(parte[0]!=='\uE002')it=!it;b=sty(n,it);continue;}if((parte==='['||parte===']')&&marcas){kw=parte==='[';continue;}if(parte==='//'&&marcas){kw=!kw;continue;}
   if(parte==='\n'){out.push({br:1});sep=false;continue;}if(/^\s+$/.test(parte)){sep=true;continue;}
   out.push({w:parte,kw,b,sep});sep=false;}
  return out;}
@@ -325,10 +339,10 @@ function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#
 let R={}; // datos de la última pieza dibujada (para el control)
 let GUIA=null; // líneas guía de la última pieza dibujada (solo para la capa de la vista previa, nunca en el lienzo)
 // cita de portada centrada en cx: cada renglón con su caja; devuelve el ancho real del bloque (para el celeste)
-function medirCita(p,tam,ancho,margen){const L=partir(tokens(p.cita,true),b=>F.lato(tam,b||!!p.fb),ancho);return {L,w:L.reduce((m,l)=>Math.max(m,l.w+2*margen),0)};}
+function medirCita(p,tam,ancho,margen){const L=partir(tokens(p.cita,true),b=>F.lato(tam,sumar(b,p.fb,p.fi)),ancho);return {L,w:L.reduce((m,l)=>Math.max(m,l.w+2*margen),0)};}
 function tapa(L,bw,margen,max){let n=0;for(const l of L){if(Math.round(l.w+2*margen)>=bw-1)n++;else break;}return Math.min(max,Math.max(0,n-.5));}
 function xAl(al,w,g0,g1,cx){return Math.round(al==='cen'?cx-w/2:al==='der'?g1-w:g0);}
-function fraseFont(tam){return b=>F.lato(tam,b||!!(FP&&FP.fb));}
+function fraseFont(tam){return b=>F.lato(tam,sumar(b,FP&&FP.fb,FP&&FP.fi));}
 function fraseCol(){const c=COLF[FP&&FP.fcol]||BLA;return [c,c===CEL?BLA:CEL];}
 // Cada renglón lleva su propia caja con el mismo margen arriba, abajo y a los costados (como box-decoration-break:
 // clone). Primero todas las cajas y después todo el texto: un renglón nunca tapa las descendentes (p, g, j) del anterior.
@@ -338,15 +352,19 @@ function cajasCitaC(L,al,g0,g1,cx,yFondo,paso,tam,margen,base,A,py){py=py||0;con
   ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(X[i],Math.round(yTop+i*paso+dy-py),Math.round(l.w+2*margen),Math.ceil(paso+2*py));ctx.restore();});
  L.forEach((l,i)=>escribir([l],fraseFont(tam),X[i]+margen,yTop+paso*base+i*paso,paso,col,A,kc,i));
  return {yTop:yTop-py,yFin:yTop+L.length*paso+py,x0,x1,lineas:L.length};}
+// tramos de una línea de la firma: [palabra, fuente, ancho] con el formato marcado en el texto
+function tramosFirma(txt,fuente){return tokens(txt,true).filter(t=>t.w).map(t=>{const fo=fuente(t.b);ctx.font=fo;return [t.w,fo,ctx.measureText(t.w).width];});}
 function nomTxt(al,g0,g1,cx,y,tn,alpha){const f=ficha(),o=fnOf(FP);if(!f.nombre)return;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
- ctx.fillStyle=COLN[o.col]||TX;ctx.textBaseline='alphabetic';ctx.font=F.loraIt(tn*o.e/100,o.b!==false);const a=LK('alineacion')?al:(o.al||al);
- ctx.fillText(f.nombre,xAl(a,ctx.measureText(f.nombre).width,g0,g1,cx)+o.dx,y+o.dy);ctx.restore();}
+ ctx.fillStyle=COLN[o.col]||TX;ctx.textBaseline='alphabetic';const T=tn*o.e/100,a=LK('alineacion')?al:(o.al||al);
+ const pz=tramosFirma(f.nombre,b=>F.loraIt(T,sumar(b,o.b!==false,o.i)));ctx.font=F.loraIt(T,o.b!==false);const sp=ctx.measureText(' ').width;
+ const tot=pz.reduce((s2,x)=>s2+x[2],0)+sp*Math.max(0,pz.length-1);let xx=xAl(a,tot,g0,g1,cx)+o.dx;
+ for(const [pal,fo,l] of pz){ctx.font=fo;ctx.fillText(pal,xx,y+o.dy);xx+=l+sp;}ctx.restore();}
 function carTxt(al,g0,g1,cx,y,t,pa,ancho,alpha){const f=ficha(),o=fcOf(FP),k=o.e/100,T=t*k,neg=o.b===true,a=LK('alineacion')?al:(o.al||al);
- const piezas=[];f.cargo.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.lora(T,neg)]));
- if(f.empresa){piezas.push(['de',F.loraIt(T,neg)]);f.empresa.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.loraIt(T,true)]));}
+ const piezas=tramosFirma(f.cargo,b=>F.lora(T,sumar(b,neg,o.i)));
+ if(f.empresa){ctx.font=F.loraIt(T,sumar(false,neg,o.i));piezas.push(['de',ctx.font,ctx.measureText('de').width]);piezas.push(...tramosFirma(f.empresa,b=>F.loraIt(T,sumar(b,true,o.i))));}
  if(!piezas.length)return y;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=COLN[o.col]||TX;ctx.textBaseline='alphabetic';
  ctx.font=F.lora(T);const sp=ctx.measureText(' ').width;const lineas=[[]];let w=0;
- for(const [pal,fo] of piezas){ctx.font=fo;const l=ctx.measureText(pal).width;if(w>0&&w+l>ancho){lineas.push([]);w=0;}lineas[lineas.length-1].push([pal,fo,l]);w+=l+sp;}
+ for(const [pal,fo,l] of piezas){if(w>0&&w+l>ancho){lineas.push([]);w=0;}lineas[lineas.length-1].push([pal,fo,l]);w+=l+sp;}
  let yy=y+o.dy;lineas.forEach((ln,i)=>{if(!ln.length)return;if(i)yy+=pa*k;const tot=ln.reduce((s2,[, ,l])=>s2+l,0)+sp*(ln.length-1);let xx=xAl(a,tot,g0,g1,cx)+o.dx;for(const [pal,fo,l] of ln){ctx.font=fo;ctx.fillText(pal,xx,yy);xx+=l+sp;}});
  ctx.restore();return yy;}
 // la firma son dos elementos: «Nombre y apellido» y «Cargo / Empresa», cada uno con su tamaño y posición
@@ -489,7 +507,7 @@ function seg(el,opts,cur,on,dis){el.innerHTML='';for(const [k,v] of Object.entri
 function show(id,on){$(id).style.display=on?'':'none';}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function rango(lab,campo,min,max,val,paso){return `<div class="lab">${lab}</div><input type="range" data-r="${campo}" min="${min}" max="${max}" step="${paso||1}" value="${val}">`;}
-const AYUDA='<span class="kwtip">'+ico('ideas',15)+' Usá <b>**texto**</b> para negrita y <b>//texto//</b> para resaltar</span>';
+const AYUDA='<span class="kwtip">'+ico('ideas',15)+' Seleccioná una parte y tocá <b>B</b> o <i>I</i> en la barra de la placa, o escribí <b>**negrita**</b>, <i>*itálica*</i> y <b>//resaltado//</b></span>';
 function candado(valor){return `<span class="lock">${ico('candado',14)} Bloqueado por Diseño${valor?' · '+valor:''}</span>`+(PUEDE?'<small class="lock-h">Lo definís en el Estudio de Plantillas.</small>':'');}
 function moverPlaca(i,j){if(j<0||j>=st.placas.length||j===i)return;const [x]=st.placas.splice(i,1);st.placas.splice(j,0,x);st.page=j;ui();draw();enfocarPlaca();}
 function enfocarPlaca(){if(st.pre!=='carrusel')return;requestAnimationFrame(()=>{const el=document.querySelectorAll('#pages .pg')[st.page];if(el)el.scrollIntoView({block:'start',behavior:'smooth'});});}
@@ -575,10 +593,10 @@ function bloqueIA(p){const g=genDe(p);
   `<button type="button" class="btn ai-btn${g.busy?' busy':''}"${g.busy?' disabled aria-busy="true"':''}><span class="ai-t">${g.busy?'Generando imagen…':g.ok?ico('otra',16)+' Generar otra variante':ico('generar',16)+' Generar imagen'}</span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>`+
   `<small class="ai-msg${g.cl?' '+g.cl:''}" role="status" aria-live="polite">${esc(g.msg)}</small>`+
   `<small class="ai-prompt">${g.ok&&g.prompt?'Prompt usado: '+esc(g.prompt):''}</small></div></details>`;}
-function contextoIA(p,g){const f=ficha();const limpio=t=>(t||'').replace(/\*\*/g,'').replace(/[()\[\]]/g,'').trim();
+function contextoIA(p,g){const f=ficha();const limpio=t=>(t||'').replace(/\*+|(^|\s)_|_(?=\s|$)/g,'$1').replace(/[()\[\]]/g,'').trim();
  let titular=limpio(p.cita)||limpio(p.texto);
  if(p.tipo==='cierre'&&(!limpio(p.cita)||limpio(p.cita)===CIE_T)){const por=st.placas.find(x=>x.tipo==='portada');titular=limpio(por&&por.cita);} // el título del cierre es un aviso fijo: ilustra la idea de la entrevista
- const quien=[f.cargo,f.empresa].filter(Boolean).join(', ');
+ const quien=[limpio(f.cargo),limpio(f.empresa)].filter(Boolean).join(', ');
  return {titular:titular.slice(0,500),body:{plantilla:'Jueves de CEOs',tematica:'',formato:PRE[st.pre].n,cintillo:TIPOS[p.tipo],titular:titular.slice(0,500),
   texto:('Contexto de la entrevista: '+quien+(p.tipo==='contexto'?'. '+limpio(p.texto):'')).slice(0,500),estetica:g.est,detalle:g.det.trim()}};}
 function cablearIA(d,ai,p,i){const g=genDe(p);
@@ -882,6 +900,6 @@ addEventListener('storage',e=>{if(e.key==='ambito_precarga'&&e.newValue)aplicarP
 
 /* ---------- inicio ---------- */
 Promise.all(GN.map(n=>cargarImg(GSRC[n]).then(im=>{G[n]=im;})))
- .then(()=>Promise.all(['400 40px Lato','700 40px Lato','400 40px Lora','italic 400 40px Lora','italic 700 40px Lora'].map(f=>document.fonts.load(f))))
+ .then(()=>Promise.all(['400 40px Lato','700 40px Lato','italic 400 40px Lato','italic 700 40px Lato','400 40px Lora','italic 400 40px Lora','italic 700 40px Lora'].map(f=>document.fonts.load(f))))
  .then(async()=>{await cargarPlantilla();estudioUI();logoUI();listar();ui();draw();aplicarPrecarga();window.ready=true;});
 </script></body></html>

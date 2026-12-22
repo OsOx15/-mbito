@@ -110,7 +110,7 @@ def _recortar(r: dict, jueves: bool, cantidad: int) -> dict:
     return r
 
 
-_MARCA = re.compile(r"(\*\*|//)(.+?)\1", re.S)
+_MARCA = re.compile(r"(\*\*\*|\*\*|\*(?=\S)|//)(.+?)\1", re.S)
 
 
 def sin_marcas_nuevas(r: dict, original: str) -> dict:

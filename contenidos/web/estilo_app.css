@@ -285,6 +285,7 @@ body{display:flex!important;flex-direction:column!important;margin:0!important;p
 .lz-tb input::-webkit-inner-spin-button{display:none}
 .lz-tb-u{color:#64748b;margin:0 2px 0 1px}.lz-tb-s{width:1px;height:20px;background:#DCE3F0;margin:0 3px}
 .lz-tb-b{font-family:Georgia,serif!important;font-weight:900!important}
+.lz-tb-i{font-family:Georgia,serif!important;font-style:italic!important;font-weight:400!important}
 .lz-tb-c i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(15,23,42,.35)}
 .lz-tb-c.on{background:#EEF2FF!important;box-shadow:inset 0 0 0 2px #022AAA}
 .lz-insp-h .lz-bq{margin-left:auto;padding:4px 9px;font-size:12px}

@@ -134,6 +134,7 @@
         estilo: {
           tam: { get: function () { return Math.round(escOf(P()) * 100); }, set: function (v, o) { if (LK('estilos')) { if (o) CFG.tipo = clamp(v, 70, 140); } else P().escala = clamp(v / CFG.tipo, 0.6, 1.3); }, min: 60, max: 140, lock: 'estilos' },
           b: function () { var p = P(); return p && p.tipo === 'portada' ? { get: function () { return !!P().fb; }, set: function (v) { P().fb = v; } } : null; },
+          i: function () { var p = P(); return p && p.tipo === 'portada' ? { get: function () { return !!P().fi; }, set: function (v) { if (v) P().fi = true; else delete P().fi; } } : null; },
           al: { get: function () { return alOf(P()); }, set: function (v) { P().al = v; } },
           cols: function () { var p = P(); return p && p.tipo === 'portada' ? { blanco: ['Blanco', BLA], celeste: ['Celeste', CEL] } : null; },
           col: { get: function () { return P().fcol || 'blanco'; }, set: function (v) { if (v === 'blanco') delete P().fcol; else P().fcol = v; } }
@@ -160,6 +161,7 @@
         estilo: {
           tam: { get: function () { return fnOf(P()).e; }, set: function (v) { bolsa(P(), 'fn').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
           b: function () { return { get: function () { return fnOf(P()).b !== false; }, set: function (v) { bolsa(P(), 'fn').b = v; } }; },
+          i: function () { return { get: function () { return !!fnOf(P()).i; }, set: function (v) { bolsa(P(), 'fn').i = v; } }; },
           al: { get: function () { return LK('alineacion') ? alOf(P()) : (fnOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fn').al = v; } },
           cols: function () { return { tinta: ['Tinta', TX], azul: ['Azul Ámbito', AZ] }; },
           col: { get: function () { return fnOf(P()).col || 'tinta'; }, set: function (v) { if (v === 'tinta') delete bolsa(P(), 'fn').col; else bolsa(P(), 'fn').col = v; } }
@@ -180,6 +182,7 @@
         estilo: {
           tam: { get: function () { return fcOf(P()).e; }, set: function (v) { bolsa(P(), 'fc').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
           b: function () { return { get: function () { return fcOf(P()).b === true; }, set: function (v) { bolsa(P(), 'fc').b = v; } }; },
+          i: function () { return { get: function () { return !!fcOf(P()).i; }, set: function (v) { bolsa(P(), 'fc').i = v; } }; },
           al: { get: function () { return LK('alineacion') ? alOf(P()) : (fcOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fc').al = v; } },
           cols: function () { return { tinta: ['Tinta', TX], azul: ['Azul Ámbito', AZ] }; },
           col: { get: function () { return fcOf(P()).col || 'tinta'; }, set: function (v) { if (v === 'tinta') delete bolsa(P(), 'fc').col; else bolsa(P(), 'fc').col = v; } }
@@ -275,7 +278,7 @@
       },
       restablecer: function () {
         var p = P(); if (!p) return;
-        ['ty', 'al', 'csx', 'csy', '_oc', 'caja', 'fotoArriba', 'fn', 'fc', 'fb', 'fcol', 'cpx', 'cpy'].forEach(function (k) { delete p[k]; });
+        ['ty', 'al', 'csx', 'csy', '_oc', 'caja', 'fotoArriba', 'fn', 'fc', 'fb', 'fi', 'fcol', 'cpx', 'cpy'].forEach(function (k) { delete p[k]; });
         p.zoom = 1; p.dx = 0; p.dy = 0; p.escala = 1;
         st.lp = null; st.lpTocado = false; st.logoL = Object.assign({}, CFG.logoEmp, { on: true });
       },
@@ -553,18 +556,93 @@
   function estiloDe(id) { var e = AD.E[id]; return e && e.estilo; }
   function bloqEstilo(id) { return lkLocal(id) || (LK('estilos') && !PUEDE); }
   function bloqAl(id) { return lkLocal(id) || (LK('alineacion') && !PUEDE); }
+  // ---- Negrita e itálica (estilo Canva) ----
+  // Con una parte del texto seleccionada en el panel, B / I cambian solo esa parte (marcas **, * y *** en el texto).
+  // Sin selección: la frase de portada, el nombre y el cargo cambian todo el bloque; el resto de las placas, todo el campo.
+  var SELTX = null; // lo último seleccionado en un campo del panel: {el, s, e}
+  function camposDe(id) {
+    var d = W.document, c;
+    if (id === 'nombre') return [d.getElementById('fNom')].filter(Boolean);
+    if (id === 'cargo') return [d.getElementById('fCar'), d.getElementById('fEmp')].filter(Boolean);
+    if (id === 'texto') { c = d.querySelector('#pages .pg.on'); return c ? [].slice.call(c.querySelectorAll('textarea[data-f="cita"],textarea[data-f="texto"]')) : []; }
+    return [];
+  }
+  function selDe(id) { return SELTX && SELTX.e > SELTX.s && SELTX.el.isConnected && camposDe(id).indexOf(SELTX.el) >= 0 ? SELTX : null; }
+  // el texto como letras con su formato (n: negrita, it: itálica); k es la posición en el campo
+  function modelo(v) {
+    var m = typeof W.marcasFmt === 'function' ? W.marcasFmt(v) : v, ch = [], n = false, it = false, i = 0;
+    while (i < m.length) {
+      var c = m.charAt(i);
+      if (c === '\uE003') { n = !n; it = !it; i += 3; continue; }
+      if (c === '\uE002') { n = !n; i += 2; continue; }
+      if (c === '\uE001') { it = !it; i += 1; continue; }
+      ch.push({ c: v.charAt(i), k: i, n: n, it: it }); i++;
+    }
+    return ch;
+  }
+  // de vuelta a texto con marcas; cada letra guarda su nueva posición (o) para volver a seleccionarla
+  function armar(ch) {
+    var out = '', i = 0, esp = function (x) { return /\s/.test(x.c); };
+    while (i < ch.length) {
+      var a = ch[i];
+      if (esp(a) || (!a.n && !a.it)) { a.o = out.length; out += a.c; i++; continue; }
+      var j = i; while (j < ch.length && ch[j].n === a.n && ch[j].it === a.it && ch[j].c !== '\n') j++;
+      var k = j; while (k > i && esp(ch[k - 1])) k--;
+      var mk = a.n && a.it ? '***' : a.n ? '**' : '*';
+      out += mk; for (var q = i; q < k; q++) { ch[q].o = out.length; out += ch[q].c; } out += mk;
+      for (q = k; q < j; q++) { ch[q].o = out.length; out += ch[q].c; }
+      i = j;
+    }
+    return out;
+  }
+  function letras(el, s, e) { return modelo(el.value).filter(function (x) { return x.k >= s && x.k < e; }); }
+  function todas(ch, k) { var v = ch.filter(function (x) { return /\S/.test(x.c); }); return v.length > 0 && v.every(function (x) { return x[k]; }); }
+  function marcarCampo(el, s, e, k) {
+    var ch = modelo(el.value), sel = ch.filter(function (x) { return x.k >= s && x.k < e; });
+    if (!sel.length) return;
+    var on = !todas(sel, k); sel.forEach(function (x) { x[k] = on; });
+    el.value = armar(ch); el.dispatchEvent(new Event('input', { bubbles: true }));
+    var a = sel[0].o, b = sel[sel.length - 1].o + 1;
+    try { el.setSelectionRange(a, b); } catch (er) { }
+    if (SELTX && SELTX.el === el) { SELTX.s = a; SELTX.e = b; }
+    programar();
+  }
+  function prop(id, k) { var es = estiloDe(id); return es && val(es[k === 'n' ? 'b' : 'i']); }
+  function campoBase(id) { var c = camposDe(id); return (SELTX && c.indexOf(SELTX.el) >= 0 && SELTX.el) || c.filter(function (x) { return x.value.trim(); })[0] || c[0]; }
+  function fmtOn(id, k) {
+    var sx = selDe(id), pr; if (sx) return todas(letras(sx.el, sx.s, sx.e), k);
+    if ((pr = prop(id, k))) return !!pr.get();
+    var el = campoBase(id); return !!el && todas(modelo(el.value), k);
+  }
+  function fmtCambiar(id, k) {
+    var sx = selDe(id), pr;
+    if (sx) { marcarCampo(sx.el, sx.s, sx.e, k); return; }
+    if ((pr = prop(id, k))) { cambiarEstilo(function () { pr.set(!pr.get()); }); return; }
+    var el = campoBase(id); if (el) marcarCampo(el, 0, el.value.length, k);
+  }
+  var pSel = 0;
+  W.document.addEventListener('selectionchange', function () {
+    var el = W.document.activeElement; if (!el || !/^(TEXTAREA|INPUT)$/.test(el.tagName)) return;
+    var id = ['texto', 'nombre', 'cargo'].filter(function (x) { return AD.E[x] && camposDe(x).indexOf(el) >= 0; })[0]; if (!id) return;
+    SELTX = { el: el, s: el.selectionStart, e: el.selectionEnd };
+    if (SELTX.e > SELTX.s && !ARR && SEL !== id && AD.E[id].hay()) SEL = id; // al marcar texto en el panel, aparece su barra
+    if (!pSel) pSel = requestAnimationFrame(function () { pSel = 0; pintar(); });
+  });
+  cv.addEventListener('pointerdown', function () { SELTX = null; }, true);
   function barraEstilo() {
     var es = SEL && !ARR && estiloDe(SEL), cs = SEL && CAJAS[SEL];
     if (!es || !cs || !AD.E[SEL].hay()) { eTb.style.display = 'none'; firmaTb = ''; return; }
-    var b = val(es.b), cols = val(es.cols), bl = lkLocal(SEL), dE = bloqEstilo(SEL), dA = bloqAl(SEL);
-    var f = JSON.stringify([SEL, AD.clave() && st.page, es.tam.get(), b && b.get(), es.al && es.al.get(), cols && es.col.get(), bl, dE, dA]);
+    var bN = fmtOn(SEL, 'n'), bI = fmtOn(SEL, 'it'), sx = !!selDe(SEL), cols = val(es.cols), bl = lkLocal(SEL), dE = bloqEstilo(SEL), dA = bloqAl(SEL);
+    var f = JSON.stringify([SEL, AD.clave() && st.page, es.tam.get(), bN, bI, sx, es.al && es.al.get(), cols && es.col.get(), bl, dE, dA]);
     if (f !== firmaTb) {
       firmaTb = f;
       var al = es.al && es.al.get(), dis = function (x) { return x ? ' disabled' : ''; };
       var h = '<button type="button" data-t="menos" title="Achicar" aria-label="Achicar"' + dis(dE) + '>−</button>' +
         '<input type="number" data-t="tam" min="' + es.tam.min + '" max="' + es.tam.max + '" value="' + es.tam.get() + '" aria-label="Tamaño en %"' + dis(dE) + '><span class="lz-tb-u">%</span>' +
         '<button type="button" data-t="mas" title="Agrandar" aria-label="Agrandar"' + dis(dE) + '>+</button>';
-      if (b) h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (b.get() ? ' on' : '') + '" title="Negrita" aria-pressed="' + b.get() + '"' + dis(dE) + '>B</button>';
+      var aQue = sx ? ' (lo seleccionado)' : ' (todo el texto)';
+      h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (bN ? ' on' : '') + '" title="Negrita' + aQue + '" aria-pressed="' + bN + '"' + dis(dE) + '>B</button>' +
+        '<button type="button" data-t="ita" class="lz-tb-i' + (bI ? ' on' : '') + '" title="Itálica' + aQue + '" aria-pressed="' + bI + '"' + dis(dE) + '>I</button>';
       if (es.al) h += '<i class="lz-tb-s"></i>' + [['izq', 'al_izq', 'Alinear a la izquierda'], ['cen', 'al_cen', 'Centrar'], ['der', 'al_der', 'Alinear a la derecha']].map(function (a) {
         return '<button type="button" data-t="al" data-v="' + a[0] + '" class="' + (al === a[0] ? 'on' : '') + '" title="' + a[2] + '" aria-label="' + a[2] + '"' + dis(dA) + '>' + ICO(a[1], 15) + '</button>'; }).join('');
       if (cols) h += '<i class="lz-tb-s"></i>' + Object.keys(cols).map(function (k) {
@@ -587,10 +665,10 @@
   eTb.addEventListener('click', function (ev) {
     var bt = ev.target.closest('button[data-t]'); if (!bt || bt.disabled) return;
     var t = bt.dataset.t, id = SEL;
+    if (t === 'neg' || t === 'ita') { fmtCambiar(id, t === 'neg' ? 'n' : 'it'); firmaTb = ''; pintar(); return; }
     if (t === 'bloq') { var l = AD.bolsa('_lk'); l[id] = !l[id]; if (!l[id]) delete l[id]; programar(); firmaTb = ''; pintar(); capas(true); aviso(l[id] ? 'Bloqueado: no se mueve ni cambia hasta que lo desbloquees.' : 'Desbloqueado.'); return; }
     cambiarEstilo(function (es) {
       if (t === 'menos' || t === 'mas') es.tam.set(clamp(es.tam.get() + (t === 'mas' ? 5 : -5), es.tam.min, es.tam.max), false);
-      else if (t === 'neg') { var b = val(es.b); b.set(!b.get()); }
       else if (t === 'al') es.al.set(bt.dataset.v);
       else if (t === 'col') es.col.set(bt.dataset.v);
     });
