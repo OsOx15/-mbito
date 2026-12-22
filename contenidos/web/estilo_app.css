@@ -4,14 +4,9 @@
  --ui:'Inter','Roboto',system-ui,-apple-system,'Segoe UI',sans-serif}
 html,body{height:auto!important;min-height:0!important}
 body{background:#F8FAFC!important;color:var(--tx)}
-/* el editor ocupa el alto de la ventana (web/ordenar.js): el panel se desplaza y la placa queda fija arriba */
-.wrap{height:auto!important;min-height:0!important;gap:14px!important;align-items:start}
-.pan,.mid{height:auto!important;overflow:visible!important;border:1px solid var(--br)!important;border-radius:12px!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.mid{position:sticky!important;top:16px!important;align-self:start!important;max-height:calc(100vh - 32px);overflow-y:auto!important}
+/* marco de los paneles (las medidas de pantalla fija están al final) */
+.pan,.mid{border:1px solid var(--br)!important;border-radius:12px!important;box-shadow:0 1px 2px rgba(15,23,42,.04)}
 #cv{max-height:calc(100vh - 290px)!important}
-/* pantallas medianas (o el editor al lado del asistente): dos columnas, controles más angostos */
-@media(max-width:1200px){.wrap{grid-template-columns:330px 1fr!important}}
-@media(max-width:760px){.wrap{grid-template-columns:290px 1fr!important}}
 .pan::-webkit-scrollbar,.mid::-webkit-scrollbar{width:8px}
 .pan::-webkit-scrollbar-thumb,.mid::-webkit-scrollbar-thumb{background:#d5dde6;border-radius:8px}
 .pan::-webkit-scrollbar-track,.mid::-webkit-scrollbar-track{background:transparent}
@@ -228,3 +223,56 @@ span.lz-n{cursor:default}
 :root[data-modo=dark] .lz-of{background:#3b2f0b;color:#fcd98a}
 :root[data-modo=dark] .lz-sel{box-shadow:0 0 0 1px rgba(7,12,34,.85)}
 @media(prefers-reduced-motion:reduce){.lz-aviso{transition:none}}
+
+/* ---------- pantalla fija: tres franjas sin scroll de página (web/ordenar.js ajusta la placa) ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%!important;overflow:hidden!important}
+body{display:flex!important;flex-direction:column!important;margin:0!important;padding:0 2px 2px!important}
+.acciones{flex:0 0 auto;flex-wrap:wrap!important;margin:0 0 10px!important;padding:8px 10px!important;gap:6px!important;min-width:0}
+.acciones .ac{padding:8px 11px!important;font-size:12.5px!important}
+.acciones #bTit{flex:1 1 140px;width:auto!important;min-width:110px;max-width:260px;padding:7px 9px!important}
+.acciones .ac-sep{flex:0 0 0!important}
+.wrap{flex:1 1 auto!important;min-height:0!important;height:auto!important;align-items:stretch!important;
+ grid-template-columns:minmax(340px,420px) minmax(0,1fr)!important;gap:12px!important;padding:0!important}
+.pan{height:100%!important;min-height:0;min-width:0;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;scrollbar-width:thin}
+.mid{position:static!important;align-self:stretch!important;height:100%!important;max-height:none!important;min-height:0;min-width:0;overflow-y:auto!important;overflow-x:hidden!important;
+ justify-content:center!important;padding:14px 16px!important;gap:10px!important;scrollbar-width:thin}
+.mid>*{flex:0 0 auto;max-width:100%}
+.pan .bors{margin:0 0 12px!important;padding:8px 10px!important}
+.pan .bors h2{font-size:13px!important}
+.pan .bors-l{grid-template-columns:1fr!important;max-height:180px!important}
+/* nada empuja el ancho del panel */
+.pan *{min-width:0}
+.pan input,.pan textarea,.pan select{max-width:100%}
+.pan .row>*{min-width:0}
+/* la ayuda de negrita / resaltado se acomoda en varias líneas */
+.kwtip{display:block!important;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;border-radius:10px!important;padding:6px 10px!important}
+.kwtip svg{vertical-align:-3px;margin-right:4px}
+.kwtip b{white-space:nowrap}
+/* placas en acordeón: las que no se editan quedan en una línea */
+.pages.acordeon{display:flex;flex-direction:column;gap:6px}
+.pages.acordeon .pg.cerrada{padding:8px 10px!important;cursor:pointer;background:#fff!important;box-shadow:none!important;transition:border-color .15s,background .15s}
+.pages.acordeon .pg.cerrada:hover{border-color:#0088CD!important;background:#f1f8fc!important}
+.pages.acordeon .pg.cerrada>:not(.top){display:none!important}
+.pages.acordeon .pg.cerrada .top{margin:0!important;gap:8px}
+.pages.acordeon .pg.cerrada .top>:not(b):not(.pg-res){display:none!important}
+.pages.acordeon .pg.cerrada .top b{flex:0 0 auto!important}
+.pg-res{flex:1 1 auto;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-res:empty{display:none}
+:root[data-modo=dark] .pages.acordeon .pg.cerrada{background:#0E1636!important}
+:root[data-modo=dark] .pages.acordeon .pg.cerrada:hover{background:#13234a!important}
+:root[data-modo=dark] .pg-res{color:#9fb0c8}
+/* pantallas angostas: vuelve el scroll normal, una columna */
+@media(max-width:700px){
+ html,body{height:auto!important;overflow:auto!important}
+ body{display:block!important}
+ .acciones{flex-wrap:wrap!important}
+ .wrap{grid-template-columns:1fr!important}
+ .pan,.mid{height:auto!important;overflow:visible!important}
+}
+/* centro compacto: más alto para la placa */
+.mid .tabs.tira{margin:0!important;padding:4px!important}
+.mid .tabs.tira .mini{width:40px}
+.mid .acts{gap:6px!important}
+.mid .acts .btn{padding:7px 11px!important;font-size:12.5px!important}
+.mid .note{margin:0!important;font-size:11.5px!important;line-height:1.35;text-align:center;max-width:520px}

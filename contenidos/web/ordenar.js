@@ -8,14 +8,25 @@
 
   /* ---------- 1. alto del editor y scroll ---------- */
   // elegir una placa o página no mueve la app: solo se desplaza el panel dentro del editor
+  // cada columna tiene su propio scroll: se desplaza el contenedor que corresponde (el panel), nunca la app
+  function desplazable(el) {
+    for (var e = el && el.parentElement; e && e !== D.body && e !== D.documentElement; e = e.parentElement) {
+      var o = getComputedStyle(e).overflowY;
+      if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) return e;
+    }
+    return null;
+  }
   Element.prototype.scrollIntoView = function (o) {
-    var r = this.getBoundingClientRect(), blk = (o && typeof o === 'object' && o.block) || 'start', y;
+    var c = desplazable(this), r = this.getBoundingClientRect(),
+      blk = (o && typeof o === 'object' && o.block) || 'start', beh = (o && o.behavior) || 'auto';
+    var top = c ? c.getBoundingClientRect().top : 0, alto = c ? c.clientHeight : innerHeight,
+      y0 = c ? c.scrollTop : scrollY, rt = r.top - top, y;
     if (blk === 'nearest') {
-      if (r.top >= 0 && r.bottom <= innerHeight) return;
-      y = r.top < 0 ? scrollY + r.top - 12 : scrollY + r.bottom - innerHeight + 12;
-    } else if (blk === 'center') y = scrollY + r.top - (innerHeight - r.height) / 2;
-    else y = scrollY + r.top - 12;
-    W.scrollTo({ top: Math.max(0, y), behavior: (o && o.behavior) || 'auto' });
+      if (rt >= 0 && rt + r.height <= alto) return;
+      y = rt < 0 ? y0 + rt - 12 : y0 + rt + r.height - alto + 12;
+    } else if (blk === 'center') y = y0 + rt - (alto - r.height) / 2;
+    else y = y0 + rt - 12;
+    (c || W).scrollTo({ top: Math.max(0, y), behavior: beh });
   };
   if (f) {
     var sc = (function () {
@@ -33,10 +44,92 @@
     // la rueda primero trae el editor entero a la pantalla y después mueve el panel; al volver arriba, sigue la app
     W.addEventListener('wheel', function (e) {
       if (!f.isConnected) return;
-      var t = f.getBoundingClientRect().top;
+      var t = f.getBoundingClientRect().top, c = desplazable(e.target);
+      var arriba = c ? c.scrollTop <= 0 : W.scrollY <= 0;
       if (e.deltaY > 0 && t > 8) { e.preventDefault(); sc.scrollBy(0, Math.min(e.deltaY, t - 8)); }
-      else if (e.deltaY < 0 && W.scrollY <= 0 && t < 8) { e.preventDefault(); sc.scrollBy(0, e.deltaY); }
+      else if (e.deltaY < 0 && arriba && t < 8) { e.preventDefault(); sc.scrollBy(0, e.deltaY); }
     }, { passive: false });
+  }
+
+  /* ---------- 4. columnas a alto fijo: la placa se ajusta al espacio libre ---------- */
+  // la placa ocupa lo que dejan la barra, las miniaturas y los botones: siempre entera y sin scroll en el centro
+  function encajar() {
+    var mid = D.querySelector('.mid'), cv = D.getElementById('cv'), box = D.querySelector('.cvbox');
+    if (!mid || !cv || !box || getComputedStyle(D.body).overflowY !== 'hidden') {
+      if (cv) cv.style.removeProperty('max-height');
+      return;
+    }
+    var cs = getComputedStyle(mid), libre = mid.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+      gap = parseFloat(cs.rowGap) || 0, n = 0;
+    Array.prototype.forEach.call(mid.children, function (h) {
+      var hs = getComputedStyle(h);
+      if (hs.display === 'none' || hs.position === 'absolute' || hs.position === 'fixed') return;
+      n++;
+      if (h === box) return;
+      libre -= h.getBoundingClientRect().height + parseFloat(hs.marginTop) + parseFloat(hs.marginBottom);
+    });
+    libre -= gap * Math.max(0, n - 1) + 4;
+    cv.style.setProperty('max-height', Math.max(260, Math.floor(libre)) + 'px', 'important');
+  }
+  var tEnc = 0;
+  function pedirEncajar() { cancelAnimationFrame(tEnc); tEnc = requestAnimationFrame(encajar); }
+  function vigilarEncaje() {
+    var mid = D.querySelector('.mid');
+    if (!mid || !W.ResizeObserver) return;
+    var ro = new ResizeObserver(pedirEncajar), vistos = [];
+    var seguir = function () {
+      Array.prototype.forEach.call(mid.children, function (h) {
+        if (vistos.indexOf(h) < 0 && !h.classList.contains('cvbox')) { vistos.push(h); ro.observe(h); }
+      });
+      pedirEncajar();
+    };
+    ro.observe(mid);
+    new MutationObserver(seguir).observe(mid, { childList: true });
+    seguir();
+  }
+
+  /* ---------- 5. placas en acordeón: solo la que se edita va desplegada ---------- */
+  function resumen(pg) {
+    var c = pg.querySelector('textarea[data-f], input[type=text][data-f]'), t = '';
+    pg.querySelectorAll('textarea[data-f], input[type=text][data-f]').forEach(function (x) { if (!t && x.value.trim()) t = x.value; });
+    t = t.replace(/\*\*|\/\/|\[|\]/g, '').replace(/\s+/g, ' ').trim();
+    var sel = pg.querySelector('.top select'), tipo = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+    return (tipo ? tipo + (t ? ' · ' : '') : '') + (t.length > 60 ? t.slice(0, 58) + '…' : t) || (c ? 'Sin texto todavía' : '');
+  }
+  function acordeon() {
+    var pages = D.getElementById('pages');
+    if (!pages) return;
+    var cards = pages.querySelectorAll(':scope > .pg'), tipo = D.getElementById('pre') ? 'jueves' : 'redes';
+    var activo = typeof st === 'object' && st ? (tipo === 'jueves' ? st.page : st.page - 1) : -1;
+    var on = cards.length > 1;
+    pages.classList.toggle('acordeon', on);
+    cards.forEach(function (pg, j) {
+      var abierto = !on || j === activo;
+      pg.classList.toggle('cerrada', !abierto);
+      if (tipo === 'redes') pg.classList.toggle('on', on && j === activo);
+      var top = pg.querySelector(':scope > .top'), r = top && top.querySelector('.pg-res');
+      if (top && !r) { r = D.createElement('small'); r.className = 'pg-res'; top.querySelector('b').after(r); }
+      if (r) r.textContent = abierto ? '' : resumen(pg);
+      if (!pg.dataset.acord) {
+        pg.dataset.acord = '1';
+        pg.addEventListener('click', function (e) {
+          if (!pg.classList.contains('cerrada')) return;
+          e.preventDefault(); e.stopPropagation();
+          var i = Array.prototype.indexOf.call(pages.querySelectorAll(':scope > .pg'), pg) + (tipo === 'jueves' ? 0 : 1);
+          var b = D.querySelectorAll('#tabs button')[i];
+          if (b) b.click();
+          setTimeout(function () { acordeon(); pg.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30);
+        }, true);
+      }
+    });
+  }
+  var tAc = 0;
+  function pedirAcordeon() { clearTimeout(tAc); tAc = setTimeout(acordeon, 16); }
+  function vigilarAcordeon() {
+    var pages = D.getElementById('pages'), tabs = D.getElementById('tabs');
+    if (pages) new MutationObserver(pedirAcordeon).observe(pages, { childList: true });
+    if (tabs) new MutationObserver(pedirAcordeon).observe(tabs, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    acordeon();
   }
 
   /* ---------- 3. panel en 3 grupos ---------- */
@@ -163,6 +256,11 @@
     alCambiar(); // las pestañas que ya estaban dibujadas al cargar
   }
 
-  function iniciar() { ordenar(); tira(); }
+  function iniciar() {
+    ordenar(); tira();
+    var bors = D.querySelector('.bors'), pan = D.querySelector('.pan');
+    if (bors && pan) pan.prepend(bors); // los borradores van al panel: la barra de arriba queda en una línea
+    vigilarAcordeon(); vigilarEncaje();
+  }
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

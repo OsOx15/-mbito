@@ -437,7 +437,7 @@ html[data-modo="dark"] .st-key-mr_chips button { border-color:var(--borde-f) !im
 .st-key-mr_panel [data-testid="InputInstructions"] { display:none; }
 /* Planilla y Contenidos estiran su cuadro al alto de la herramienta: el contenedor lo acompaña, así el margen de
    abajo (84px) queda libre y Julito nunca tapa las últimas filas ni los controles */
-.st-key-amb_herramienta [data-testid="stElementContainer"]:has(> iframe) { height:auto !important; }
+.st-key-amb_herramienta [data-testid="stElementContainer"]:has(> iframe) { height:auto !important; flex:0 0 auto !important; }
 /* el iframe que entrega la precarga a la herramienta (localStorage) no ocupa lugar: el script corre igual */
 .st-key-amb_precarga { display:none; }
 /* el cuadro de la herramienta no pinta fondo propio: sin destello blanco/negro antes de que cargue */
@@ -1400,3 +1400,22 @@ html[data-modo="dark"] .amb-rr-neutro { color:#94A3B8; }
 .enf-w i { display:block; font-style:normal; font-size:11px; color:#6B7A72; margin-top:3px; }
 html[data-modo="dark"] .enf-recortes img, html[data-modo="dark"] .enf-mini { background:#111A33; border-color:#26345A; }
 html[data-modo="dark"] .enf-recortes figcaption, html[data-modo="dark"] .enf-seo-et { color:#AFC0DA; }
+
+/* Contenidos: el editor toma todo el ancho y el asistente queda en una columna angosta fija a la derecha */
+@media (min-width: 1200px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-amb_asistente) { gap: 12px !important; }
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(.st-key-amb_asistente) {
+    flex: 0 0 300px !important; width: 300px !important; min-width: 0 !important; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-amb_asistente) > [data-testid="stColumn"]:has(.st-key-amb_herramienta) {
+    flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+  .st-key-amb_asistente h4 { font-size: 1.05rem !important; }
+}
+/* Contenidos aprovecha más ancho en pantallas grandes: el editor no queda chico al centro */
+.block-container:has(.st-key-amb_herramienta) { max-width:1680px; }
+@media (min-width:1400px) { .block-container:has(.st-key-amb_herramienta) { padding-left:2.5rem; padding-right:2.5rem; } }
+/* pantallas chicas: el asistente pasa abajo del editor, a todo el ancho */
+@media (max-width: 1199px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-amb_asistente) { flex-wrap: wrap !important; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-amb_asistente) > [data-testid="stColumn"] {
+    flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
+}

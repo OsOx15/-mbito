@@ -142,16 +142,15 @@ def asistente(archivo: str) -> None:
         st.caption("Pegá una nota, gacetilla o desgrabación y elegí cuántas placas querés. Las placas del carrusel "
                    "se completan solas en el editor; las fotos que ya subiste se conservan.")
         with st.form("asis_form", border=False):  # todo viaja junto al tocar el botón (sin recargas al escribir)
-            st.text_area("Pegá tu texto en bruto aquí", key="asis_texto", height=240,
+            st.text_area("Pegá tu texto en bruto aquí", key="asis_texto", height=170,
                          placeholder="Pegá el texto completo…")
-            c1, c2 = st.columns([1, 1.4])
-            c1.number_input("Cantidad de slides que querés (ej. 5)", min_value=3, max_value=10, value=5, step=1,
+            st.number_input("Cantidad de slides que querés (ej. 5)", min_value=3, max_value=10, value=5, step=1,
                             key="asis_n")
             if archivo == "redes.html":
                 temas = _temas_redes()
-                c2.selectbox("Temática", temas, index=temas.index("Economía") if "Economía" in temas else 0,
+                st.selectbox("Temática", temas, index=temas.index("Economía") if "Economía" in temas else 0,
                              key="asis_tema")
-            st.text_area("Orden de autor", key="asis_logica", height=80,
+            st.text_area("Orden de autor", key="asis_logica", height=68,
                          placeholder="Ej.: 1 gancho con la cifra, 2 contexto, 3 y 4 citas del CEO, 5 cierre",
                          help="Se cumple a rajatabla: el mismo orden y exactamente la cantidad de slides elegida.")
             st.radio("Modo", ["Optimizado", "Literal"], key="asis_modo", horizontal=True,
@@ -192,8 +191,8 @@ def mostrar() -> None:
                     'General redes está en prueba: las piezas todavía pueden cambiar. Revisá cada una antes de publicar.</div>',
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
-    version = max((WEB / x).stat().st_mtime for x in (archivo, "estilo_app.css", "ordenar.js"))
-    col_principal, col_chat = st.columns([2, 1], gap="medium")
+    version = max((WEB / x).stat().st_mtime for x in (archivo, "estilo_app.css", "ordenar.js", "lienzo.js"))
+    col_principal, col_chat = st.columns([3, 1], gap="small")  # el asistente va en una columna angosta fija (estilos_ambito.css)
     with col_chat:
         asistente(archivo)
     with col_principal, st.container(key="amb_herramienta"):  # el cuadro toma el alto de la herramienta
