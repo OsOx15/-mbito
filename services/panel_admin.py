@@ -460,6 +460,14 @@ def _panel(yo: dict) -> None:
             except Exception:
                 logging.exception("panel admin: contraste Metricool")
                 st.warning("No se pudo mostrar el contraste con Instagram ahora.")
+            st.divider()
+            try:
+                from audiovisual import recorte_editorial
+
+                recorte_editorial.vista_admin()
+            except Exception:
+                logging.exception("panel admin: aprendizaje audiovisual")
+                st.warning("No se pudo mostrar el aprendizaje de Recorte rápido ahora.")
         with t_fil:
             try:
                 from herramientas.filtros_calidad import vista

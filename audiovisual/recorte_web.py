@@ -243,7 +243,8 @@ def _paso(n: int, titulo: str, sub: str = "") -> None:
 
 
 def preparar_cortes() -> None:
-    from audiovisual.pagina import _proponer, nombre_secuencia  # misma propuesta (IA + respaldo) que la local
+    from audiovisual.pagina import _motor, _proponer, nombre_secuencia  # misma propuesta (IA + respaldo) que la local
+    from audiovisual import recorte_editorial as editorial
 
     s = st.session_state
     presets = ed.cargar_presets()
@@ -326,13 +327,17 @@ def preparar_cortes() -> None:
                            "Para el XML pegá un .srt o líneas con timecode, o subí el audio.")
             with st.expander("Ver transcripción", icon=":material/subject:"):
                 st.text("\n".join(f"[{ed.tc(f['ini'])}] {f['texto']}" for f in frases)[:20000])
-            g1, g2 = st.columns([2, 1.2], vertical_alignment="bottom")
-            indicacion = g1.text_input("Indicación (opcional)", key="rw_indicacion",
-                                       placeholder="Ej.: arrancá con la historia del local y cerrá con los planes")
-            if g2.button(f"Generar propuesta de bloques (~{_mmss(objetivo)})", icon=":material/auto_awesome:",
+            nombre_sec = presets[seccion].get("nombre", seccion)
+            params = editorial.parametros("rw", seccion, nombre_sec, objetivo, duracion)
+            objetivo = params["objetivo_s"]
+            if st.button(f"Generar propuesta de bloques (~{_mmss(objetivo)})", icon=":material/auto_awesome:",
                          type="primary", width="stretch", key="rw_proponer"):
                 with st.spinner("Armando la propuesta…"):
-                    nuevos, nota = _proponer(frases, objetivo, indicacion)
+                    nuevos, nota = _proponer(frases, objetivo, params["indicaciones"],
+                                             editorial.instrucciones(params, nombre_sec))
+                s["rw_corte"] = {"id": editorial.registrar_propuesta(
+                    params, nuevos, origen="web", formato=fmt, material=s.get("rw_titulo") or "", motor=_motor(nota)),
+                    "params": params, "propuestos": nuevos}
                 s["rw_bloques"] = nuevos
                 s["rw_v"] = s.get("rw_v", 0) + 1
                 s["rw_nota"] = nota
@@ -369,6 +374,16 @@ def preparar_cortes() -> None:
             return
         _descargas(bloques, presets[seccion].get("nombre", seccion), seccion, con_tiempos, fmt,
                    nombre_secuencia(pre, seccion, fmt))
+
+
+def _registrar_export(bloques: list[dict], fmt: str, crudo: str, seccion: str) -> None:
+    """Al bajar el XML o el SRT: bloques finales y qué cambió el editor (Panel Admin → Aprendizaje)."""
+    from audiovisual import recorte_editorial as editorial
+
+    c = st.session_state.get("rw_corte") or {}
+    params = c.get("params") or {"seccion": seccion}
+    editorial.registrar_export(c.get("id"), params, c.get("propuestos"), bloques, origen="web", formato=fmt,
+                               material=crudo)
 
 
 EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".mpeg", ".mpga", ".opus", ".flac", ".wma"}
@@ -439,12 +454,13 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
         st.warning(str(e))
         return
     lado = "1920 × 1080" if fmt == "h" else "1080 × 1920"
+    registro = {"on_click": _registrar_export, "args": (bloques, fmt, crudo, seccion)}
     st.download_button(f"Descargar XML para Premiere / DaVinci · {lado}", xml, file_name=f"{base}.xml",
                        mime="application/xml", icon=":material/movie:", type="primary", width="stretch",
-                       key="rw_d_xml")
+                       key="rw_d_xml", **registro)
     st.download_button("Descargar guía / SRT para CapCut", ed.srt_capcut(bloques, titulo),
                        file_name=f"{base}_capcut.srt", mime="application/x-subrip", icon=":material/subtitles:",
-                       width="stretch", key="rw_d_srt")
+                       width="stretch", key="rw_d_srt", **registro)
     st.caption(f"**Premiere / DaVinci:** Archivo → Importar → el .xml: aparece la secuencia «{secuencia}». Cuando lo "
                "pida, ubicá el crudo («Vincular medios»). **CapCut no lee XML;** usá el SRT y los timecodes para "
                "cortar en segundos: importá el .srt sobre el crudo y cada subtítulo marca un bloque.")

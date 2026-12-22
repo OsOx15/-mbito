@@ -28,6 +28,7 @@ PAQUETE = [
     ("audiovisual/__init__.py", "audiovisual/__init__.py"),
     ("audiovisual/pagina.py", "audiovisual/pagina.py"),
     ("audiovisual/presets_video.py", "audiovisual/presets_video.py"),
+    ("audiovisual/recorte_editorial.py", "audiovisual/recorte_editorial.py"),
     ("herramientas/__init__.py", "herramientas/__init__.py"),
     ("herramientas/editor_secciones/__init__.py", "herramientas/editor_secciones/__init__.py"),
     ("herramientas/editor_secciones/editor.py", "herramientas/editor_secciones/editor.py"),

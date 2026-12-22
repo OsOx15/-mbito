@@ -81,18 +81,35 @@ SISTEMA_BLOQUES = (
     "Sos editor de video de Ámbito. Recibís las frases numeradas de una entrevista con su tiempo. Elegí bloques "
     "de frases CONSECUTIVAS (desde y hasta son números de frase, inclusive) que armen un corte fluido: arranque con "
     "la frase más potente (gancho), ideas completas, sin muletillas ni repeticiones, cierre con peso. Los bloques "
-    "van en el orden en que se verán (pueden saltar en el tiempo). Respetá la duración objetivo (±10 %) y la "
-    "indicación de la persona. rol: una palabra (gancho, contexto, idea, cierre…). Respondé solo el JSON."
+    "van en el orden en que se verán (pueden saltar en el tiempo). Respetá la duración objetivo (±10 %), TODAS las "
+    "reglas fijas de la sección, el enfoque, la limpieza pedida y las indicaciones de la persona. rol: una palabra "
+    "(gancho, contexto, idea, cierre…). Respondé solo el JSON."
 )
 
 
-def _proponer(frases: list[dict], objetivo: float, indicacion: str) -> tuple[list[dict], str]:
-    """IA por el orquestador central; si no responde, reparto local: las frases más largas en orden hasta el objetivo."""
+def _ajustar_a_objetivo(res: list[dict], objetivo: float, margen: float = 1.3) -> tuple[list[dict], int]:
+    """Si la propuesta se pasa más de un 30 % del objetivo, saca bloques del medio (los más largos primero) y conserva
+    el primero (gancho) y el último (cierre). Devuelve (bloques, cuántos sacó)."""
+    res = list(res)
+    total = lambda: sum(b["out"] - b["in"] for b in res)  # noqa: E731
+    sacados = 0
+    while len(res) > 2 and total() > objetivo * margen:
+        medio = max(range(1, len(res) - 1), key=lambda i: res[i]["out"] - res[i]["in"])
+        if total() - (res[medio]["out"] - res[medio]["in"]) < objetivo * 0.7:
+            break
+        res.pop(medio)
+        sacados += 1
+    return res, sacados
+
+
+def _proponer(frases: list[dict], objetivo: float, indicacion: str, extra: str = "") -> tuple[list[dict], str]:
+    """IA por el orquestador central; si no responde, reparto local: las frases más largas en orden hasta el objetivo.
+    `extra`: reglas fijas activas de la sección + enfoque + limpieza + indicaciones (recorte_editorial.instrucciones)."""
     from services import ai_client
 
     lineas = "\n".join(f"{i}. [{f['ini']:.1f}-{f['fin']:.1f}] {f['texto']}" for i, f in enumerate(frases))
-    contenido = (f"DURACIÓN OBJETIVO: {objetivo:.0f} segundos\nINDICACIÓN: {indicacion or 'sin indicación'}\n\n"
-                 f"FRASES:\n{lineas[:60000]}")
+    pedido = extra or f"INDICACIÓN: {indicacion or 'sin indicación'}"
+    contenido = f"DURACIÓN OBJETIVO: {objetivo:.0f} segundos\n\n{pedido}\n\nFRASES:\n{lineas[:60000]}"
     try:
         datos, motor = ai_client.pedir_json(SISTEMA_BLOQUES, contenido, ESQUEMA_BLOQUES, perfil="redaccion",
                                             max_tokens=4000)
@@ -103,7 +120,10 @@ def _proponer(frases: list[dict], objetivo: float, indicacion: str) -> tuple[lis
                 res.append({"in": round(frases[a]["ini"], 3), "out": round(frases[z]["fin"], 3),
                              "rol": str(b.get("rol", ""))[:20]})
         if res:
-            return res, f"Propuesta de la IA ({motor})."
+            res, sacados = _ajustar_a_objetivo(res, objetivo)
+            extra = (f" Saqué {sacados} bloque{'s' if sacados > 1 else ''} del medio para acercarla a la duración "
+                     "objetivo." if sacados else "")
+            return res, f"Propuesta de la IA ({motor}).{extra}"
     except Exception:
         log.warning("recorte: la IA no propuso bloques", exc_info=True)
     orden = sorted(range(len(frases)), key=lambda i: frases[i]["fin"] - frases[i]["ini"], reverse=True)
@@ -230,7 +250,14 @@ def _guia() -> None:
         f"<li><b>{n}</b><span><strong>{t}</strong><small>{d}</small></span></li>" for n, t, d in pasos) + "</ol>")
 
 
-def _corte_rapido(an: dict, objetivo: float) -> tuple[list[dict], str]:
+def _motor(nota: str) -> str:
+    import re
+
+    m = re.search(r"\(([^)]+)\)", nota or "")
+    return m.group(1) if m else ("respaldo local" if "local" in (nota or "") else "corte rápido")
+
+
+def _corte_rapido(an: dict, objetivo: float, union: float = 0.6) -> tuple[list[dict], str]:
     """Bloques iniciales sin transcripción: los tramos con voz entre silencios, en orden, hasta el objetivo.
     Las pausas cortas (respiraciones) no parten el tramo; si no hay pausas claras arma un tramo de prueba."""
     dur = float(an.get("duracion") or 0)
@@ -244,7 +271,7 @@ def _corte_rapido(an: dict, objetivo: float) -> tuple[list[dict], str]:
         voz.append([t, dur])
     unidos: list[list[float]] = []
     for a, z in voz:
-        if unidos and a - unidos[-1][1] < 0.6:
+        if unidos and a - unidos[-1][1] < union:
             unidos[-1][1] = z
         else:
             unidos.append([a, z])
@@ -372,7 +399,7 @@ def _analizar(video: Path) -> None:
         st.rerun()
 
 
-def _generar(modo: str, validos: list[dict], pre: dict, video: Path, seccion: str, fmts: list[str]) -> None:
+def _generar(modo: str, validos: list[dict], pre: dict, video: Path, seccion: str, fmts: list[str]) -> bool:
     """modo: todo (preview de cada formato + XML), preview, xml o master."""
     out = ed.salidas_dir(video)
     res: list[dict] = []
@@ -397,8 +424,10 @@ def _generar(modo: str, validos: list[dict], pre: dict, video: Path, seccion: st
             estado.update(label="Listo", state="complete")
     except ed.ErrorEditor as e:
         st.error(str(e))
+        res = []
     if res:
         st.session_state["rr_resultados"] = res
+    return bool(res)
 
 
 def _resultados(fmts: list[str]) -> None:
@@ -485,8 +514,13 @@ def recorte() -> None:
         s[clave] = _cargar_bloques(video)
     objetivo = min(sum(_rango(pre_base, fmts[0])) / 2 if fmts[0] == "v" else _rango(pre_base, "h")[1],
                    an["duracion"] * 0.9)
+    from audiovisual import recorte_editorial as editorial
+
+    corte = f"rr_corte::{video}"
     with st.container(border=True, key="rr_paso2"):
         st.markdown("**2 · Definí los bloques** · elegí una de las tres formas")
+        params = editorial.parametros("rr", seccion, pre_base.get("nombre", seccion), objetivo, an["duracion"])
+        objetivo = params["objetivo_s"]
         o1, o2, o3 = st.columns(3, gap="small", vertical_alignment="center")
         with o1:
             _importar_web(video, clave)
@@ -494,7 +528,10 @@ def recorte() -> None:
             if st.button("Generar corte rápido automático", icon=":material/bolt:", width="stretch", key="rr_rapido",
                          help=f"Arma bloques con los silencios detectados hasta {_mmss(objetivo)} "
                               f"({FORMATOS[sel or 'h'].split(' (')[0].lower()}). Después los ajustás en la tabla."):
-                nuevos, nota = _corte_rapido(an, objetivo)
+                nuevos, nota = _corte_rapido(an, objetivo, 0.6 if params["opciones"]["silencios"] else 2.5)
+                s[corte] = {"id": editorial.registrar_propuesta(params, nuevos, origen="local", formato="+".join(fmts),
+                                                                 material=video.name, motor="corte rápido"),
+                            "params": params, "propuestos": nuevos}
                 s[clave] = nuevos
                 s[clave + "::v"] = s.get(clave + "::v", 0) + 1
                 s["rr_nota"] = nota
@@ -504,13 +541,16 @@ def recorte() -> None:
             st.html('<p class="amb-rr-mano">o cargá <b>In / Out</b> a mano en la tabla</p>')
         if not EDITOR_LOCAL:
             with st.expander("Proponer bloques con IA", icon=":material/auto_awesome:"):
-                indicacion = st.text_input("Indicación", key="rr_indicacion",
-                                           placeholder="Ej.: arrancá con la filosofía del chef y cerrá con la estrella")
-                st.caption(f"Duración objetivo: {objetivo:.0f} s ({pre_base.get('nombre', seccion)}, "
-                           f"{FORMATOS[fmts[0]].split(' (')[0].lower()}).")
+                st.caption(f"Usa los parámetros de arriba: {_mmss(objetivo)} de objetivo, las reglas activas de "
+                           f"{pre_base.get('nombre', seccion)} ({len(params['reglas'])}) y tus indicaciones.")
                 if st.button("Proponer", icon=":material/auto_awesome:", key="rr_proponer", disabled=not an.get("frases")):
                     with st.spinner("Armando la propuesta…"):
-                        nuevos, nota = _proponer(an["frases"], objetivo, indicacion)
+                        nuevos, nota = _proponer(an["frases"], objetivo, params["indicaciones"],
+                                                 editorial.instrucciones(params, pre_base.get("nombre", seccion)))
+                    s[corte] = {"id": editorial.registrar_propuesta(params, nuevos, origen="local",
+                                                                     formato="+".join(fmts), material=video.name,
+                                                                     motor=_motor(nota)),
+                                "params": params, "propuestos": nuevos}
                     s[clave] = nuevos
                     s[clave + "::v"] = s.get(clave + "::v", 0) + 1  # tabla nueva: descarta ediciones viejas
                     s["rr_nota"] = nota
@@ -571,8 +611,10 @@ def recorte() -> None:
         if b3.button("Render Master (alta)", icon=":material/high_quality:", width="stretch", key="rr_b_master",
                      help="En alta, con la intro y el outro de la sección si están activos: puede tardar varios minutos."):
             modo = "master"
-        if modo:
-            _generar(modo, validos, pre, video, seccion, fmts)
+        if modo and _generar(modo, validos, pre, video, seccion, fmts) and modo != "preview":
+            c = s.get(corte) or {}
+            editorial.registrar_export(c.get("id"), c.get("params") or params, c.get("propuestos"), validos,
+                                       origen="local", formato="+".join(fmts), material=video.name)
         _resultados(fmts)
         progs = _programas()
         a1, *resto = st.columns(1 + len(progs), gap="small")
