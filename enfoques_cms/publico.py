@@ -119,6 +119,49 @@ def _parrafos(texto: str) -> str:
     return "".join(f"<p>{escape(p).replace(chr(10), '<br>')}</p>" for p in partes)
 
 
+# ---------------------------------------------------------------- videos: YouTube o archivo directo
+_YT = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def youtube_id(url: str) -> str:
+    """El id de 11 caracteres si la URL es de YouTube (watch, youtu.be, shorts, embed o live); si no, ''."""
+    m = _YT.search((url or "").strip())
+    return m.group(1) if m else ""
+
+
+def es_short(url: str) -> bool:
+    return "/shorts/" in (url or "")
+
+
+def formato_video(url: str, vertical_por_defecto: bool = True) -> str:
+    """9:16 para Shorts y archivos verticales; 16:9 para un video común de YouTube."""
+    if youtube_id(url):
+        return "9:16" if es_short(url) else "16:9"
+    return "9:16" if vertical_por_defecto else "16:9"
+
+
+def miniatura_youtube(url: str) -> str:
+    vid = youtube_id(url)
+    return f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else ""
+
+
+def video_html(src: str, poster: str = "", titulo: str = "", pref: str = "", vertical: bool = True) -> str:
+    """El único reproductor de Enfoques: iframe de YouTube o <video> para .mp4/.webm/.mov."""
+    if not src:
+        return ""
+    vid = youtube_id(src)
+    fmt = formato_video(src, vertical)
+    clase = "n-video v916" if fmt == "9:16" else "n-video v169"
+    if vid:
+        return (f'<div class="{clase}"><iframe src="https://www.youtube.com/embed/{vid}?rel=0&amp;playsinline=1" '
+                f'title="{escape(titulo or "Video")}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" '
+                'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" '
+                "allowfullscreen></iframe></div>")
+    pst = f' poster="{escape(_abs(poster, pref))}"' if poster else ""
+    return (f'<div class="{clase}"><video src="{escape(_abs(src, pref))}" controls playsinline preload="metadata"{pst}>'
+            "</video></div>")
+
+
 # ---------------------------------------------------------------- feed de la portada (lo lee piloto.js)
 def _item(n: dict) -> dict:
     fotos = [{"src": n["cover_image_url"], "epigrafe": ""}] + [
@@ -128,7 +171,9 @@ def _item(n: dict) -> dict:
           "fecha": n["published_at"], "imagen_url": n["cover_image_url"], "categoria": n["category"],
           "tipo": n["kind"], "es_destacada": n["featured_slot"] == "destacada", "url": f"nota/{n['slug']}",
           "video_url": n["vertical_video_url"] if n["kind"] == "video" else "",
-          "formato": "9:16" if n["kind"] == "video" and n["vertical_video_url"] else "16:9"}
+          "formato": formato_video(n["vertical_video_url"]) if n["kind"] == "video" and n["vertical_video_url"] else "16:9"}
+    if not it["imagen_url"] and it["video_url"]:  # un video de YouTube sin foto usa su miniatura
+        it["imagen_url"] = miniatura_youtube(it["video_url"])
     if n["featured_slot"] in ("destacada", "carrusel") and len(fotos) > 1:
         it["galeria"] = fotos
     return it
@@ -142,7 +187,8 @@ def _capsula(n: dict) -> dict:
     texto = next((b.get("texto", "") for b in n["body_blocks"] if b.get("tipo") == "parrafo"), "")
     return {"id": f"a{n['id']}", "volanta": n["kicker"], "titulo": n["title"], "bajada": n["subtitle"],
             "texto": texto[:400], "fotos": fotos or [{"src": n["cover_image_url"], "epigrafe": ""}],
-            "video": {"src": video, "poster": n["cover_image_url"], "titulo": n["title"], "etiqueta": "Cápsula"}}
+            "video": {"src": video, "poster": n["cover_image_url"] or miniatura_youtube(video), "titulo": n["title"],
+                      "etiqueta": "Cápsula", "formato": formato_video(video)}}
 
 
 def feed(pref: str) -> bytes:
@@ -226,9 +272,9 @@ def _bloque(b: dict, pref: str) -> str:
                 + (f"<cite>{autor}</cite>" if autor else "") + "</blockquote>")
     if t == "video_vertical" and b.get("src"):
         ep = escape(b.get("epigrafe", ""))
-        return (f'<figure class="n-vertical"><video src="{escape(_abs(b["src"], pref))}" controls playsinline '
-                f'preload="metadata"{" poster=" + chr(34) + escape(_abs(b["poster"], pref)) + chr(34) if b.get("poster") else ""}>'
-                f"</video>" + (f"<figcaption>{ep}</figcaption>" if ep else "") + "</figure>")
+        return (f'<figure class="n-vertical{" n-ancho" if formato_video(b["src"]) == "16:9" else ""}">'
+                + video_html(b["src"], b.get("poster", ""), b.get("epigrafe", ""), pref)
+                + (f"<figcaption>{ep}</figcaption>" if ep else "") + "</figure>")
     return ""
 
 
@@ -236,10 +282,15 @@ def nota(slug: str, pref: str, indexable: bool) -> bytes | None:
     n = datos.por_slug(slug)
     if not n:
         return None
+    return nota_html(n, pref, indexable)
+
+
+def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
+    """La página de una nota (publicada o, desde el editor, la vista previa de cómo va a quedar)."""
     canon = url_nota(n["slug"])
     titulo_seo = n["seo_title"] or n["title"]
     desc = n["seo_description"] or n["subtitle"]
-    img = _abs_total(url_jpg(n["cover_image_url"]))
+    img = _abs_total(url_jpg(n["cover_image_url"] or miniatura_youtube(n["vertical_video_url"])))
     fecha = n["published_at"]
     ld = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": n["title"][:110],
           "description": desc, "image": [img], "datePublished": fecha, "dateModified": n["updated_at"] or fecha,

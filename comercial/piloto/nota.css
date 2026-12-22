@@ -29,3 +29,10 @@
   .n-cuerpo{font-size:18px}
   .n-cita p{font-size:22px}
 }
+/* reproductor único: YouTube (iframe) o archivo (.mp4/.webm/.mov) */
+.n-video{position:relative;width:100%;background:#000;overflow:hidden}
+.n-video.v916{aspect-ratio:9/16}
+.n-video.v169{aspect-ratio:16/9}
+.n-video iframe,.n-video video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;object-fit:cover}
+.n-vertical.n-ancho{width:100%}
+.n-vertical .n-video video{aspect-ratio:auto}

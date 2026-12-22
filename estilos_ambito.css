@@ -1419,3 +1419,25 @@ html[data-modo="dark"] .enf-recortes figcaption, html[data-modo="dark"] .enf-seo
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-amb_asistente) > [data-testid="stColumn"] {
     flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
 }
+/* CMS · Enfoques: editor en dos columnas, la lateral fija al costado mientras se escribe */
+@media (min-width: 1000px) {
+  .st-key-enf_ed_grid [data-testid="stHorizontalBlock"]:has(.st-key-enf_lado_pub) { align-items:flex-start !important; }
+  .st-key-enf_ed_grid [data-testid="stHorizontalBlock"]:has(.st-key-enf_lado_pub) > [data-testid="stColumn"]:not(:has(.st-key-enf_lado_pub)) {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important; }
+  .st-key-enf_ed_grid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(.st-key-enf_lado_pub) {
+    flex:0 0 360px !important; width:360px !important; min-width:0 !important; position:sticky; top:12px;
+    max-height:calc(100vh - 24px); overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; padding-right:2px; }
+}
+.st-key-enf_tit_box textarea { font:600 23px/1.28 'Source Serif 4', Georgia, serif !important; }
+.st-key-enf_lado_pub, .st-key-enf_lado_datos, .st-key-enf_lado_preview { gap:.55rem !important; }
+.enf-donde { font-size:13.5px; line-height:1.4; }
+.enf-donde ul { margin:.35rem 0 0; padding-left:1.1rem; }
+.enf-donde li { margin:.15rem 0; }
+.enf-donde .enf-pag { color:#5A6478; list-style:circle; }
+html[data-modo="dark"] .enf-donde .enf-pag { color:#AFC0DA; }
+/* barra de acciones masivas: queda arriba al desplazarse por la lista */
+.st-key-enf_masivo, .st-key-enf_masivo_off { min-height:58px; justify-content:center; padding:8px 12px; border-radius:10px; border:1px solid #DCE3F0; background:#F6F8FC; }
+.st-key-enf_masivo { position:sticky; top:8px; z-index:30; border-color:#022AAA; background:#EEF2FF;
+  box-shadow:0 6px 18px rgba(2,42,170,.12); }
+html[data-modo="dark"] .st-key-enf_masivo_off { background:#0E1636; border-color:rgba(96,165,250,.18); }
+html[data-modo="dark"] .st-key-enf_masivo { background:#13234a; border-color:#60A5FA; }

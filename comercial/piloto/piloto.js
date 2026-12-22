@@ -93,6 +93,21 @@
   }
   function enlace(n, hijos, cls) { return h('a', { href: n.url, class: 'pieza ' + (cls || ''), 'data-id': n.id }, hijos); }
 
+  // ---------- reproductor único: YouTube (iframe) o archivo directo (<video>) ----------
+  function ytId(url) {
+    var m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(url || '');
+    return m ? m[1] : '';
+  }
+  function reproductor(src, poster, titulo, auto, mudo) {
+    var id = ytId(src);
+    if (id) {
+      return h('iframe', { src: 'https://www.youtube.com/embed/' + id + '?rel=0&playsinline=1' + (auto ? '&autoplay=1' : '') + (mudo ? '&mute=1' : ''),
+        title: titulo || 'Video', allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+        allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', class: 'yt' });
+    }
+    return h('video', { src: src, poster: poster, controls: true, autoplay: !!auto, playsinline: true, preload: auto ? 'auto' : 'metadata' });
+  }
+
   // facade: la miniatura pesa una imagen; el reproductor se crea recién al tocar Play
   function facade(n, etiqueta) {
     var b = h('button', { type: 'button', class: 'facade', 'data-formato': n.formato || '16:9', 'aria-label': 'Reproducir: ' + n.titulo }, [
@@ -101,7 +116,7 @@
       h('span', { class: 'play', text: etiqueta || 'Ver video' })
     ]);
     b.addEventListener('click', function () {
-      var v = h('video', { src: n.video_url, poster: n.imagen_url, controls: true, autoplay: true, playsinline: true, preload: 'auto' });
+      var v = reproductor(n.video_url, n.imagen_url, n.titulo, true);
       b.replaceWith(h('div', { class: 'facade', 'data-formato': n.formato || '16:9' }, [v]));
     });
     return b;
@@ -212,6 +227,23 @@
     var sec = $('#capsulas');
     if (!dv) { sec.remove(); return; }
     var v = dv.video;
+    if (ytId(v.src)) { // YouTube: el reproductor de YouTube con sus propios controles
+      var reelYt = h('figure', { class: 'reel reel-yt' + (v.formato === '16:9' ? ' reel-169' : '') }, [reproductor(v.src, v.poster, v.titulo)]);
+      sec.appendChild(h('div', { class: 'bloque-cab' }, [h('h2', { id: 't-capsulas', text: 'Cápsulas' })]));
+      sec.appendChild(h('div', { class: 'vertical aparece' }, [
+        h('div', { class: 'vertical-txt' }, [
+          h('span', { class: 'volanta', text: dv.volanta }),
+          h('h2', { class: 'tit', text: dv.titulo }),
+          h('p', { class: 'bajada', text: dv.bajada }),
+          dv.texto ? h('p', { class: 'texto', text: dv.texto }) : null,
+          h('div', { class: 'vertical-fotos' }, (dv.fotos || []).slice(0, 2).map(function (f) {
+            return h('figure', {}, [imagen(f.src, f.epigrafe), h('figcaption', { text: f.epigrafe })]);
+          }))
+        ]),
+        reelYt
+      ]));
+      return;
+    }
     var video = h('video', { src: v.src, poster: v.poster, muted: true, loop: true, playsinline: true, preload: 'metadata',
       'aria-label': v.titulo });
     video.muted = true;
