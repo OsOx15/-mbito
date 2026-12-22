@@ -114,6 +114,22 @@
       "fps": 30.0,
       "audio": false,
       "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_mosca_16x9.mov": {
+      "duracion": 13.7,
+      "ancho": 1920,
+      "alto": 1080,
+      "fps": 30.0,
+      "audio": false,
+      "muestreo": 48000
+    },
+    "assets/presets_video/enfoques/enfoques_mosca_9x16.mov": {
+      "duracion": 13.7,
+      "ancho": 1080,
+      "alto": 1920,
+      "fps": 30.0,
+      "audio": false,
+      "muestreo": 48000
     }
   }
 }

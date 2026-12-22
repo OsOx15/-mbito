@@ -211,7 +211,7 @@ def _tabla_rutas(filas: list[dict]) -> str:
         if f["ruta"] is None and f["papel"] == "Video":
             return '<span class="amb-rr-neutro">lo ubicás al abrir («Vincular medios»)</span>'
         if f["ruta"] is None:
-            return '<span class="amb-rr-neutro">del kit · al lado del .xml</span>'
+            return '<span class="amb-rr-neutro">del kit · sin carpeta</span>'
         if f["existe"] is None:
             return '<span class="amb-rr-dudoso">revisá que esté ahí</span>'
         return '<span class="amb-rr-ok">está</span>' if f["existe"] else '<span class="amb-rr-mal">no está</span>'

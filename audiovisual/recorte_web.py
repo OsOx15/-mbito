@@ -465,7 +465,7 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
     t1, t2 = st.columns(2, gap="small")
     if hay["intro"] or hay["outro"]:
         marca = t1.toggle(f"Incluir la intro y el outro de {nombre_seccion}", value=True, key="rw_marca",
-                          help="Van por nombre: descomprimí el kit de la sección (botón de abajo) al lado del .xml.")
+                          help="Descomprimí el kit de la sección (botón de abajo) en la misma carpeta que el video crudo.")
     if hay["mosca"]:
         mosca = t2.toggle("Sumar la mosca (pista V2, solo sobre el cuerpo)", value=bool(pre.get("mosca_por_defecto")),
                           key=f"rw_mosca_{seccion}", help="Va del final de la intro al inicio del outro. Si hay mosca "
@@ -479,14 +479,16 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
     carpeta_crudo = ed.ruta_windows_real(carpeta_crudo)
     if carpeta_crudo != rutas.get("crudo", ""):
         _guardar_rutas({**rutas, "crudo": carpeta_crudo})
-    carpeta_marca = ""  # las piezas del kit van por nombre: Premiere las toma al lado del .xml
+    # el kit se descomprime en la misma carpeta del video: con la carpeta cargada, todo va con ruta completa (sin eso,
+    # Premiere no encuentra la intro y la secuencia arranca en «Media offline»); sin carpeta, van por nombre
+    carpeta_marca = carpeta_crudo
     linea, avisos = ed.resumen_marca(pre, fmt, io=marca, mosca=mosca)
     st.html(f'<p class="amb-rr-marca"><b>{"Vertical" if fmt == "v" else "Horizontal"}</b> · {linea}</p>')
     from audiovisual import presets_video as pv
     from audiovisual.pagina import _tabla_rutas
 
     filas = ed.rutas_xml(pre, fmt, io=marca, mosca=mosca,
-                         web={"nombre": crudo, "carpeta_crudo": carpeta_crudo, "carpeta_marca": ""})
+                         web={"nombre": crudo, "carpeta_crudo": carpeta_crudo, "carpeta_marca": carpeta_marca})
     with st.container(border=True, key="rw_rutas"):
         st.html('<p class="amb-rr-sub">Rutas que va a escribir el XML</p>' + _tabla_rutas(filas))
         piezas, peso = pv.kit_formato(pre, fmt, marca, mosca)
@@ -497,10 +499,14 @@ def _descargas(bloques: list[dict], nombre_seccion: str, seccion: str, con_tiemp
                 pv.zip_archivos(piezas), file_name=f"kit_{seccion}_{'9x16' if fmt == 'v' else '16x9'}.zip",
                 mime="application/zip", icon=":material/folder_zip:", width="stretch",
                 key=f"rw_kit_{seccion}_{fmt}", on_click="ignore")
-            k2.caption("Bajalo una sola vez y descomprimilo **en la misma carpeta donde guardes el .xml**.")
-        video = f"**{crudo}**" + (f" (en {carpeta_crudo})" if carpeta_crudo else "")
-        st.caption(f"Para abrirlo en Premiere solo hace falta tener el kit de {nombre_seccion} al lado del .xml y el "
-                   f"video crudo {video}: si no lo encuentra, ubicalo con «Vincular medios».")
+            k2.caption("Bajalo una sola vez y descomprimilo **en la misma carpeta que el video crudo**.")
+        if carpeta_crudo:
+            st.caption(f"Todo apunta a **{carpeta_crudo}**: tené ahí el video crudo **{crudo}** y el kit de "
+                       f"{nombre_seccion} descomprimido, y Premiere abre la secuencia sin pedir nada.")
+        else:
+            st.caption(f"Sin la carpeta del video, el XML lleva solo los nombres y Premiere abre con «Media offline»: "
+                       f"cargá arriba la carpeta donde están **{crudo}** y el kit de {nombre_seccion}, o ubicalos con "
+                       "«Vincular medios».")
     for a in avisos:
         st.warning(a, icon=":material/warning:")
     try:

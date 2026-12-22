@@ -724,7 +724,10 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
     Con `destino=None` devuelve el texto en vez de guardarlo. Sin bloques válidos no arma nada (ErrorEditor)."""
     from xml.sax.saxutils import escape
 
-    bloques = [b for b in bloques if float(b["out_s"]) > float(b["in_s"])]
+    # In siempre antes que Out (si un bloque viene dado vuelta, se ordena) y bloques con duración real
+    bloques = [{**b, "in_s": min(float(b["in_s"]), float(b["out_s"])), "out_s": max(float(b["in_s"]), float(b["out_s"]))}
+               for b in bloques]
+    bloques = [b for b in bloques if b["out_s"] > b["in_s"]]
     if not bloques:
         raise ErrorEditor("No hay bloques para exportar: generá el corte (o cargá In y Out) antes de bajar el XML.")
     fuentes: dict[str, dict] = {}
@@ -866,11 +869,50 @@ def xml_premiere(bloques: list[dict], pre: dict, destino: Path | None, nombre: s
            f"<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth>"
            f"<samplerate>48000</samplerate></samplecharacteristics></format>"
            f"<track>{''.join(a1)}</track><track>{''.join(a2)}</track></audio></media></sequence></xmeml>\n")
+    problemas = revisar_xml(xml)
+    if problemas:
+        raise ErrorEditor("El XML no pasó el control y no se exportó: " + "; ".join(problemas[:4]))
     if destino is None:
         return xml
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(xml, encoding="utf-8")
     return destino
+
+
+def revisar_xml(texto: str) -> list[str]:
+    """Control del XML armado: en cada clip In < Out y Out − In = End − Start; la pista V1 arranca en 0 y va sin huecos
+    ni encimados; la duración de la secuencia es el final del último clip; cada archivo tiene ruta y ninguna lleva el
+    prefijo de rutas largas de Windows ni carpetas traducidas. Devuelve la lista de problemas (vacía si está bien)."""
+    import xml.etree.ElementTree as ET
+
+    mal = []
+    try:
+        seq = ET.fromstring(texto.split("\n", 2)[-1]).find("sequence")
+    except ET.ParseError as e:
+        return [f"XML mal formado ({e})"]
+    pistas = seq.findall("media/video/track")
+    for n, pista in enumerate(pistas + seq.findall("media/audio/track"), 1):
+        for c in pista.findall("clipitem"):
+            i, o, a, z = (int(c.findtext(k)) for k in ("in", "out", "start", "end"))
+            if not i < o:
+                mal.append(f"«{c.findtext('name')}» tiene In {i} y Out {o}")
+            if o - i != z - a:
+                mal.append(f"«{c.findtext('name')}» dura distinto en el origen ({o - i}) y en la línea de tiempo ({z - a})")
+    t = 0
+    for c in pistas[0].findall("clipitem") if pistas else []:
+        a, z = int(c.findtext("start")), int(c.findtext("end"))
+        if a != t:
+            mal.append(f"V1: «{c.findtext('name')}» arranca en {a} y el clip anterior termina en {t}")
+        t = z
+    if int(seq.findtext("duration")) != t:
+        mal.append(f"la secuencia dice {seq.findtext('duration')} cuadros y el último clip termina en {t}")
+    for fl in seq.iter("file"):
+        url = fl.findtext("pathurl")
+        if fl.find("pathurl") is None and fl.find("name") is not None:
+            mal.append(f"{fl.findtext('name')} no tiene ruta")
+        if url and ("%5C%5C%3F" in url or "/?/" in url or "/Usuarios/" in url or "/Descargas/" in url):
+            mal.append(f"ruta con prefijo o carpeta traducida: {url}")
+    return mal
 
 
 def srt_capcut(bloques: list[dict], titulo: str = "Recorte") -> str:
