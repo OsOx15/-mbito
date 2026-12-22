@@ -99,7 +99,8 @@ def _distribuir(archivo: str) -> None:
     pedido = (f"Cantidad EXACTA de placas: {n} en total, contando portada y cierre. "
               + (f"Orden de autor (cumplilo a rajatabla, placa por placa): {orden}. " if orden
                  else "Sin orden de autor: gancho, claves y cierre. ")
-              + ("MODO LITERAL: usá las frases del texto tal cual, sin reescribirlas." if literal
+              + ("MODO LITERAL: usá las frases del texto tal cual, sin reescribirlas, repartidas parejo y cortando solo "
+                 "entre oraciones completas. No agregues **negritas** ni //palabras clave//." if literal
                  else "MODO OPTIMIZADO: podés sintetizar y reescribir para diseño, sin inventar."))
     jueves = archivo == "jueves.html"
     tema = "" if jueves else st.session_state.get("asis_tema", "")
@@ -112,6 +113,8 @@ def _distribuir(archivo: str) -> None:
                                         "Esperá un minuto y tocá «Distribuir en Placas» de nuevo; el texto queda "
                                         "cargado.")
         return
+    if literal:  # el texto va tal cual: sin negritas ni palabras clave que la CM no escribió
+        r = armado_placas.sin_marcas_nuevas(r, texto)
     if jueves:
         placas = [p for p in r.get("placas", []) if isinstance(p, dict)]
         textos = {"placas": placas, "ficha": r.get("ficha") or {}}

@@ -457,7 +457,7 @@ const MARCA_RE=/\/\/.+?\/\/|\([^)]+\)|\[[^\]]+\]/; // para avisar si queda otra 
 // Efemérides no tiene herramienta de marcado: ahí los paréntesis son texto normal (ver drawEfe) y // y [ ] se quitan.
 function parse(t,modo){ // -> tokens {w, kw}. modo 'cor': solo corchetes (texto del cierre del carrusel), como antes
  const out=[];
- const add=(x,kw)=>x.split(/\s+/).filter(Boolean).forEach(w=>out.push({w,kw}));
+ const add=(x,kw)=>palabras(x,kw).forEach(t=>out.push(t));
  if(modo==='cor'){let kw=false,buf='';
   const push=()=>{add(buf,kw);buf='';};
   for(const pz of t.split(/(\/\/|\[|\])/)){if(pz==='['){push();kw=true;}else if(pz===']'){push();kw=false;}else if(pz==='//'){push();kw=!kw;}else buf+=pz;}
@@ -470,13 +470,15 @@ function parse(t,modo){ // -> tokens {w, kw}. modo 'cor': solo corchetes (texto 
  add(t.slice(m.i+m.n,m.j),true);if(out.length>k&&k>0&&antes&&!/\s$/.test(antes))out[k].glue=true;
  const k2=out.length;add(despues,false);if(out.length>k2&&k2>k&&despues&&!/^\s/.test(despues))out[k2].glue=true;
  return out;}
+// palabras con los saltos de línea (Enter) como corte de renglón real: {br:1}
+function palabras(x,kw){const out=[];String(x||'').replace(/\r/g,'').split('\n').forEach((seg,i)=>{if(i)out.push({br:1,w:''});seg.split(/\s+/).filter(Boolean).forEach(w=>out.push({w,kw}));});return out;}
 function font(w,s,f){return `${w} ${s}px ${f||'Lato'}`;}
 function setLS(px){try{ctx.letterSpacing=px+'px';}catch(e){}}
 function layout(tokens,o){ // o:{x,y,w,fs,lh,weight,ls,extraKw}
  ctx.font=font(o.weight||900,o.fs);setLS(o.ls||0);
  const sp=ctx.measureText(' ').width;
  const lines=[];let cur=[],cw=0;
- for(const t of tokens){const tw=ctx.measureText(t.w).width;const gap=t.glue?0:sp;
+ for(const t of tokens){if(t.br){if(cur.length){lines.push(cur);cur=[];cw=0;}continue;}const tw=ctx.measureText(t.w).width;const gap=t.glue?0:sp;
   if(cur.length&&cw+gap+tw>o.w&&!t.glue){lines.push(cur);cur=[];cw=0;}
   t.width=tw;t.x=cw+(cur.length?gap:0);cw=t.x+tw;cur.push(t);}
  if(cur.length)lines.push(cur);
@@ -485,7 +487,7 @@ function layout(tokens,o){ // o:{x,y,w,fs,lh,weight,ls,extraKw}
    if(o.al&&o.al!=='izq'&&ln.length){const lw=ln[ln.length-1].x+ln[ln.length-1].width,off=o.al==='cen'?(o.w-lw)/2:o.w-lw;ln.forEach(t=>t.bx+=off);}
    L.push({base,top:y,tokens:ln});y+=o.fs*o.lh; if(o.after)y+=o.after(ln,i);});
  return {lines:L,bottom:y,sp};}
-function wrapPlain(text,o){return layout(text.split(/\s+/).filter(Boolean).map(w=>({w,kw:false})),o);}
+function wrapPlain(text,o){return layout(palabras(text,false),o);}
 function drawPlain(lay,o,color){ctx.font=font(o.weight||900,o.fs,o.family);setLS(o.ls||0);ctx.fillStyle=color;ctx.textBaseline='alphabetic';
  for(const l of lay.lines)for(const t of l.tokens)ctx.fillText(t.w,t.bx,t.by);}
 
@@ -685,10 +687,10 @@ function drawReel(A){const s=SEC[st.sec];A=A||{};const H=1920;
  return {lines:lay.lines.length,bottom:lay.bottom,limit:1600};}
 
 /* ---------- Textuales ---------- */
-function qTokens(text){const t=(text||'').trim().replace(/^["“”«»']+|["“”«»']+$/g,'');const toks=parse(t);if(toks.length){toks[0].w='“'+toks[0].w;toks[toks.length-1].w+='”';}return toks;}
+function qTokens(text){const t=(text||'').trim().replace(/^["“”«»']+|["“”«»']+$/g,'');const toks=parse(t);const ws=toks.filter(x=>!x.br);if(ws.length){ws[0].w='“'+ws[0].w;ws[ws.length-1].w+='”';}return toks;}
 function qLayout(toks,x,y,w,fs,lh,wt){setLS(0);const f=t=>t.kw?`italic 600 ${fs}px SSerif`:`${wt||600} ${fs}px SSerif`;
  ctx.font=f({});const sp=ctx.measureText(' ').width;const lines=[];let cur=[],cw=0;
- for(const t of toks){ctx.font=f(t);const tw=ctx.measureText(t.w).width;if(cur.length&&cw+sp+tw>w){lines.push(cur);cur=[];cw=0;}t.width=tw;t.x=cw+(cur.length?sp:0);cw=t.x+tw;cur.push(t);}
+ for(const t of toks){if(t.br){if(cur.length){lines.push(cur);cur=[];cw=0;}continue;}ctx.font=f(t);const tw=ctx.measureText(t.w).width;if(cur.length&&cw+sp+tw>w){lines.push(cur);cur=[];cw=0;}t.width=tw;t.x=cw+(cur.length?sp:0);cw=t.x+tw;cur.push(t);}
  if(cur.length)lines.push(cur);
  const L=lines.map((ln,i)=>{const base=y+i*fs*lh+fs*(lh-1)/2+0.79*fs;ln.forEach(t=>{t.bx=x+t.x;t.by=base;});return {tokens:ln};});
  return {lines:L,bottom:y+lines.length*fs*lh,f};}

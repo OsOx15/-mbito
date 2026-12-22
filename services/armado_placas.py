@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ seguilo a rajatabla: mismo orden, misma función para cada placa y exactamente l
 portada y cierre). No agregues, no saques ni fusiones placas, aunque te parezca mejor otra estructura. Si no dice \
 cuántas, armá {defecto} en total contando portada y cierre.
 - MODO LITERAL (si la CM lo pide): usá las frases del texto tal cual, sin reescribir, resumir ni cambiar palabras; \
-solo elegí qué fragmento va en cada placa y cortalo donde haga falta. MODO OPTIMIZADO: podés sintetizar y \
+solo elegí qué fragmento va en cada placa. Repartí el texto parejo entre las placas y cortá solo entre oraciones completas (nunca a mitad de una palabra ni de una oración). En MODO LITERAL no agregues **negritas** ni //palabras clave//: dejá solo las que ya vengan escritas en el texto. MODO OPTIMIZADO: podés sintetizar y \
 reescribir para diseño, siempre sin inventar.
 - Frases cortas y directas para diseño, en español rioplatense, sin emojis, sin signos de exclamación, sin hashtags \
 genéricos. Mayúsculas editoriales normales.
@@ -107,6 +108,35 @@ def _recortar(r: dict, jueves: bool, cantidad: int) -> dict:
         if len(paginas) > max(0, cantidad - 2):
             r["paginas"] = paginas[:max(0, cantidad - 2)]
     return r
+
+
+_MARCA = re.compile(r"(\*\*|//)(.+?)\1", re.S)
+
+
+def sin_marcas_nuevas(r: dict, original: str) -> dict:
+    """Modo Literal: saca las **negritas** y //palabras clave// que no estaban escritas en el texto original.
+
+    Las que la CM escribió a mano (el mismo tramo marcado igual en el original) se conservan o se reponen."""
+    original = original or ""
+    manuales = list(_MARCA.finditer(original))
+
+    def limpiar(t):
+        if not isinstance(t, str):
+            return t
+        t = _MARCA.sub(lambda m: m.group(0) if m.group(0) in original else m.group(2), t)
+        for m in manuales:  # las marcas que la CM escribió a mano vuelven si la IA las sacó
+            if m.group(2) in t and m.group(0) not in t:
+                t = t.replace(m.group(2), m.group(0), 1)
+        return t
+
+    def recorrer(x):
+        if isinstance(x, dict):
+            return {k: (recorrer(v) if k not in ("respuesta", "tipo") else v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [recorrer(v) for v in x]
+        return limpiar(x)
+
+    return recorrer(r)
 
 
 def armar(plantilla: str, texto: str, pedido: str, historial: list | None = None, seccion: str = "",

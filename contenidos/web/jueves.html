@@ -252,7 +252,7 @@ function prepararFoto(src){return cargarImg(src).then(im=>{if(!im)return null;co
  return {img,gris:g,recorte,src:keep};});}
 st.logoL={on:true,x:74,y:21,e:100};
 /* plantilla oficial (Estudio de Plantillas): la define la diseñadora; con candado, el valor es el de la plantilla para todos */
-const CFG0={caja:{dx:0,dy:0,dw:0,dh:0},com:{e:100,sx:0,sy:0,modo:'texto'},logoProg:{dx:0,dy:0,e:100},logoEmp:{x:74,y:21,e:100},mx:0,my:0,tipo:100,firma:100,inter:100,res:'#1E1E1E',fondo:'#F4F4F4',al:'izq',ty:0,rec:{},
+const CFG0={caja:{dx:0,dy:0,dw:0,dh:0},com:{e:100,sx:0,sy:0,modo:'texto'},logoProg:{dx:0,dy:0,e:100},logoEmp:{x:74,y:21,e:100},mx:0,my:0,tipo:100,firma:100,inter:100,cpx:6,cpy:8,res:'#1E1E1E',fondo:'#F4F4F4',al:'izq',ty:0,rec:{},
  locks:{logo_programa:false,logo_empresa:false,alineacion:false,texto_y:false,estilos:false,comillas:false}};
 let CFG=JSON.parse(JSON.stringify(CFG0)),PUEDE=false,CFG_INFO='';const GX={};
 const LK=k=>!!CFG.locks[k];
@@ -260,6 +260,11 @@ const escOf=p=>(LK('estilos')?1:(p.escala||1))*CFG.tipo/100;
 const alOf=p=>LK('alineacion')?CFG.al:(p.al||CFG.al);
 const tyOf=p=>(LK('texto_y')?CFG.ty:(p.ty==null?CFG.ty:p.ty))+CFG.my;
 const IL=()=>CFG.inter/100,FIR=()=>CFG.firma/100;
+// margen interno de la caja negra de la cita (se suma al de la plantilla): el de la placa, salvo candado de estilos
+const padOf=p=>{const c=CFG.cpx==null?6:CFG.cpx,v=CFG.cpy==null?8:CFG.cpy;return LK('estilos')||!p?{x:c,y:v}:{x:p.cpx==null?c:p.cpx,y:p.cpy==null?v:p.cpy};};
+// frase, nombre y cargo: estilos propios de cada uno (tamaño, negrita, alineación, color, posición)
+let FP=null;const COLF={blanco:BLA,celeste:CEL},COLN={tinta:TX,azul:AZ};
+const fnOf=p=>Object.assign({e:100,dx:0,dy:0},p&&p.fn),fcOf=p=>Object.assign({e:100,dx:0,dy:0},p&&p.fc);
 // comillas: acompañan la caja del texto (o quedan en su lugar fijo); separación oficial + la de la placa si no tiene candado
 const comOf=p=>({sx:CFG.com.sx+(LK('comillas')?0:(p.csx||0)),sy:CFG.com.sy+(LK('comillas')?0:(p.csy||0)),e:CFG.com.e/100,fijo:CFG.com.modo==='fijo'});
 function comillasPar(p,c,gap,w,dy,fijo){const o=comOf(p),wl=w*o.e,wr=(w+1)*o.e,y=(o.fijo?fijo.y:c.yTop+dy)+o.sy;
@@ -289,10 +294,10 @@ function logoCliente(xd,y,wm,hm,alpha){const im=st.logo&&st.logo.img;if(!im)retu
  else ctx.drawImage(im,xd-im.width*e,y,im.width*e,im.height*e);ctx.restore();}
 
 /* ---------- texto ---------- */
-const F={lato:(s,b)=>`${b?700:400} ${s}px Lato`,lora:s=>`400 ${s}px Lora`,loraIt:(s,b)=>`italic ${b?700:400} ${s}px Lora`};
+const F={lato:(s,b)=>`${b?700:400} ${s}px Lato`,lora:(s,b)=>`${b?700:400} ${s}px Lora`,loraIt:(s,b)=>`italic ${b?700:400} ${s}px Lora`};
 function tokens(t,marcas){ // -> [{w,kw,b,sep,br}] ; marcas: //…// (o [ ] de antes) palabra clave, ** negrita
  const out=[];let kw=false,b=false,sep=false;
- for(const parte of (t||'').split(/(\*\*|\/\/|\[|\]|\n|\s+)/)){if(!parte)continue;
+ for(const parte of (t||'').replace(/\r/g,'').split(/(\*\*|\/\/|\[|\]|\n|[^\S\n]+)/)){if(!parte)continue;
   if(parte==='**'&&marcas){b=!b;continue;}if((parte==='['||parte===']')&&marcas){kw=parte==='[';continue;}if(parte==='//'&&marcas){kw=!kw;continue;}
   if(parte==='\n'){out.push({br:1});sep=false;continue;}if(/^\s+$/.test(parte)){sep=true;continue;}
   out.push({w:parte,kw,b,sep});sep=false;}
@@ -320,66 +325,71 @@ function mix(a,b,p){if(p>=1)return b;if(p<=0)return a;const h=c=>{c=c.replace('#
 let R={}; // datos de la última pieza dibujada (para el control)
 let GUIA=null; // líneas guía de la última pieza dibujada (solo para la capa de la vista previa, nunca en el lienzo)
 // cita de portada centrada en cx: cada renglón con su caja; devuelve el ancho real del bloque (para el celeste)
-function medirCita(p,tam,ancho,margen){const L=partir(tokens(p.cita,true),b=>F.lato(tam,b),ancho);return {L,w:L.reduce((m,l)=>Math.max(m,l.w+2*margen),0)};}
+function medirCita(p,tam,ancho,margen){const L=partir(tokens(p.cita,true),b=>F.lato(tam,b||!!p.fb),ancho);return {L,w:L.reduce((m,l)=>Math.max(m,l.w+2*margen),0)};}
 function tapa(L,bw,margen,max){let n=0;for(const l of L){if(Math.round(l.w+2*margen)>=bw-1)n++;else break;}return Math.min(max,Math.max(0,n-.5));}
 function xAl(al,w,g0,g1,cx){return Math.round(al==='cen'?cx-w/2:al==='der'?g1-w:g0);}
-function cajasCitaC(L,al,g0,g1,cx,yFondo,paso,tam,margen,base,A){const yTop=yFondo-L.length*paso;let x0=1e9,x1=-1e9;
- L.forEach((l,i)=>{const w=Math.round(l.w+2*margen),xc=xAl(al,w,g0,g1,cx);x0=Math.min(x0,xc);x1=Math.max(x1,xc+w);const la=A&&A.line?Math.min(1,A.line(i)):1;if(la<=0)return;const dy=(1-la)*24;
-  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(xc,Math.round(yTop+i*paso+dy),w,Math.ceil(paso));ctx.restore();
-  escribir([l],b=>F.lato(tam,b),xc+margen,yTop+paso*base+i*paso,paso,BLA,A,CEL,i);});
- return {yTop,yFin:yTop+L.length*paso,x0,x1,lineas:L.length};}
-function firmaC(al,g0,g1,cx,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=TX;ctx.textBaseline='alphabetic';
- ctx.font=F.loraIt(tn,true);ctx.fillText(f.nombre,xAl(al,ctx.measureText(f.nombre).width,g0,g1,cx),y);
- const piezas=[];f.cargo.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.lora(t)]));
- if(f.empresa){piezas.push(['de',F.loraIt(t)]);f.empresa.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.loraIt(t,true)]));}
- ctx.font=F.lora(t);const sp=ctx.measureText(' ').width;const lineas=[[]];let w=0;
+function fraseFont(tam){return b=>F.lato(tam,b||!!(FP&&FP.fb));}
+function fraseCol(){const c=COLF[FP&&FP.fcol]||BLA;return [c,c===CEL?BLA:CEL];}
+// Cada renglón lleva su propia caja con el mismo margen arriba, abajo y a los costados (como box-decoration-break:
+// clone). Primero todas las cajas y después todo el texto: un renglón nunca tapa las descendentes (p, g, j) del anterior.
+function cajasCitaC(L,al,g0,g1,cx,yFondo,paso,tam,margen,base,A,py){py=py||0;const yTop=yFondo-L.length*paso;let x0=1e9,x1=-1e9;const X=[],[col,kc]=fraseCol();
+ L.forEach(l=>{const w=Math.round(l.w+2*margen),xc=xAl(al,w,g0,g1,cx);X.push(xc);x0=Math.min(x0,xc);x1=Math.max(x1,xc+w);});
+ L.forEach((l,i)=>{const la=A&&A.line?Math.min(1,A.line(i)):1;if(la<=0)return;const dy=(1-la)*24;
+  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(X[i],Math.round(yTop+i*paso+dy-py),Math.round(l.w+2*margen),Math.ceil(paso+2*py));ctx.restore();});
+ L.forEach((l,i)=>escribir([l],fraseFont(tam),X[i]+margen,yTop+paso*base+i*paso,paso,col,A,kc,i));
+ return {yTop:yTop-py,yFin:yTop+L.length*paso+py,x0,x1,lineas:L.length};}
+function nomTxt(al,g0,g1,cx,y,tn,alpha){const f=ficha(),o=fnOf(FP);if(!f.nombre)return;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;
+ ctx.fillStyle=COLN[o.col]||TX;ctx.textBaseline='alphabetic';ctx.font=F.loraIt(tn*o.e/100,o.b!==false);const a=LK('alineacion')?al:(o.al||al);
+ ctx.fillText(f.nombre,xAl(a,ctx.measureText(f.nombre).width,g0,g1,cx)+o.dx,y+o.dy);ctx.restore();}
+function carTxt(al,g0,g1,cx,y,t,pa,ancho,alpha){const f=ficha(),o=fcOf(FP),k=o.e/100,T=t*k,neg=o.b===true,a=LK('alineacion')?al:(o.al||al);
+ const piezas=[];f.cargo.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.lora(T,neg)]));
+ if(f.empresa){piezas.push(['de',F.loraIt(T,neg)]);f.empresa.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.loraIt(T,true)]));}
+ if(!piezas.length)return y;ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=COLN[o.col]||TX;ctx.textBaseline='alphabetic';
+ ctx.font=F.lora(T);const sp=ctx.measureText(' ').width;const lineas=[[]];let w=0;
  for(const [pal,fo] of piezas){ctx.font=fo;const l=ctx.measureText(pal).width;if(w>0&&w+l>ancho){lineas.push([]);w=0;}lineas[lineas.length-1].push([pal,fo,l]);w+=l+sp;}
- let yy=y+pn;lineas.forEach((ln,i)=>{if(!ln.length)return;if(i)yy+=pa;const tot=ln.reduce((a,[, ,l])=>a+l,0)+sp*(ln.length-1);let xx=xAl(al,tot,g0,g1,cx);for(const [pal,fo,l] of ln){ctx.font=fo;ctx.fillText(pal,xx,yy);xx+=l+sp;}});
+ let yy=y+o.dy;lineas.forEach((ln,i)=>{if(!ln.length)return;if(i)yy+=pa*k;const tot=ln.reduce((s2,[, ,l])=>s2+l,0)+sp*(ln.length-1);let xx=xAl(a,tot,g0,g1,cx)+o.dx;for(const [pal,fo,l] of ln){ctx.font=fo;ctx.fillText(pal,xx,yy);xx+=l+sp;}});
  ctx.restore();return yy;}
-function cajasCita(p,xCaja,yFondo,tam,paso,ancho,margen,base,A){
- const toks=tokens(p.cita,true);const L=partir(toks,()=>F.lato(tam),ancho);const yTop=yFondo-L.length*paso,xt=xCaja+margen;let xFin=xCaja;
+// la firma son dos elementos: «Nombre y apellido» y «Cargo / Empresa», cada uno con su tamaño y posición
+function firmaC(al,g0,g1,cx,y,tn,t,pn,pa,ancho,alpha){const N=fnOf(FP),C=fcOf(FP);nomTxt(al,g0,g1,cx,y,tn,alpha);
+ return carTxt(al,g0,g1,cx,y+pn+tn*Math.max(0,N.e/100-1)*.3+t*(C.e/100-1)*.8,t,pa,ancho,alpha);}
+function cajasCita(p,xCaja,yFondo,tam,paso,ancho,margen,base,A,py){py=py||0;
+ const toks=tokens(p.cita,true);const L=partir(toks,fraseFont(tam),ancho);const yTop=yFondo-L.length*paso,xt=xCaja+margen;let xFin=xCaja;const [col,kc]=fraseCol();
  // misma entrada que las plantillas generales: cada renglón (caja + texto juntos) sube 24 px y aparece, escalonado
  L.forEach((l,i)=>{xFin=xCaja+l.w+2*margen;const la=A&&A.line?Math.min(1,A.line(i)):1;if(la<=0)return;const dy=(1-la)*24;
-  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(xCaja,Math.round(yTop+i*paso+dy),Math.round(l.w+2*margen),Math.ceil(paso));ctx.restore();});
- escribir(L,()=>F.lato(tam),xt,yTop+paso*base,paso,BLA,A,CEL);
- return {yTop,yFin:yTop+L.length*paso,xFin,lineas:L.length};}
-function firma(x,y,tn,t,pn,pa,ancho,alpha){const f=ficha();ctx.save();if(alpha!=null)ctx.globalAlpha=alpha;ctx.fillStyle=TX;ctx.textBaseline='alphabetic';
- ctx.font=F.loraIt(tn,true);ctx.fillText(f.nombre,x,y);
- const piezas=[];f.cargo.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.lora(t)]));
- if(f.empresa){piezas.push(['de',F.loraIt(t)]);f.empresa.split(/\s+/).filter(Boolean).forEach(w=>piezas.push([w,F.loraIt(t,true)]));}
- ctx.font=F.lora(t);const sp=ctx.measureText(' ').width;let cx=x,yy=y+pn;
- for(const [w,fo] of piezas){ctx.font=fo;const l=ctx.measureText(w).width;if(cx>x&&cx+l>x+ancho){cx=x;yy+=pa;}ctx.fillText(w,cx,yy);cx+=l+sp;}
- ctx.restore();return yy;}
+  ctx.save();ctx.globalAlpha*=la;ctx.fillStyle=TX;ctx.fillRect(xCaja,Math.round(yTop+i*paso+dy-py),Math.round(l.w+2*margen),Math.ceil(paso+2*py));ctx.restore();});
+ escribir(L,fraseFont(tam),xt,yTop+paso*base,paso,col,A,kc);
+ return {yTop:yTop-py,yFin:yTop+L.length*paso+py,xFin,lineas:L.length};}
+function firma(x,y,tn,t,pn,pa,ancho,alpha){return firmaC('izq',x,x+ancho,x+ancho/2,y,tn,t,pn,pa,ancho,alpha);}
 function pie(celeste){let xs,l0,l1,xl;if(celeste){xs=55;l0=305;l1=857;xl=880;}else{ctx.fillStyle=CEL;ctx.fillRect(0,1217,1080,133);xs=48;l0=298;l1=850;xl=873;}
  graf('seccion_linea.png',xs,1254,232,TX);ctx.fillStyle=TX;ctx.fillRect(l0,1270,l1-l0+1,2);graf('logo_ambito_negro.png',xl,1252,146);}
 function logoProg(x,y,w,color,alpha){const lp=lpOf();graf('seccion_apilado.png',x+lp.dx,y+lp.dy,w*lp.e/100,color,alpha);}
 function bloque(p,x,y,w,h){if(p.bloque===false)return;ctx.fillStyle=CEL;ctx.fillRect(x,y,w,h);}
 function fondo(c,w,h){ctx.fillStyle=c;ctx.fillRect(0,0,w,h);}
 
-function portada(p,fmt,A){A=A||{};const e=escOf(p);const ph=A.photo,ci=A.cin,fa=A.baj;
+function portada(p,fmt,A){A=A||{};FP=p;const e=escOf(p),PD=padOf(p);const ph=A.photo,ci=A.cin,fa=A.baj;
  if(fmt==='4x5'){fondo(CFG.fondo,1080,1350);if(p.trama!==false){graf('trama_4x5_arriba.png',0,0);graf('trama_4x5_abajo.png',0,1190);}
-  const ty=tyOf(p),mx=CFG.mx,tam=52.5*e,paso=59.25*e*IL(),M=medirCita(p,tam,592-2*mx,18);
+  const ty=tyOf(p),mx=CFG.mx,tam=52.5*e,paso=59.25*e*IL(),M=medirCita(p,tam,592-2*mx,18+PD.x);
   // recuadro celeste fijo, con las medidas de la plantilla (HONDA-01): solo lo cambia la plantilla oficial. El texto va encima y se mueve solo
   const al=alOf(p),g0=223+mx,g1=851-mx,yF=640+4*59.25+ty,K=CFG.caja,bx=299+K.dx,by=218+K.dy,bw=523+K.dw,bh=591+K.dh;
   bloque(p,bx,by,bw,bh);ponerFoto(p,[bx,by,bx+bw,by+bh],690*bh/591,bx+246*bw/523,by+bh+13,by+bh+13,1,ph);logoCliente(800,233,115,92,ci);
   logoProg(58,67,203,TX,ci);
-  const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,18,.885,A);
+  const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,18+PD.x,.885,A,PD.y);
   const q=comillasPar(p,c,53,83,-12,{xl:87,xr:889,y:628});comillas(false,q.xl,q.y,q.wl,TX,ci);comillas(true,q.xr,q.y,q.wr,TX,ci);
   const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+67,34.5*FIR(),34.5*FIR(),42*FIR(),42*FIR(),760,fa);graf('logo_ambito_negro.png',445,1124,190);graf('flecha.png',944,1119,57,TX);
   GUIA={x0:q.xl,x1:q.xr+q.wr,yTit:c.yTop,yBaj:c.yFin+67-34.5,yZoc:1100};
   return {lineas:c.lineas,choca:c.yTop<230||fy>1100,foto:p.foto};}
  if(fmt==='9x16'){const k=600/690;fondo(BLA,1080,1920);if(p.trama!==false){graf('trama_9x16_arriba.png',0,0);graf('trama_9x16_abajo.png',0,1520);}
-  const ty=tyOf(p),mx=CFG.mx,tam=68.5*e,paso=87.4*e*IL(),M=medirCita(p,tam,640-2*mx,23);
+  const ty=tyOf(p),mx=CFG.mx,tam=68.5*e,paso=87.4*e*IL(),M=medirCita(p,tam,640-2*mx,23+PD.x);
   const al=alOf(p),g0=205+mx,g1=891-mx,yF=747+5*87.4+ty,K=CFG.caja,sc=640/523,bx=220+K.dx*sc,by=252+K.dy*sc,bw=640+K.dw*sc,bh=579+K.dh*sc;
   bloque(p,bx,by,bw,bh);ponerFoto(p,[bx,by,bx+bw,by+bh],600*bh/579,bx+335*bw/640,by+bh-1,by+bh-1,k,ph);logoCliente(797,307,114,93,ci);
   logoProg(237,290,158,TX,ci);
-  const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,23,.885,A);
+  const c=cajasCitaC(M.L,al,g0,g1,540,yF,paso,tam,23+PD.x,.885,A,PD.y);
   const q=comillasPar(p,c,26,92,18,{xl:79,xr:907,y:852});comillas(false,q.xl,q.y,q.wl,TX,ci);comillas(true,q.xr,q.y,q.wr,TX,ci);
   const fy=firmaC(al,c.x0+2,c.x1-2,540,c.yFin+62,40*FIR(),34*FIR(),52*FIR(),50*FIR(),560,fa);GUIA={x0:q.xl,x1:q.xr+q.wr,yTit:c.yTop,yBaj:c.yFin+62-40,yZoc:1500};return {lineas:c.lineas,choca:c.yTop<840||fy>1500,foto:p.foto};}
  const k=1000/690;fondo(BLA,1920,1080);if(p.trama!==false){graf('trama_16x9_arriba.png',0,0);graf('trama_16x9_abajo.png',0,955);}
  bloque(p,366,297,1408,476);ponerFoto(p,[1040,297,1774,773],1000,1455,1080,null,k,ph);logoCliente(1738,335,108,88,ci);
  logoProg(112,88,228,TX,ci);
- const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24,.93,A);
+ const c=cajasCita(p,235,358+4*82.5,73.5*e,82.5*e,830,24+PD.x,.93,A,PD.y);
  comillas(false,112,c.yTop-3,93,TX,ci);comillas(true,c.xFin+22,c.yFin-82.5*e+15,94,TX,ci);
  const fy=firma(233,c.yFin+142,38,34,44,44,800,fa);graf('icono_50_negro.png',108,942,80);
  GUIA={x0:112,x1:1040,yTit:c.yTop,yBaj:c.yFin+142-38,yZoc:1000};
@@ -490,7 +500,8 @@ function tarjeta(p,i,total){const d=document.createElement('div');const car=st.p
   `<label>a la posición <select data-pos aria-label="Mover esta placa a la posición">${st.placas.map((_,j)=>`<option value="${j}" ${j===i?'selected':''}>#${j+1}</option>`).join('')}</select></label></div>`:'';
  let body='';
  if(p.tipo==='portada')body=`<div class="lab">Cita de portada</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas">${esc(p.cita)}</textarea>${AYUDA}`+
-  (LK('comillas')?`<div class="lab">Comillas</div>`+candado(CFG.com.modo==='fijo'?'posición fija':'acompañan al texto'):rango('Comillas: separación horizontal','csx',-80,200,p.csx||0)+rango('Comillas: separación vertical','csy',-150,150,p.csy||0));
+  (LK('comillas')?`<div class="lab">Comillas</div>`+candado(CFG.com.modo==='fijo'?'posición fija':'acompañan al texto'):rango('Comillas: separación horizontal','csx',-80,200,p.csx||0)+rango('Comillas: separación vertical','csy',-150,150,p.csy||0))+
+  `<div class="lab">Margen interno de la caja negra</div>`+(LK('estilos')?candado(''):`<div class="row"><div>${rango('Horizontal (px)','cpx',0,40,padOf(p).x)}</div><div>${rango('Vertical (px)','cpy',0,30,padOf(p).y)}</div></div>`);
  if(p.tipo==='cita')body=`<div class="lab">Cita</div><textarea data-f="cita" rows="3" placeholder="La frase textual, sin comillas. Palabra clave //entre doble barra//">${esc(p.cita)}</textarea>${AYUDA}`+
   `<div class="lab">Texto</div><textarea data-f="texto" rows="4" placeholder="Desarrollo, con **negritas**">${esc(p.texto)}</textarea>`+
   `<div class="row"><div><div class="lab">Fondo</div><div class="seg" data-s="fondo"></div></div><div><div class="lab">Color de la cita</div><div class="seg" data-s="color"></div></div></div>`;
@@ -820,7 +831,7 @@ function estudioUI(){const box=$('estudio');box.hidden=!PUEDE;if(!PUEDE)return;
   grupo('Posición del logo de la empresa','logo_empresa',er('Horizontal (%)','logoEmp.x',0,100)+er('Vertical (%)','logoEmp.y',0,100)+er('Tamaño (%)','logoEmp.e',20,300))+
   grupo('Alineación del texto','alineacion',`<div class="seg">${Object.entries(ALS).map(([k,t])=>`<button type="button" data-cal="${k}" class="${CFG.al===k?'on':''}">${t}</button>`).join('')}</div>`)+
   grupo('Posición vertical del texto (Y)','texto_y',er('Desplazamiento (px)','ty',-400,400))+
-  grupo('Tamaños y márgenes','estilos',er('Margen lateral (px)','mx',-150,150)+er('Margen vertical (px)','my',-300,300)+er('Tipografía principal (%)','tipo',70,140)+er('Firma (%)','firma',70,140)+er('Interlineado (%)','inter',80,140)+
+  grupo('Tamaños y márgenes','estilos',er('Margen lateral (px)','mx',-150,150)+er('Margen vertical (px)','my',-300,300)+er('Tipografía principal (%)','tipo',70,140)+er('Firma (%)','firma',70,140)+er('Caja negra: margen horizontal','cpx',0,40)+er('Caja negra: margen vertical','cpy',0,30)+er('Interlineado (%)','inter',80,140)+
    `<div class="er"><span>Color del resaltado</span><input type="color" data-col="res" value="${CFG.res}"></div><div class="er"><span>Color de fondo</span><input type="color" data-col="fondo" value="${CFG.fondo}"></div>`)+
   grupo('Recursos gráficos base','',Object.entries(REC).map(([k,[,t]])=>`<div class="er"><span>${t}</span><label class="btn g e-up">${CFG.rec[k]?'Reemplazar':'Subir PNG'}<input type="file" accept="image/png,image/webp" data-rec="${k}" hidden></label>${CFG.rec[k]?`<button type="button" class="btn g e-up" data-recq="${k}">Quitar</button>`:''}</div>`).join(''))+
   `<div class="e-acc"><button type="button" class="ac ac-g" id="cfgSave">${ico('guardar',15)} Guardar Plantilla Oficial</button><button type="button" class="btn g" id="cfgReset">Valores de fábrica</button></div><small class="e-msg" id="cfgMsg" role="status" aria-live="polite"></small>`;

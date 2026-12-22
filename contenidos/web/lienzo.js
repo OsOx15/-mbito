@@ -107,7 +107,9 @@
         return b;
       }
     });
-    ['cajasCitaC', 'cajasCita', 'escribir', 'firmaC', 'firma'].forEach(function (n) { envolver(n, 'texto'); });
+    ['cajasCitaC', 'cajasCita', 'escribir'].forEach(function (n) { envolver(n, 'texto'); });
+    envolver('nomTxt', 'nombre');
+    envolver('carTxt', 'cargo', { siOculto: function (a) { return a[4]; } }); // oculto: la firma sigue midiendo su alto
     envolver('comillas', 'comillas', { caja: function (a) { return [a[1], a[2], a[1] + a[3], a[2] + a[3] * 66 / 83]; } });
     envolver('logoCliente', 'logo_empresa');
     envolver('logoProg', 'logo_programa');
@@ -128,6 +130,14 @@
       },
       texto: {
         n: 'Texto', lock: 'texto_y', editar: true,
+        nombre: function () { var p = P(); return p && p.tipo === 'portada' ? 'Frase' : 'Texto'; },
+        estilo: {
+          tam: { get: function () { return Math.round(escOf(P()) * 100); }, set: function (v, o) { if (LK('estilos')) { if (o) CFG.tipo = clamp(v, 70, 140); } else P().escala = clamp(v / CFG.tipo, 0.6, 1.3); }, min: 60, max: 140, lock: 'estilos' },
+          b: function () { var p = P(); return p && p.tipo === 'portada' ? { get: function () { return !!P().fb; }, set: function (v) { P().fb = v; } } : null; },
+          al: { get: function () { return alOf(P()); }, set: function (v) { P().al = v; } },
+          cols: function () { var p = P(); return p && p.tipo === 'portada' ? { blanco: ['Blanco', BLA], celeste: ['Celeste', CEL] } : null; },
+          col: { get: function () { return P().fcol || 'blanco'; }, set: function (v) { if (v === 'blanco') delete P().fcol; else P().fcol = v; } }
+        },
         hay: function () { return true; },
         ini: function () { var p = P(); return { ty: p.ty == null ? CFG.ty : p.ty, cty: CFG.ty, alRaw: p.al, cal: CFG.al, esc: p.escala || 1, tipo: CFG.tipo }; },
         mover: function (s, dx, dy, o, cx) {
@@ -142,6 +152,46 @@
         campos: [
           { k: 'Y (px)', get: function () { return Math.round(tyOf(P()) - CFG.my); }, set: function (v, o) { if (o) CFG.ty = v; else P().ty = clamp(v, -400, 400); }, lock: 'texto_y' },
           { k: 'Tamaño (%)', get: function () { return Math.round(escOf(P()) * 100); }, set: function (v, o) { if (LK('estilos')) { if (o) CFG.tipo = clamp(v, 70, 140); } else P().escala = clamp(v / CFG.tipo, 0.6, 1.3); }, lock: 'estilos', min: 60, max: 140 }
+        ]
+      },
+      nombre: {
+        n: 'Nombre y apellido', ocultar: true,
+        hay: function () { var p = P(); return !!(p && p.tipo === 'portada' && ficha().nombre); },
+        estilo: {
+          tam: { get: function () { return fnOf(P()).e; }, set: function (v) { bolsa(P(), 'fn').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
+          b: function () { return { get: function () { return fnOf(P()).b !== false; }, set: function (v) { bolsa(P(), 'fn').b = v; } }; },
+          al: { get: function () { return LK('alineacion') ? alOf(P()) : (fnOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fn').al = v; } },
+          cols: function () { return { tinta: ['Tinta', TX], azul: ['Azul Ámbito', AZ] }; },
+          col: { get: function () { return fnOf(P()).col || 'tinta'; }, set: function (v) { if (v === 'tinta') delete bolsa(P(), 'fn').col; else bolsa(P(), 'fn').col = v; } }
+        },
+        ini: function () { var o = fnOf(P()); return { dx: o.dx, dy: o.dy, e: o.e }; },
+        mover: function (s, dx, dy) { var o = bolsa(P(), 'fn'); o.dx = Math.round(clamp(s.dx + dx, -900, 900)); o.dy = Math.round(clamp(s.dy + dy, -900, 900)); },
+        escalar: function (s, f) { bolsa(P(), 'fn').e = Math.round(clamp(s.e * f, 50, 250)); },
+        bloqEscala: function () { return LK('estilos') && !PUEDE; },
+        campos: [
+          { k: 'X (px)', get: function () { return fnOf(P()).dx; }, set: function (v) { bolsa(P(), 'fn').dx = clamp(v, -900, 900); } },
+          { k: 'Y (px)', get: function () { return fnOf(P()).dy; }, set: function (v) { bolsa(P(), 'fn').dy = clamp(v, -900, 900); } },
+          { k: 'Tamaño (%)', get: function () { return fnOf(P()).e; }, set: function (v) { bolsa(P(), 'fn').e = clamp(v, 50, 250); }, lock: 'estilos', min: 50, max: 250 }
+        ]
+      },
+      cargo: {
+        n: 'Cargo / Empresa', ocultar: true,
+        hay: function () { var p = P(), f = ficha(); return !!(p && p.tipo === 'portada' && (f.cargo || f.empresa)); },
+        estilo: {
+          tam: { get: function () { return fcOf(P()).e; }, set: function (v) { bolsa(P(), 'fc').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
+          b: function () { return { get: function () { return fcOf(P()).b === true; }, set: function (v) { bolsa(P(), 'fc').b = v; } }; },
+          al: { get: function () { return LK('alineacion') ? alOf(P()) : (fcOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fc').al = v; } },
+          cols: function () { return { tinta: ['Tinta', TX], azul: ['Azul Ámbito', AZ] }; },
+          col: { get: function () { return fcOf(P()).col || 'tinta'; }, set: function (v) { if (v === 'tinta') delete bolsa(P(), 'fc').col; else bolsa(P(), 'fc').col = v; } }
+        },
+        ini: function () { var o = fcOf(P()); return { dx: o.dx, dy: o.dy, e: o.e }; },
+        mover: function (s, dx, dy) { var o = bolsa(P(), 'fc'); o.dx = Math.round(clamp(s.dx + dx, -900, 900)); o.dy = Math.round(clamp(s.dy + dy, -900, 900)); },
+        escalar: function (s, f) { bolsa(P(), 'fc').e = Math.round(clamp(s.e * f, 50, 250)); },
+        bloqEscala: function () { return LK('estilos') && !PUEDE; },
+        campos: [
+          { k: 'X (px)', get: function () { return fcOf(P()).dx; }, set: function (v) { bolsa(P(), 'fc').dx = clamp(v, -900, 900); } },
+          { k: 'Y (px)', get: function () { return fcOf(P()).dy; }, set: function (v) { bolsa(P(), 'fc').dy = clamp(v, -900, 900); } },
+          { k: 'Tamaño (%)', get: function () { return fcOf(P()).e; }, set: function (v) { bolsa(P(), 'fc').e = clamp(v, 50, 250); }, lock: 'estilos', min: 50, max: 250 }
         ]
       },
       comillas: {
@@ -196,7 +246,7 @@
     return {
       E: E, oculto: oculto, P: P,
       clave: function () { return P() || null; },
-      orden: function () { var p = P(); var o = ['logo_empresa', 'logo_programa', 'comillas', 'texto', 'foto']; if (p && p.fotoArriba) { o.pop(); o.unshift('foto'); } return o; },
+      orden: function () { var p = P(); var o = ['logo_empresa', 'logo_programa', 'nombre', 'cargo', 'comillas', 'texto', 'foto']; if (p && p.fotoArriba) { o.pop(); o.unshift('foto'); } return o; },
       bolsa: function (k) { return bolsa(P(), k); },
       fijas: function () { // capas de la plantilla que solo se prenden y apagan (ya existían como casillas en la placa)
         var p = P(); if (!p || p.tipo === 'cita') return [];
@@ -225,7 +275,7 @@
       },
       restablecer: function () {
         var p = P(); if (!p) return;
-        ['ty', 'al', 'csx', 'csy', '_oc', 'caja', 'fotoArriba'].forEach(function (k) { delete p[k]; });
+        ['ty', 'al', 'csx', 'csy', '_oc', 'caja', 'fotoArriba', 'fn', 'fc', 'fb', 'fcol', 'cpx', 'cpy'].forEach(function (k) { delete p[k]; });
         p.zoom = 1; p.dx = 0; p.dy = 0; p.escala = 1;
         st.lp = null; st.lpTocado = false; st.logoL = Object.assign({}, CFG.logoEmp, { on: true });
       },
@@ -323,6 +373,8 @@
     };
   }
   function oculto(id) { return AD && AD.oculto(id); }
+  // nombres que cambian según la placa (p. ej. «Frase» en la portada, «Texto» en las demás)
+  Object.keys(AD.E).forEach(function (id) { var e = AD.E[id]; if (e.nombre) Object.defineProperty(e, 'n', { get: e.nombre, configurable: true }); });
 
   /* ================= 3. copias del estado (deshacer / rehacer) ================= */
   // Copia profunda de objetos y listas comunes; las imágenes, videos y lienzos quedan por referencia (no se duplican).
@@ -408,7 +460,7 @@
     var e = AD.E[id];
     if (!movible(id)) {
       seleccionar(id);
-      aviso(lkLocal(id) ? 'Esta capa está bloqueada: desbloqueala en Capas para moverla.' : e && e.movible && !e.movible() ? 'En esta placa las comillas quedan fijas.' : 'Bloqueado por Diseño: lo define la plantilla oficial.');
+      aviso(lkLocal(id) ? 'Está bloqueado: tocá el candado para moverlo o cambiarlo.' : e && e.movible && !e.movible() ? 'En esta placa las comillas quedan fijas.' : 'Bloqueado por Diseño: lo define la plantilla oficial.');
       return;
     }
     if (modo === 'escala' && e.bloqEscala && e.bloqEscala()) { aviso('El tamaño está bloqueado por Diseño.'); return; }
@@ -492,6 +544,63 @@
   capa.innerHTML = '<div class="lz-hov"></div><div class="lz-sel"><span class="lz-et"></span><i class="lz-h" title="Arrastrá para agrandar o achicar"></i></div><div class="lz-aviso" role="status" aria-live="polite"></div>';
   box.appendChild(capa);
   var eHov = capa.querySelector('.lz-hov'), eSel = capa.querySelector('.lz-sel'), eEt = capa.querySelector('.lz-et'), eH = capa.querySelector('.lz-h');
+  /* barra de estilo al tocar un texto (estilo Canva): tamaño − / + / número, negrita, alineación, color y candado */
+  var eTb = D.createElement('div');
+  eTb.className = 'lz-tb'; eTb.setAttribute('role', 'toolbar'); eTb.setAttribute('aria-label', 'Estilo del texto');
+  capa.appendChild(eTb);
+  var firmaTb = '';
+  var val = function (x) { return typeof x === 'function' ? x() : x; };
+  function estiloDe(id) { var e = AD.E[id]; return e && e.estilo; }
+  function bloqEstilo(id) { return lkLocal(id) || (LK('estilos') && !PUEDE); }
+  function bloqAl(id) { return lkLocal(id) || (LK('alineacion') && !PUEDE); }
+  function barraEstilo() {
+    var es = SEL && !ARR && estiloDe(SEL), cs = SEL && CAJAS[SEL];
+    if (!es || !cs || !AD.E[SEL].hay()) { eTb.style.display = 'none'; firmaTb = ''; return; }
+    var b = val(es.b), cols = val(es.cols), bl = lkLocal(SEL), dE = bloqEstilo(SEL), dA = bloqAl(SEL);
+    var f = JSON.stringify([SEL, AD.clave() && st.page, es.tam.get(), b && b.get(), es.al && es.al.get(), cols && es.col.get(), bl, dE, dA]);
+    if (f !== firmaTb) {
+      firmaTb = f;
+      var al = es.al && es.al.get(), dis = function (x) { return x ? ' disabled' : ''; };
+      var h = '<button type="button" data-t="menos" title="Achicar" aria-label="Achicar"' + dis(dE) + '>−</button>' +
+        '<input type="number" data-t="tam" min="' + es.tam.min + '" max="' + es.tam.max + '" value="' + es.tam.get() + '" aria-label="Tamaño en %"' + dis(dE) + '><span class="lz-tb-u">%</span>' +
+        '<button type="button" data-t="mas" title="Agrandar" aria-label="Agrandar"' + dis(dE) + '>+</button>';
+      if (b) h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (b.get() ? ' on' : '') + '" title="Negrita" aria-pressed="' + b.get() + '"' + dis(dE) + '>B</button>';
+      if (es.al) h += '<i class="lz-tb-s"></i>' + [['izq', 'al_izq', 'Alinear a la izquierda'], ['cen', 'al_cen', 'Centrar'], ['der', 'al_der', 'Alinear a la derecha']].map(function (a) {
+        return '<button type="button" data-t="al" data-v="' + a[0] + '" class="' + (al === a[0] ? 'on' : '') + '" title="' + a[2] + '" aria-label="' + a[2] + '"' + dis(dA) + '>' + ICO(a[1], 15) + '</button>'; }).join('');
+      if (cols) h += '<i class="lz-tb-s"></i>' + Object.keys(cols).map(function (k) {
+        return '<button type="button" data-t="col" data-v="' + k + '" class="lz-tb-c' + (es.col.get() === k ? ' on' : '') + '" title="' + cols[k][0] + '" aria-label="Color ' + cols[k][0] + '"' + dis(dE) + '><i style="background:' + cols[k][1] + '"></i></button>'; }).join('');
+      h += '<i class="lz-tb-s"></i><button type="button" data-t="bloq" class="' + (bl ? 'on' : '') + '" title="' + (bl ? 'Desbloquear' : 'Bloquear: que no se mueva ni cambie') + '" aria-label="' + (bl ? 'Desbloquear' : 'Bloquear') + '">' + ICO(bl ? 'candado' : 'abierto', 15) + '</button>';
+      eTb.innerHTML = h;
+    }
+    eTb.style.display = 'flex';
+    var rc = cv.getBoundingClientRect(), rb = box.getBoundingClientRect(), k = rc.width / cv.width, u = cs.u;
+    var w = eTb.offsetWidth, hh = eTb.offsetHeight, x = rc.left - rb.left + u[0] * k, yAbajo = rc.top - rb.top + u[3] * k + 8;
+    var y = yAbajo + hh > rb.height - 4 ? rc.top - rb.top + u[1] * k - hh - 30 : yAbajo;
+    eTb.style.transform = 'translate3d(' + Math.round(clamp(x, 4, Math.max(4, rb.width - w - 4))) + 'px,' + Math.round(Math.max(4, y)) + 'px,0)';
+  }
+  function cambiarEstilo(fn) {
+    var id = SEL; if (!id) return;
+    fn(estiloDe(id)); AD.dibujarRapido(); programar(); pintar();
+    clearTimeout(cambiarEstilo._t); cambiarEstilo._t = setTimeout(function () { AD.sincronizar(false); pintar(); capas(true); }, 300);
+  }
+  eTb.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+  eTb.addEventListener('click', function (ev) {
+    var bt = ev.target.closest('button[data-t]'); if (!bt || bt.disabled) return;
+    var t = bt.dataset.t, id = SEL;
+    if (t === 'bloq') { var l = AD.bolsa('_lk'); l[id] = !l[id]; if (!l[id]) delete l[id]; programar(); firmaTb = ''; pintar(); capas(true); aviso(l[id] ? 'Bloqueado: no se mueve ni cambia hasta que lo desbloquees.' : 'Desbloqueado.'); return; }
+    cambiarEstilo(function (es) {
+      if (t === 'menos' || t === 'mas') es.tam.set(clamp(es.tam.get() + (t === 'mas' ? 5 : -5), es.tam.min, es.tam.max), false);
+      else if (t === 'neg') { var b = val(es.b); b.set(!b.get()); }
+      else if (t === 'al') es.al.set(bt.dataset.v);
+      else if (t === 'col') es.col.set(bt.dataset.v);
+    });
+  });
+  eTb.addEventListener('change', function (ev) {
+    var inp = ev.target; if (inp.dataset.t !== 'tam') return;
+    var v = parseFloat(String(inp.value).replace(',', '.'));
+    if (isFinite(v)) cambiarEstilo(function (es) { es.tam.set(clamp(v, es.tam.min, es.tam.max), false); });
+  });
+  eTb.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.dataset.t === 'tam') { ev.preventDefault(); ev.target.blur(); } });
   eH.addEventListener('pointerdown', function (ev) { if (SEL) { ev.stopPropagation(); empezar(ev, SEL, 'escala'); } });
   function ubicar(el, b) {
     if (!b) { el.style.display = 'none'; return; }
@@ -512,6 +621,7 @@
       }
     }
     ubicar(eHov, HOV && HOV !== SEL && ch ? ch.u : null);
+    barraEstilo();
     if (!ARR) actualizarCampos();
   }
   // después de cada dibujo de la vista previa, la selección sigue al elemento (una vez por cuadro)
@@ -589,7 +699,8 @@
     camposVivos = [];
     if (!SEL || !AD.E[SEL]) { insp.innerHTML = '<small class="lz-ayuda">' + ICO('mover', 14) + ' Arrastrá en la placa. <b>Mayús</b> mantiene la línea recta; flechas mueven 1 px (con Mayús, 10 px); + y − cambian el tamaño.</small>'; return; }
     var e = AD.E[SEL], o = oficial(SEL), libre = movible(SEL), clave = AD.clave(), selId = SEL;
-    var h = '<div class="lz-insp-h"><b>' + e.n + '</b>' + (!libre ? '<span class="lock">' + ICO('candado', 13) + (lkLocal(SEL) ? ' Bloqueada' : ' Bloqueado por Diseño') + '</span>' : o ? '<span class="lz-of">Editás la plantilla oficial</span>' : '') + '</div><div class="lz-campos">';
+    var h = '<div class="lz-insp-h"><b>' + e.n + '</b>' + (!libre ? '<span class="lock">' + ICO('candado', 13) + (lkLocal(SEL) ? ' Bloqueada' : ' Bloqueado por Diseño') + '</span>' : o ? '<span class="lz-of">Editás la plantilla oficial</span>' : '') +
+      '<button type="button" class="btn g lz-bq" data-bq="1">' + ICO(lkLocal(SEL) ? 'candado' : 'abierto', 14) + (lkLocal(SEL) ? ' Desbloquear' : ' Bloquear') + '</button></div><div class="lz-campos">';
     (e.campos || []).forEach(function (c, i) {
       var dis = !libre || (c.lock && LK(c.lock) && !PUEDE);
       h += '<label class="lz-c"><span>' + c.k + '</span><input type="number" inputmode="decimal" step="1" data-c="' + i + '"' + (c.min != null ? ' min="' + c.min + '"' : '') + (c.max != null ? ' max="' + c.max + '"' : '') + (dis ? ' disabled' : '') + '></label>';
@@ -621,6 +732,7 @@
     var bu = insp.querySelector('[data-url]'), cu = insp.querySelector('.lz-url');
     if (bu) bu.onclick = function () { cu.hidden = !cu.hidden; if (!cu.hidden) cu.querySelector('input').focus(); };
     var us = insp.querySelector('[data-usar]'); if (us) us.onclick = function () { desdeLink(SEL, cu.querySelector('input').value.trim()); };
+    var bq = insp.querySelector('[data-bq]'); if (bq) bq.onclick = function () { var l = AD.bolsa('_lk'); l[selId] = !l[selId]; if (!l[selId]) delete l[selId]; programar(); firmaTb = ''; capas(true); pintar(); };
     var ed = insp.querySelector('[data-ed]'); if (ed) ed.onclick = function () { var tx = AD.editarTexto(); if (tx) { tx.scrollIntoView({ block: 'center' }); tx.focus(); } };
     actualizarCampos();
   }
