@@ -3,8 +3,9 @@ Pestaña Contenidos: un desplegable con las herramientas de piezas para redes.
 
 - General redes: las plantillas de redes (antes en Netlify), con la interfaz de la app.
 - Jueves de CEOs: carrusel, portada, placa con cita, historia y portada de YouTube.
+- Acá se hace: portada vertical (9:16) y portada horizontal (16:9), cada una con su propio diseño.
 
-Las dos dibujan todo en el navegador (vista previa al instante, descargas y video animado):
+Todas dibujan todo en el navegador (vista previa al instante, descargas y video animado):
 no gastan API ni procesan imágenes en el servidor.
 """
 from __future__ import annotations
@@ -23,7 +24,8 @@ CARPETA = Path(__file__).resolve().parent
 WEB = CARPETA / "web"
 ASSETS = CARPETA / "assets"
 
-HERRAMIENTAS = {"General redes (piloto)": "redes.html", "Jueves de CEOs": "jueves.html"}
+HERRAMIENTAS = {"General redes (piloto)": "redes.html", "Jueves de CEOs": "jueves.html",
+                "Acá se hace": "acasehace.html"}
 PLANTILLA_A_HERRAMIENTA = {"redes": "General redes (piloto)", "jueves": "Jueves de CEOs"}
 ALTO = 940
 
@@ -195,6 +197,10 @@ def mostrar() -> None:
                     unsafe_allow_html=True)
     archivo = HERRAMIENTAS[eleccion]
     version = max((WEB / x).stat().st_mtime for x in (archivo, "estilo_app.css", "ordenar.js", "lienzo.js"))
+    if archivo == "acasehace.html":  # dos portadas de textos cortos: sin asistente, el editor usa todo el ancho
+        with st.container(key="amb_herramienta"):
+            components.iframe(f"/ambito/h/{archivo}?v={int(version)}", height=ALTO, scrolling=True)
+        return
     col_principal, col_chat = st.columns([3, 1], gap="small")  # el asistente va en una columna angosta fija (estilos_ambito.css)
     with col_chat:
         asistente(archivo)

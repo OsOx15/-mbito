@@ -148,7 +148,7 @@
     var pan = D.querySelector('.pan');
     if (!pan || pan.dataset.ord) return;
     pan.dataset.ord = '1';
-    var tipo = D.getElementById('pre') ? 'jueves' : 'redes', G = GRUPOS[tipo];
+    var tipo = D.getElementById('pre') ? 'jueves' : 'redes', G = W.PANEL_GRUPOS || GRUPOS[tipo], T = G.titulos || {};
     if (tipo === 'jueves') { // los logos salen de «Entrevistado» y pasan a Diseño y marca
       var lab = Array.prototype.find.call(pan.querySelectorAll('.step .lab'), function (l) { return /Logo de la empresa/.test(l.textContent); });
       if (lab) {
@@ -162,9 +162,9 @@
     }
     var est = D.getElementById('estudio');
     var fijo = D.createElement('div'); fijo.className = 'grp-fijo';
-    var gT = grupo('Textos', tipo === 'jueves' ? 'entrevistado, citas, placas y armado con IA' : 'titular, bajada, cita, páginas y armado con IA', true, 'textos');
-    var gD = grupo('Diseño y marca', tipo === 'jueves' ? 'logos e imágenes con IA' : 'foto, recurso visual y ajustes de la pieza', false, 'diseno');
-    var gB = grupo('Bloqueos / Plantilla', 'candados: qué queda fijo y qué pueden editar los CMs', false, 'bloqueos');
+    var gT = grupo('Textos', T.textos || (tipo === 'jueves' ? 'entrevistado, citas, placas y armado con IA' : 'titular, bajada, cita, páginas y armado con IA'), true, 'textos');
+    var gD = grupo(T.disenoN || 'Diseño y marca', T.diseno || (tipo === 'jueves' ? 'logos e imágenes con IA' : 'foto, recurso visual y ajustes de la pieza'), !!T.disenoAbierto, 'diseno');
+    var gB = grupo(T.bloqueosN || 'Bloqueos / Plantilla', T.bloqueos || 'candados: qué queda fijo y qué pueden editar los CMs', false, 'bloqueos');
     Array.prototype.slice.call(pan.children).forEach(function (c) {
       if (c === est) { gB.lastChild.appendChild(c); return; }
       if (!c.classList.contains('step')) { gT.lastChild.appendChild(c); return; }

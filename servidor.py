@@ -349,7 +349,8 @@ async def cerrar_sesion(request):
 
 # ---------------------------------------------------------------- herramientas embebidas (iframe) y sus assets
 
-HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "planilla.html": "planilla",
+HERRAMIENTAS_HTML = {"redes.html": "contenidos", "jueves.html": "contenidos", "acasehace.html": "contenidos",
+                     "planilla.html": "planilla",
                      "agenda.html": "planilla"}
 _html_armado: dict[str, tuple[float, bytes, str]] = {}  # nombre -> (versión, cuerpo, etag)
 
@@ -659,7 +660,7 @@ async def agenda_api(request):
                             status_code=503, headers=sin_cache)
 
 
-PLANTILLAS_BORRADOR = {"jueves", "redes"}
+PLANTILLAS_BORRADOR = {"jueves", "redes", "acasehace"}
 
 
 async def agenda_ics(request):

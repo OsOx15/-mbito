@@ -90,7 +90,11 @@
   /* ================= 2. adaptadores de cada plantilla ================= */
   // Cada elemento: n (nombre), mover(s,dx,dy,o), escalar(s,f,o), lock (candado de la plantilla), campos (X/Y/Escala).
   // s = valores al empezar el arrastre; o = true si es la Diseñadora moviendo un elemento con candado (cambia la plantilla).
-  var AD = TIPO === 'jueves' ? adaptadorJueves() : adaptadorRedes();
+  // Una herramienta nueva puede traer su propio adaptador (acasehace.html); Jueves de CEOs y General redes usan los de acá.
+  var AD = typeof W.LIENZO_ADAPTADOR === 'function'
+    ? W.LIENZO_ADAPTADOR({ envolver: envolver, envolverPagina: envolverPagina, clamp: clamp, r1: r1, plano: plano, asignar: asignar })
+    : TIPO === 'jueves' ? adaptadorJueves() : adaptadorRedes();
+  var bloqAD = function (id) { return !!(AD.bloq && AD.bloq(id)); }; // elemento fijado por la plantilla (solo si el adaptador lo define)
 
   function adaptadorJueves() {
     var pag = function () { try { var L = paginas(); return L[clamp(st.page, 0, L.length - 1)]; } catch (e) { return null; } };
@@ -618,8 +622,8 @@
   var firmaTb = '';
   var val = function (x) { return typeof x === 'function' ? x() : x; };
   function estiloDe(id) { var e = AD.E[id]; return e && e.estilo; }
-  function bloqEstilo(id) { return lkLocal(id) || (LK('estilos') && !PUEDE); }
-  function bloqAl(id) { return lkLocal(id) || (LK('alineacion') && !PUEDE); }
+  function bloqEstilo(id) { return lkLocal(id) || bloqAD(id) || (LK('estilos') && !PUEDE); }
+  function bloqAl(id) { return lkLocal(id) || bloqAD(id) || (LK('alineacion') && !PUEDE); }
   // ---- Negrita e itálica (estilo Canva) ----
   // Con una parte del texto seleccionada en el panel, B / I cambian solo esa parte (marcas **, * y *** en el texto).
   // Sin selección: la frase de portada, el nombre y el cargo cambian todo el bloque; el resto de las placas, todo el campo.
@@ -712,7 +716,7 @@
       if (AD.E[SEL].ancho) { var an = AD.E[SEL].ancho.get();
         h += '<i class="lz-tb-s"></i><span class="lz-tb-u" title="Ancho de la caja de texto">↔</span><input type="number" step="any" data-t="an" min="' + an.min + '" max="' + an.max + '" value="' + Math.round(an.an) + '" title="Ancho de la caja de texto en px" aria-label="Ancho de la caja de texto en px"' + dis(dE) + '><span class="lz-tb-u">px</span>'; }
       var aQue = sx ? ' (lo seleccionado)' : ' (todo el texto)';
-      h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (bN ? ' on' : '') + '" title="Negrita' + aQue + '" aria-pressed="' + bN + '"' + dis(dE) + '>B</button>' +
+      if (!es.sinFormato) h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (bN ? ' on' : '') + '" title="Negrita' + aQue + '" aria-pressed="' + bN + '"' + dis(dE) + '>B</button>' +
         '<button type="button" data-t="ita" class="lz-tb-i' + (bI ? ' on' : '') + '" title="Itálica' + aQue + '" aria-pressed="' + bI + '"' + dis(dE) + '>I</button>';
       if (es.al) h += '<i class="lz-tb-s"></i>' + [['izq', 'al_izq', 'Alinear a la izquierda'], ['cen', 'al_cen', 'Centrar'], ['der', 'al_der', 'Alinear a la derecha']].map(function (a) {
         return '<button type="button" data-t="al" data-v="' + a[0] + '" class="' + (al === a[0] ? 'on' : '') + '" title="' + a[2] + '" aria-label="' + a[2] + '"' + dis(dA) + '>' + ICO(a[1], 15) + '</button>'; }).join('');
@@ -736,14 +740,14 @@
   }
   // foto y cuadro celeste: recorte al marco, orden de capas y candado
   function barraCapa() {
-    var id = SEL, bl = lkLocal(id), n = AD.nivel(id), rec = id === 'foto' && AD.P().tipo !== 'video', on = rec && AD.recorte.get(), nom = AD.P().tipo === 'cierre' ? 'Recortar a su zona' : 'Recortar al marco';
-    var f = JSON.stringify(['capa', id, bl, n, rec, on, nom]);
+    var id = SEL, bl = lkLocal(id), no = bl || bloqAD(id), n = AD.nivel(id), rec = id === 'foto' && AD.P().tipo !== 'video', on = rec && AD.recorte.get(), nom = AD.P().tipo === 'cierre' ? 'Recortar a su zona' : 'Recortar al marco';
+    var f = JSON.stringify(['capa', id, bl, no, n, rec, on, nom]);
     if (f !== firmaTb) {
       firmaTb = f;
-      var d = bl ? ' disabled' : '';
+      var d = no ? ' disabled' : '';
       eTb.innerHTML = (rec ? '<button type="button" data-t="recorte" class="lz-tb-t' + (on ? ' on' : '') + '" aria-pressed="' + on + '" title="' + (on ? 'La foto se ve solo dentro del marco. Tocá para dejarla libre en toda la placa.' : 'La foto está libre en toda la placa. Tocá para recortarla.') + '"' + d + '>' + ICO('recortar', 15) + ' ' + nom + '</button><i class="lz-tb-s"></i>' : '') +
-        '<button type="button" data-t="sube" class="lz-tb-t" title="Traer adelante"' + (bl || n >= AD.tope(id) ? ' disabled' : '') + '>' + ICO('arriba', 15) + ' Adelante</button>' +
-        '<button type="button" data-t="baja" class="lz-tb-t" title="Mandar atrás"' + (bl || n <= AD.piso(id) ? ' disabled' : '') + '>' + ICO('abajo', 15) + ' Atrás</button>' +
+        '<button type="button" data-t="sube" class="lz-tb-t" title="Traer adelante"' + (no || n >= AD.tope(id) ? ' disabled' : '') + '>' + ICO('arriba', 15) + ' Adelante</button>' +
+        '<button type="button" data-t="baja" class="lz-tb-t" title="Mandar atrás"' + (no || n <= AD.piso(id) ? ' disabled' : '') + '>' + ICO('abajo', 15) + ' Atrás</button>' +
         '<i class="lz-tb-s"></i><button type="button" data-t="bloq" class="' + (bl ? 'on' : '') + '" title="' + (bl ? 'Desbloquear' : 'Bloquear: que no se mueva ni cambie') + '" aria-label="' + (bl ? 'Desbloquear' : 'Bloquear') + '">' + ICO(bl ? 'candado' : 'abierto', 15) + '</button>';
     }
     ubicarBarraTx(CAJAS[id]);
@@ -967,6 +971,9 @@
   // nada de arrastres nativos (imagen fantasma) ni selección de texto sobre la placa
   D.querySelectorAll('.mid img, .mid svg').forEach(function (i) { i.setAttribute('draggable', 'false'); });
   cv.addEventListener('dragstart', function (ev) { ev.preventDefault(); });
+
+  // para que una herramienta empiece un historial nuevo (p. ej. al entrar o salir de la plantilla base) o anote un cambio propio
+  W.lienzoHistorial = { reiniciar: function () { clearTimeout(tReg); tReg = 0; HIST = []; IDX = -1; ULT = ''; SEL = null; registrar(); botones(); pintar(); capas(true); }, anotar: programar };
 
   function iniciar() {
     ubicarPanel(); ubicarBarra();
