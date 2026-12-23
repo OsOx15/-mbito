@@ -1,5 +1,6 @@
 /* Enfoques · página de nota (CMS propio). Usa las variables y la cabecera de piloto.css. */
 .pagina-nota .cab-barra .cab-logo img{height:28px}
+@media (max-width:560px){.pagina-nota .cab-barra .cab-logo img{height:16px}}
 .n-envase{width:min(760px,100% - 2*var(--gut));margin:40px auto 0}
 .n-ruta{margin:0 0 18px;font:700 12px/1.2 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--gris)}
 .n-ruta a{color:var(--cobalto)}

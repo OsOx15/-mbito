@@ -27,16 +27,27 @@
     <a class="ir-ambito" href="https://www.ambito.com/" target="_blank" rel="noopener">Ir a <span class="marca" role="img" aria-label="ámbito"></span></a>
   </div>
   <nav class="secciones" aria-label="Secciones de Enfoques">
-    <ul>
-      <li><a href="#portada" aria-current="page">Portada</a></li>
-      <li><a href="#capsulas">Cápsulas</a></li>
-      <li><a href="#videos" data-filtro="Entrevistas">Entrevistas</a></li>
-      <li><a href="#videos" data-filtro="todos">Videos</a></li>
-      <li><a href="#ejes">Ejes</a></li>
-      <li><a href="#agenda">Agenda 2027</a></li>
-    </ul>
+    <div class="envase sec-fila">
+      <!--CICLO--><div class="ciclo" data-ciclo>
+        <button type="button" class="ciclo-btn" aria-expanded="false" aria-controls="ciclo-menu">Enfoques 2027<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="ciclo-menu" id="ciclo-menu"><div class="ciclo-grupo"><p>Ediciones anteriores</p><ul>
+          <li><a href="https://www.ambito.com/ambito-debate/2026" target="_blank" rel="noopener">Ámbito Debate 2026</a></li>
+          <li><a href="https://www.ambito.com/ambito-debate/2025" target="_blank" rel="noopener">Ámbito Debate 2025</a></li>
+          <li><a href="https://www.ambito.com/ambito-debate-2024" target="_blank" rel="noopener">Ámbito Debate 2024</a></li>
+          <li><a href="https://www.ambito.com/ambito-debate-2023" target="_blank" rel="noopener">Ámbito Debate 2023</a></li>
+        </ul></div></div>
+      </div><!--/CICLO-->
+      <ul>
+        <li><a href="#portada" aria-current="page">Portada</a></li>
+        <li><a href="#eventos">Eventos</a></li>
+        <li><a href="#capsulas">Cápsulas</a></li>
+        <li><a href="#videos">Videos</a></li>
+        <li><a href="#agenda">Agenda 2027</a></li>
+      </ul>
+    </div>
   </nav>
 </header>
+<!--ZOCALO-->
 
 <div class="fechero"><div class="envase"><b id="fecha-hoy">&nbsp;</b><span>Encuentros, entrevistas y coberturas del ciclo Enfoques 2027</span></div></div>
 
@@ -58,15 +69,18 @@
     <div class="videos" id="lista-videos"></div>
   </section>
 
-  <section class="bloque" id="ejes" aria-labelledby="t-ejes">
-    <div class="bloque-cab"><h2 id="t-ejes">Ejes y encuentros</h2><a href="#agenda">Ver agenda 2027</a></div>
-    <div class="ejes" id="lista-ejes"></div>
+  <section class="bloque" id="eventos" aria-labelledby="t-eventos">
+    <div class="bloque-cab">
+      <h2 id="t-eventos">Notas por evento</h2>
+      <span class="filtros" id="filtros-evento" role="group" aria-label="Filtrar notas por evento"></span>
+    </div>
+    <div class="rejilla" id="lista-eventos"></div>
+    <p class="ver-todas" id="ver-evento" hidden></p>
   </section>
 
   <section class="bloque" id="agenda" aria-labelledby="t-agenda">
     <div class="bloque-cab">
       <h2 id="t-agenda">Agenda 2027</h2>
-      <span class="filtros" id="filtros-agenda" role="group" aria-label="Filtrar encuentros por eje"></span>
     </div>
     <div class="proximo" id="proximo"></div>
     <ol class="agenda" id="lista-agenda"></ol>
@@ -90,12 +104,12 @@
   <nav aria-label="Accesos de Enfoques">
     <ul>
       <li><a href="#portada">Portada</a></li>
-      <li><a href="#ejes">Encuentros 2027</a></li>
-      <li><a href="#videos" data-filtro="Entrevistas">Entrevistas</a></li>
-      <li><a href="#videos" data-filtro="todos">Videos</a></li>
-      <li><a href="#agenda">Agenda</a></li>
+      <li><a href="#eventos">Eventos</a></li>
       <li><a href="#capsulas">Cápsulas</a></li>
+      <li><a href="#videos">Videos</a></li>
+      <li><a href="#agenda">Agenda 2027</a></li>
     </ul>
+    <div class="menu-ciclo"><!--CICLO-LATERAL--><!--/CICLO-LATERAL--></div>
   </nav>
   <div class="menu-pie">
     <a href="https://www.ambito.com/" target="_blank" rel="noopener">Volver a <span class="marca" role="img" aria-label="ámbito"></span></a>
@@ -107,7 +121,7 @@
 <div class="velo" id="velo" hidden></div>
 <aside class="detalle" id="detalle" role="dialog" aria-modal="true" aria-labelledby="d-titulo" hidden tabindex="-1">
   <div class="detalle-tope">
-    <span class="volanta" id="d-eje"></span>
+    <span class="volanta">Agenda 2027</span>
     <button type="button" class="cerrar" id="d-cerrar" aria-label="Cerrar el detalle">✕</button>
   </div>
   <div class="detalle-cuerpo">
@@ -128,6 +142,7 @@
   </div>
 </aside>
 
+<script src="menu.js" defer></script>
 <script src="piloto.js" defer></script>
 </body>
 </html>

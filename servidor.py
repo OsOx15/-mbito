@@ -201,6 +201,16 @@ async def enfoques_nota(request):
                                 "text/html; charset=utf-8")
 
 
+async def enfoques_evento(request):
+    from enfoques_cms import publico
+
+    slug = request.path_params["slug"].strip("/").lower()
+    if not re.fullmatch(r"[a-z0-9-]{1,120}", slug):
+        return PlainTextResponse("No encontramos ese evento.", status_code=404)
+    return await _enf_responder(request, ("evento", slug), lambda p, i: lambda: publico.evento(slug, p, i),
+                                "text/html; charset=utf-8")
+
+
 async def enfoques_sitemap(request):
     from enfoques_cms import publico
 
@@ -943,6 +953,7 @@ app = st.App(
         Route("/enfoques/", enfoques_home, methods=["GET", "HEAD"]),
         Route("/enfoques/feed.json", enfoques_feed, methods=["GET", "HEAD"]),
         Route("/enfoques/nota/{slug}", enfoques_nota, methods=["GET", "HEAD"]),
+        Route("/enfoques/evento/{slug}", enfoques_evento, methods=["GET", "HEAD"]),
         Route("/enfoques/sitemap.xml", enfoques_sitemap, methods=["GET", "HEAD"]),
         Route("/enfoques/robots.txt", enfoques_robots, methods=["GET", "HEAD"]),
         Route("/enfoques/api/tarjetas", enfoques_tarjeta, methods=["GET"]),

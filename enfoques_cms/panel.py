@@ -1,4 +1,5 @@
-"""Panel Admin → CMS · Enfoques: listado de notas, editor por bloques, armado de portada y autores.
+"""Panel Admin → CMS · Enfoques: listado de notas, editor por bloques, armado de portada,
+eventos, zócalo en curso, menú «Enfoques 2027» y autores.
 
 Todo corre dentro de un @st.fragment: escribir o mover un bloque no recarga el resto del Panel Admin.
 Los botones que cambian datos usan callbacks (on_click), así pueden tocar el estado de los widgets antes de dibujarlos.
@@ -17,7 +18,8 @@ from enfoques_cms import datos, publico, storage
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 VISTAS = {"lista": ":material/list: Notas", "editor": ":material/edit_note: Editor",
-          "portada": ":material/dashboard: Armado de portada", "autores": ":material/person: Autores"}
+          "portada": ":material/dashboard: Armado de portada", "eventos": ":material/event: Eventos",
+          "sitio": ":material/campaign: Zócalo y menú", "autores": ":material/person: Autores"}
 FILTROS = {"todas": "Todas", "draft": "Borradores", "published": "Publicadas", "archived": "Archivadas"}
 CAMPOS = ("kicker", "title", "subtitle", "slug", "category", "kind", "featured_slot", "author_id", "cover_image_url",
           "vertical_video_url", "seo_title", "seo_description")
@@ -160,6 +162,17 @@ def _cb_slug_desde_titulo() -> None:
     SS[_k("slug")] = datos.slugify(SS.get(_k("title"), ""))
 
 
+def _cb_evento_nuevo() -> None:
+    nombre, err = datos.crear_evento(SS.get(_k("ev_nuevo")) or "", _yo())
+    if err:
+        _aviso("error", err)
+        return
+    SS[_k("category")] = nombre
+    SS[_k("ev_nuevo")] = ""
+    publico.invalidar()
+    _aviso("ok", f"Evento «{nombre}» elegido. Guardá la nota para que quede asignado.")
+
+
 def _cb_bloque_mover(i: int, paso: int) -> None:
     b = SS["enf_ed"]["bloques"]
     j = i + paso
@@ -226,8 +239,7 @@ def _vista_portada(url: str) -> None:
         return
     u = escape(url)
     st.html(f"""<div class="enf-recortes">
-      <figure><img src="{u}" alt="" style="aspect-ratio:1/1"><figcaption>Cuadrada (grillas)</figcaption></figure>
-      <figure><img src="{u}" alt="" style="aspect-ratio:16/9"><figcaption>Horizontal (destacada y nota)</figcaption></figure>
+      <figure style="grid-column:1/-1"><img src="{u}" alt="" style="aspect-ratio:16/9;width:100%"><figcaption>Así se recorta en el sitio (16:9)</figcaption></figure>
     </div>""")
 
 
@@ -300,6 +312,24 @@ def _cb_masivo(accion: str) -> None:
     _aviso("error" if fallas and not ok else "ok" if not fallas else "info", texto)
 
 
+def _cb_masivo_evento() -> None:
+    ids, nombre = _seleccionadas(), SS.get("enf_m_evento")
+    if not ids or not nombre:
+        _aviso("error", "Elegí un evento para asignar.")
+        return
+    n = datos.asignar_evento(ids, nombre, _yo())
+    publico.invalidar()
+    _limpiar_seleccion()
+    _aviso("ok", f"{n} nota{'s' if n != 1 else ''} en «{nombre}».")
+
+
+def _cb_por_titulo(cambios: dict[int, str]) -> None:
+    for nombre in dict.fromkeys(cambios.values()):
+        datos.asignar_evento([i for i, v in cambios.items() if v == nombre], nombre, _yo())
+    publico.invalidar()
+    _aviso("ok", f"Listo: {len(cambios)} nota{'s' if len(cambios) != 1 else ''} con su evento.")
+
+
 def _cb_fila(nid: int, accion: str) -> None:
     err = _aplicar(nid, accion)
     if err:
@@ -311,7 +341,8 @@ def _cb_fila(nid: int, accion: str) -> None:
 
 
 def _listado() -> None:
-    c1, c2, c3 = st.columns([2.2, 2, 1], vertical_alignment="bottom")
+    eventos = datos.sitio()["eventos"]
+    c1, c2, c4, c3 = st.columns([2.2, 1.5, 1.3, 1], vertical_alignment="bottom")
     with c1:
         filtro = st.segmented_control("Estado", list(FILTROS), format_func=FILTROS.get, default="todas",
                                       key="enf_filtro", label_visibility="collapsed") or "todas"
@@ -321,10 +352,27 @@ def _listado() -> None:
     with c3:
         st.button("Nueva nota", icon=":material/add:", type="primary", key="enf_nueva", on_click=_abrir,
                   args=(None,), use_container_width=True)
-    notas = datos.listar(None if filtro == "todas" else filtro, buscar)
+    with c4:
+        ev = st.selectbox("Evento", ["", "-"] + datos.nombres_eventos(eventos), key="enf_filtro_ev",
+                          format_func=lambda x: {"": "Todos los eventos", "-": "Sin evento"}.get(x, x),
+                          label_visibility="collapsed")
+    notas = publico.con_evento(datos.listar(None if filtro == "todas" else filtro, buscar), eventos)
+    sin = [n for n in notas if not n["evento"] and n["status"] != "archived"]
+    if ev:
+        notas = [n for n in notas if n["evento"] == ("" if ev == "-" else ev)]
+    if sin:
+        sug = datos.eventos_por_titulo(sin, eventos)
+        with st.container(border=True, key="enf_sin_evento"):
+            a, b = st.columns([4, 1.6], vertical_alignment="center")
+            a.markdown(f"**{len(sin)} nota{'s' if len(sin) != 1 else ''} sin evento.** No aparece{'n' if len(sin) != 1 else ''} "
+                       "en «Notas por evento» hasta que le" + ("s" if len(sin) != 1 else "") + " asignes uno.")
+            if sug:
+                b.button(f"Asignar {len(sug)} según el título", key="enf_por_titulo", on_click=_cb_por_titulo, args=(sug,),
+                         use_container_width=True, help=" · ".join(
+                             f"{n['title'][:40]} → {sug[n['id']]}" for n in sin if n["id"] in sug))
     if not notas:
         SS["enf_visibles"] = []
-        if filtro == "todas" and not buscar and not datos.listar():
+        if filtro == "todas" and not buscar and not ev and not datos.listar():
             st.info("Todavía no hay notas. Podés empezar de cero con «Nueva nota» o cargar las 12 notas del piloto "
                     "como borradores para editarlas (no se publica nada solo).")
             if st.button("Cargar notas del piloto como borradores", key="enf_ejemplos"):
@@ -342,24 +390,27 @@ def _listado() -> None:
         b0.checkbox(f"Seleccionar todas ({len(notas)})", key="enf_sel_todas", on_change=_cb_sel_todas)
         if sel:
             with b1:
-                x = st.columns([1.5, 1.25, 1, 1.15], vertical_alignment="center")
+                x = st.columns([1.6, 1.25, 1.25, 0.9, 1], vertical_alignment="center")
                 x[0].button(f"Publicar seleccionadas ({len(sel)})", type="primary", icon=":material/public:",
                             key="enf_m_pub", on_click=_cb_masivo, args=("publicar",), use_container_width=True)
-                x[1].button("Pasar a borrador", key="enf_m_bor", on_click=_cb_masivo, args=("draft",),
+                with x[1].popover("Asignar evento", use_container_width=True):
+                    st.selectbox("Evento", datos.nombres_eventos(eventos), key="enf_m_evento")
+                    st.button("Asignar", type="primary", key="enf_m_ev", on_click=_cb_masivo_evento)
+                x[2].button("Pasar a borrador", key="enf_m_bor", on_click=_cb_masivo, args=("draft",),
                             use_container_width=True)
-                x[2].button("Archivar", key="enf_m_arch", on_click=_cb_masivo, args=("archived",),
+                x[3].button("Archivar", key="enf_m_arch", on_click=_cb_masivo, args=("archived",),
                             use_container_width=True)
-                x[3].button("Cancelar selección", key="enf_m_no", on_click=_limpiar_seleccion,
+                x[4].button("Cancelar", key="enf_m_no", on_click=_limpiar_seleccion,
                             use_container_width=True)
         else:
-            b1.caption("Tildá notas para publicarlas, pasarlas a borrador o archivarlas juntas.")
+            b1.caption("Tildá notas para publicarlas, asignarles un evento, pasarlas a borrador o archivarlas juntas.")
     for n in notas:
         with st.container(border=True, key=f"enf_fila_{n['id']}"):
             s, a, b = st.columns([0.32, 5, 3.4], vertical_alignment="center")
             s.checkbox(f"Seleccionar «{n['title'] or 'sin título'}»", key=f"enf_sel_{n['id']}",
                        label_visibility="collapsed")
             with a:
-                cab = " · ".join(x for x in (n["kicker"], n["category"]) if x)
+                cab = " · ".join(x for x in (n["kicker"], n["evento"] or "sin evento") if x)
                 st.markdown(f"{_estado_badge(n['status'])} **{escape(n['title']) or '(sin título)'}**")
                 fecha = _fecha_corta(n["published_at"]) if n["status"] == "published" else (
                     "editada " + _fecha_corta(n["updated_at"]))
@@ -443,8 +494,10 @@ def _ubicacion(n: dict) -> tuple[list[str], list[str]]:
     yo = {**n, "id": n.get("id") or 0, "status": "published"}
     if not yo.get("published_at"):
         yo["published_at"] = datetime.now(ZONA).isoformat()
+    eventos = datos.sitio()["eventos"]
     todas = sorted([x for x in datos.publicadas() if x["id"] != yo["id"]] + [yo],
                    key=lambda x: (_ts(x), x["id"]), reverse=True)
+    publico.con_evento(todas, eventos)
     items = [publico._item(x) for x in todas]
     por = {i["id"]: i for i in items}
     mi = f"a{yo['id']}"
@@ -455,16 +508,14 @@ def _ubicacion(n: dict) -> tuple[list[str], list[str]]:
         return ids or None
 
     lugares, avisos = [], []
-    dest = f"a{p['destacada']}" if p.get("destacada") and f"a{p['destacada']}" in por else next(
-        (i["id"] for i in items if i["es_destacada"]), items[0]["id"])
+    lugar = publico.reparto(todas, p)
+    dest, lat, sec = f"a{lugar['destacada']}", [f"a{i}" for i in lugar["laterales"]], [f"a{i}" for i in lugar["secundarias"]]
     if dest == mi:
         lugares.append("Portada → Destacada principal, arriba de todo")
     elif n.get("featured_slot") == "destacada":
         avisos.append("Pediste «Destacada», pero en Armado de portada está elegida otra nota para ese lugar.")
-    lat = (fijas(p.get("laterales")) or [i["id"] for i in items if i["tipo"] != "video" and i["id"] != dest])[:4]
     if mi in lat:
-        lugares.append("Portada → Breves, a la derecha de la destacada")
-    sec = (fijas(p.get("secundarias")) or [i["id"] for i in items if i["tipo"] != "video" and i["id"] not in lat + [dest]])[:2]
+        lugares.append("Portada → Columna derecha")
     if mi in sec:
         lugares.append("Portada → Notas secundarias, debajo de la destacada")
     if p.get("capsula") and p.get("capsula") == n.get("id"):
@@ -475,19 +526,10 @@ def _ubicacion(n: dict) -> tuple[list[str], list[str]]:
         lugares.append("Portada → Videos")
     elif n.get("kind") == "video" and fv:
         avisos.append("La sección Videos usa una selección fija: sumala en «Armado de portada» para que aparezca.")
-    grupos = {}
-    for eje in datos.EJES:
-        f = fijas((p.get("ejes") or {}).get(eje))
-        grupos[eje] = (f or [i["id"] for i in items if i["categoria"] == eje and i["tipo"] != "video"], bool(f))
-    llenos = [g for g, _ in grupos.values() if g]
-    en_lista = min(3, min(len(g) - 1 for g in llenos)) if llenos else 0
-    for eje, (g, fija) in grupos.items():
-        if mi in g[:1 + en_lista]:
-            lugares.append(f"Portada → Columna {eje}" + (" (nota principal)" if g[0] == mi else " (en la lista)"))
-        elif n.get("category") == eje and n.get("kind") != "video":
-            avisos.append(f"La columna {eje} muestra {1 + en_lista} nota{'s' if en_lista else ''} para que las tres "
-                          "queden parejas" + (" y usa una selección fija de «Armado de portada»." if fija else
-                                              ": esta nota todavía no entra."))
+    if yo["evento"]:
+        lugares.append(f"Notas por evento → {yo['evento']}, y en /evento/{yo['evento_slug']}")
+    else:
+        avisos.append("Sin evento no aparece en «Notas por evento»: elegilo en «Ubicación y datos».")
     return lugares, avisos
 
 
@@ -501,8 +543,7 @@ def _doc_enfoques(cuerpo: str, fondo: str = "#fff") -> str:
             f'<style>body{{margin:0;background:{fondo};overflow:hidden}}.mini{{padding:12px}}'
             '.mini .media,.mini .n-video{margin:0 0 10px}.mini .media img{aspect-ratio:16/9;width:100%;object-fit:cover;display:block}'
             '.mini .n-video.v916{width:46%;margin-inline:auto}'
-            '.mini .tit{font-size:20px;line-height:1.2}.mini .bajada{font-size:14px;line-height:1.4;margin:.4em 0 0;color:#3a4250;'
-            'display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}'
+            '.mini{height:auto}'
             '.mini .sin{aspect-ratio:16/9;display:grid;place-items:center;background:#EEF2F8;color:#5A6478;'
             'font:700 12px/1 Lato,sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px}'
             f'</style></head><body>{cuerpo}</body></html>')
@@ -517,11 +558,8 @@ def _tarjeta_sitio(n: dict) -> str:
         media = f'<figure class="media"><img src="{escape(foto)}" alt=""></figure>'
     else:
         media = '<div class="sin">Sin foto de portada</div>'
-    vol = f'<span class="volanta">{escape(n.get("kicker") or n.get("category") or "")}</span>' if (
-        n.get("kicker") or n.get("category")) else ""
-    baj = f'<p class="bajada">{escape(n["subtitle"])}</p>' if n.get("subtitle") else ""
-    return (f'<article class="pieza mini">{media}{vol}<h2 class="tit">{escape(n.get("title") or "Título de la nota")}'
-            f"</h2>{baj}</article>")
+    return (f'<article class="tarjeta mini">{media}<span class="volanta">{escape(n.get("kicker") or "Volanta")}</span>'
+            f'<h2 class="tit">{escape(n.get("title") or "Título de la nota")}</h2></article>')
 
 
 @st.dialog("Vista previa de la nota", width="large")
@@ -616,7 +654,8 @@ def _editor() -> None:
     with st.container(key="enf_ed_grid"):
         izq, der = st.columns([1.4, 1], gap="large")
     with izq:
-        st.text_input("Volanta", value=n0["kicker"], key=_k("kicker"), max_chars=60, placeholder="ENCUENTROS 2027")
+        st.text_input("Volanta", value=n0["kicker"], key=_k("kicker"), max_chars=60, placeholder="CITA DE CEOS",
+                      help="En las tarjetas de la portada se ven solo la foto, esta volanta y el título")
         with st.container(key="enf_tit_box"):
             st.text_area("Título", value=n0["title"], key=_k("title"), height=86, max_chars=160)
         st.text_area("Bajada", value=n0["subtitle"], key=_k("subtitle"), height=80, max_chars=320)
@@ -650,11 +689,15 @@ def _editor() -> None:
                     st.button("Eliminar definitivamente", type="primary", key=_k("del"), on_click=_cb_eliminar)
         with st.container(border=True, key="enf_lado_datos"):
             st.markdown("**Ubicación y datos**")
-            cats = datos.CATEGORIAS + ([n0["category"]] if n0["category"] and n0["category"] not in datos.CATEGORIAS
-                                       else [])
-            st.selectbox("Categoría", [""] + cats, index=([""] + cats).index(n0["category"]),
-                         format_func=lambda c: c or "Elegí una", key=_k("category"),
-                         help="Energía, IA & Innovación y Finanzas son las tres columnas de la portada")
+            eventos = datos.sitio()["eventos"]
+            ev0 = datos.evento_por_nombre(n0["category"], eventos)
+            SS.setdefault(_k("category"), ev0["nombre"] if ev0 else "")
+            v1, v2 = st.columns([3, 1.5], vertical_alignment="bottom")
+            v1.selectbox("Evento", [""] + datos.nombres_eventos(eventos), format_func=lambda c: c or "Elegí uno",
+                         key=_k("category"), help="Agrupa la nota en la portada y en su página de evento")
+            with v2.popover("Nuevo", use_container_width=True):
+                st.text_input("Nombre del evento", key=_k("ev_nuevo"), max_chars=60, placeholder="Canna B2B")
+                st.button("Crear y elegir", type="primary", key=_k("ev_crear"), on_click=_cb_evento_nuevo)
             c1, c2 = st.columns(2)
             c1.selectbox("Tipo", list(datos.TIPOS_NOTA), index=list(datos.TIPOS_NOTA).index(n0["kind"]),
                          format_func=datos.TIPOS_NOTA.get, key=_k("kind"))
@@ -735,22 +778,160 @@ def _portada() -> None:
                                help="Solo notas con video vertical")
             vid = st.multiselect("Videos (hasta 4)", videos, vale(cfg.get("videos"), videos), format_func=titulo,
                                  max_selections=4)
-        with st.container(border=True):
-            st.markdown("**Ejes: las tres columnas simétricas**")
-            st.caption("Cada columna muestra la misma cantidad de títulos (la de la columna más corta), así quedan "
-                       "parejas.")
-            cols = st.columns(3)
-            ejes = {}
-            for c, eje in zip(cols, datos.EJES):
-                with c:
-                    ejes[eje] = st.multiselect(eje, notas, vale((cfg.get("ejes") or {}).get(eje), notas),
-                                               format_func=titulo, max_selections=4)
+        st.caption("Más abajo, «Notas por evento» se arma sola con el evento de cada nota.")
         if st.form_submit_button("Guardar portada", type="primary", icon=":material/save:"):
             datos.guardar_portada({"destacada": dest, "laterales": lat, "secundarias": sec, "videos": vid,
-                                   "ejes": ejes, "capsula": cap}, _yo())
+                                   "capsula": cap}, _yo())
             publico.invalidar()
             _aviso("ok", "Portada guardada: ya se ve así en el sitio.")
             st.rerun(scope="fragment")
+
+
+# ---------------------------------------------------------------- eventos
+def _cb_evento_crear() -> None:
+    nombre, err = datos.crear_evento(SS.get("enf_evn") or "", _yo())
+    if err:
+        _aviso("error", err)
+        return
+    SS["enf_evn"] = ""
+    publico.invalidar()
+    _aviso("ok", f"«{nombre}» ya se puede elegir en las notas.")
+
+
+def _cb_evento_guardar(slug: str) -> None:
+    err = datos.editar_evento(slug, SS.get(f"enf_evt_{slug}_n") or "", bool(SS.get(f"enf_evt_{slug}_m")), _yo())
+    publico.invalidar()
+    _aviso("error" if err else "ok", err or "Evento guardado: sus notas y el menú ya lo muestran así.")
+
+
+def _cb_evento_quitar(slug: str, nombre: str) -> None:
+    err = datos.quitar_evento(slug, _yo())
+    publico.invalidar()
+    _aviso("error" if err else "ok", err or f"Se quitó «{nombre}».")
+
+
+def _eventos() -> None:
+    eventos = datos.sitio()["eventos"]
+    notas = publico.con_evento(datos.listar(), eventos)
+    st.caption("Cada nota pertenece a un evento. En el sitio aparecen solo los eventos que tienen notas publicadas.")
+    c1, c2 = st.columns([4, 1], vertical_alignment="bottom")
+    c1.text_input("Evento nuevo", key="enf_evn", max_chars=60, placeholder="Nombre del evento")
+    c2.button("Crear evento", type="primary", icon=":material/add:", key="enf_evn_ok", on_click=_cb_evento_crear,
+              use_container_width=True)
+    for x in eventos:
+        s = x["slug"]
+        suyas = [n for n in notas if n["evento_slug"] == s]
+        pub = sum(n["status"] == "published" for n in suyas)
+        with st.container(border=True, key=f"enf_evt_{s}"):
+            a, b, c, d = st.columns([4.4, 1.5, 1, 1], vertical_alignment="center")
+            a.markdown(f"**{escape(x['nombre'])}**")
+            a.caption(f"{len(suyas)} nota{'s' if len(suyas) != 1 else ''} · {pub} publicada{'s' if pub != 1 else ''}"
+                      + ("" if x.get("menu", True) else " · fuera del menú"))
+            if pub:
+                b.link_button("Ver en el sitio", f"{base_visible()}/evento/{s}", use_container_width=True)
+            with c.popover("Editar", use_container_width=True):
+                st.text_input("Nombre", value=x["nombre"], key=f"enf_evt_{s}_n", max_chars=60)
+                st.checkbox("Mostrar en el menú «Enfoques 2027»", value=x.get("menu", True), key=f"enf_evt_{s}_m")
+                st.button("Guardar", type="primary", key=f"enf_evt_{s}_g", on_click=_cb_evento_guardar, args=(s,))
+            d.button("Quitar", key=f"enf_evt_{s}_x", disabled=bool(suyas), on_click=_cb_evento_quitar,
+                     args=(s, x["nombre"]), use_container_width=True,
+                     help="Primero pasá sus notas a otro evento" if suyas else None)
+
+
+# ---------------------------------------------------------------- zócalo del evento en curso y menú «Enfoques 2027»
+COLORES_ZOCALO = {"#022AAA": "Azul Ámbito", "#0088CD": "Celeste Ámbito", "#121212": "Negro", "otro": "Otro color"}
+
+
+def _zoc_actual() -> dict:
+    c = SS.get("enf_z_color")
+    return {"activo": bool(SS.get("enf_z_activo")), "etiqueta": SS.get("enf_z_etiqueta"), "nombre": SS.get("enf_z_nombre"),
+            "bajada": SS.get("enf_z_bajada"), "url": SS.get("enf_z_url"), "boton": SS.get("enf_z_boton"),
+            "color": (SS.get("enf_z_otro") if c == "otro" else c) or "#022AAA", "estilo": SS.get("enf_z_estilo") or "pleno"}
+
+
+def _cb_zoc_guardar(solo_interruptor: bool = False) -> None:
+    z = _zoc_actual()
+    if solo_interruptor and not z["activo"]:  # apagarlo siempre se puede, aunque haya algo a medio escribir
+        z = {**datos.sitio()["zocalo"], "activo": False}
+    err = datos.guardar_zocalo(z, _yo())
+    if err:
+        if solo_interruptor:
+            SS["enf_z_activo"] = False
+        _aviso("error", " ".join(err))
+        return
+    publico.invalidar()
+    _aviso("ok", "El zócalo ya está en el sitio." if z["activo"] else
+           "El zócalo está apagado: no se ve en el sitio." if solo_interruptor else
+           "Zócalo guardado. Está apagado: prendelo para que se vea en el sitio.")
+
+
+def _cb_zoc_evento() -> None:
+    e = datos.evento_por_nombre(SS.get("enf_z_ev") or "", datos.sitio()["eventos"])
+    if e:
+        SS["enf_z_nombre"], SS["enf_z_url"] = e["nombre"], f"/evento/{e['slug']}"
+
+
+def _sitio() -> None:
+    import pandas as pd
+    import streamlit.components.v1 as components
+
+    s = datos.sitio()
+    z = s["zocalo"]
+    with st.container(border=True, key="enf_zocalo"):
+        st.markdown("**Zócalo del evento en curso**")
+        fijo = z["color"].upper() if z["color"].upper() in COLORES_ZOCALO else "otro"
+        for k, v in {"activo": z["activo"], "etiqueta": z["etiqueta"], "nombre": z["nombre"], "bajada": z["bajada"],
+                     "url": z["url"], "boton": z["boton"], "estilo": z["estilo"], "color": fijo,
+                     "otro": z["color"]}.items():
+            SS.setdefault(f"enf_z_{k}", v)
+        st.toggle("Mostrar en el sitio", key="enf_z_activo", on_change=_cb_zoc_guardar, args=(True,),
+                  help="Se prende y se apaga al instante")
+        c1, c2 = st.columns(2)
+        nombres = datos.nombres_eventos(s["eventos"])
+        c1.selectbox("Completar con un evento", [""] + nombres, key="enf_z_ev", on_change=_cb_zoc_evento,
+                     format_func=lambda x: x or "Escribirlo a mano", help="Trae el nombre y el link a sus notas")
+        c2.text_input("Nombre del evento", key="enf_z_nombre", max_chars=80, placeholder="Cita de CEOs")
+        st.text_input("Bajada o fecha (opcional)", key="enf_z_bajada", max_chars=140,
+                      placeholder="17 de noviembre, en vivo desde las 9.30")
+        c3, c4, c5 = st.columns([2.2, 1, 1])
+        c3.text_input("Link", key="enf_z_url", placeholder="https://… (especial o transmisión)")
+        c4.text_input("Texto del botón", key="enf_z_boton", max_chars=28)
+        c5.text_input("Indicador", key="enf_z_etiqueta", max_chars=24)
+        c6, c7, c8 = st.columns([1.4, 1.6, 1], vertical_alignment="bottom")
+        c6.selectbox("Color", list(COLORES_ZOCALO), format_func=COLORES_ZOCALO.get, key="enf_z_color")
+        c7.segmented_control("Fondo", ["pleno", "claro"], key="enf_z_estilo",
+                             format_func={"pleno": "Color pleno", "claro": "Claro"}.get)
+        if SS.get("enf_z_color") == "otro":
+            c8.color_picker("Elegir", key="enf_z_otro")
+        actual = _zoc_actual()
+        st.caption("Así se ve:")
+        if actual["nombre"]:
+            components.html(_doc_enfoques(publico.zocalo_html(actual, publico.PREFIJO, siempre=True)), height=80)
+        else:
+            st.caption("Escribí el nombre del evento para ver el zócalo.")
+        st.button("Guardar zócalo", type="primary", icon=":material/save:", key="enf_z_g", on_click=_cb_zoc_guardar)
+    with st.container(border=True, key="enf_menu_ciclo"):
+        st.markdown("**Menú «Enfoques 2027»**")
+        en_menu = [x["nombre"] for x in s["eventos"] if x.get("menu", True) and x["slug"] in {
+            n["evento_slug"] for n in publico.con_evento(datos.publicadas(), s["eventos"])}]
+        st.caption("Eventos de Enfoques (se suman solos cuando tienen notas publicadas): "
+                   + (", ".join(en_menu) if en_menu else "todavía ninguno") + ". Se administran en la vista «Eventos».")
+        st.markdown("Ediciones anteriores")
+        st.caption("Editá una celda, sumá una fila abajo de todo o tildá una fila para borrarla.")
+        with st.form("enf_anteriores", border=False):
+            tabla = st.data_editor(pd.DataFrame(s["anteriores"], columns=["nombre", "url"]), num_rows="dynamic",
+                                   use_container_width=True, hide_index=True, key="enf_ant_tabla", column_config={
+                                       "nombre": st.column_config.TextColumn("Nombre", max_chars=60),
+                                       "url": st.column_config.TextColumn("Link", width="large")})
+            if st.form_submit_button("Guardar menú", type="primary", icon=":material/save:"):
+                err = datos.guardar_anteriores(tabla.fillna("").to_dict("records"), _yo())
+                if err:
+                    st.error(" ".join(err))
+                else:
+                    SS.pop("enf_ant_tabla", None)
+                    publico.invalidar()
+                    _aviso("ok", "Menú guardado: ya se ve así en el sitio.")
+                    st.rerun(scope="fragment")
 
 
 def _autores() -> None:
@@ -824,7 +1005,7 @@ def pagina() -> None:
     """Sección CMS de la app: barra, acceso al sitio y el panel editorial."""
     import iconos
 
-    st.markdown(iconos.barra("CMS · Enfoques", "Notas, portada y autores del sitio de Enfoques", "cms"),
+    st.markdown(iconos.barra("CMS · Enfoques", "Notas, eventos, zócalo y portada del sitio de Enfoques", "cms"),
                 unsafe_allow_html=True)
     mostrar()
 
@@ -852,6 +1033,10 @@ def mostrar() -> None:
             _editor()
         elif vista == "portada":
             _portada()
+        elif vista == "eventos":
+            _eventos()
+        elif vista == "sitio":
+            _sitio()
         else:
             _autores()
     except Exception:

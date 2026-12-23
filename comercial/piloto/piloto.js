@@ -43,8 +43,6 @@
     enlace: 'M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5|M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5'
   };
 
-  var fmtLarga = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', timeZone: ZONA });
-  function fechaNota(iso) { var d = new Date(iso); return isNaN(d) ? '' : fmtLarga.format(d); }
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var MES3 = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   function partes(ymd) { var p = ymd.split('-'); return { a: +p[0], m: +p[1], d: +p[2] }; }
@@ -82,13 +80,18 @@
   function urlCon(hash) { return location.href.split('#')[0] + hash; }
 
   // ---------- piezas ----------
-  // sin firma ni hora: la categoría y la fecha limpia
-  function meta(n) {
-    return h('p', { class: 'meta' }, [n.categoria || '', n.categoria ? ' · ' : '', h('time', { datetime: n.fecha, text: fechaNota(n.fecha) })]);
-  }
   function imagen(src, alt, cls) {
     return h('figure', { class: 'media ' + (cls || '') }, [
       h('img', { src: src, alt: alt || '', loading: 'lazy', decoding: 'async', width: 1200, height: 675 })
+    ]);
+  }
+  function volanta(n) { return h('span', { class: 'volanta', text: n.volanta || '' }); }
+  // la tarjeta de toda la portada: foto, volanta y título, nada más
+  function tarjeta(n, nivel) {
+    var foto = imagen(n.imagen_url, '');
+    if (n.tipo === 'video') foto.appendChild(h('span', { class: 'media-play', 'aria-hidden': 'true' }));
+    return h('article', { class: 'tarjeta', 'data-id': n.id }, [
+      enlace(n, [foto, volanta(n), h(nivel || 'h3', { class: 'tit', title: n.titulo, text: n.titulo })])
     ]);
   }
   function enlace(n, hijos, cls) { return h('a', { href: n.url, class: 'pieza ' + (cls || ''), 'data-id': n.id }, hijos); }
@@ -109,11 +112,10 @@
   }
 
   // facade: la miniatura pesa una imagen; el reproductor se crea recién al tocar Play
-  function facade(n, etiqueta) {
+  function facade(n) {
     var b = h('button', { type: 'button', class: 'facade', 'data-formato': n.formato || '16:9', 'aria-label': 'Reproducir: ' + n.titulo }, [
       h('img', { src: n.imagen_url, alt: '', loading: 'lazy', decoding: 'async', width: 1200, height: 675 }),
-      n.duracion ? h('span', { class: 'dur', text: n.duracion }) : null,
-      h('span', { class: 'play', text: etiqueta || 'Ver video' })
+      h('span', { class: 'media-play', 'aria-hidden': 'true' })
     ]);
     b.addEventListener('click', function () {
       var v = reproductor(n.video_url, n.imagen_url, n.titulo, true);
@@ -127,8 +129,7 @@
     var i = 0, total = fotos.length;
     var pista = h('div', { class: 'gal-pista' }, fotos.map(function (f, k) {
       return h('figure', { 'aria-roledescription': 'foto', 'aria-label': (k + 1) + ' de ' + total, 'aria-hidden': k ? 'true' : 'false' }, [
-        h('img', { src: f.src, alt: f.epigrafe || '', loading: k ? 'lazy' : 'eager', decoding: 'async', draggable: 'false', width: 1200, height: 800 }),
-        f.epigrafe ? h('figcaption', { class: 'gal-epi', text: f.epigrafe }) : null
+        h('img', { src: f.src, alt: f.epigrafe || '', loading: k ? 'lazy' : 'eager', decoding: 'async', draggable: 'false', width: 1200, height: 675 })
       ]);
     }));
     var marco = h('div', { class: 'gal-marco', tabindex: '0', 'aria-label': 'Fotos de la nota. Usá las flechas del teclado para pasarlas.' }, [pista]);
@@ -178,67 +179,45 @@
   }
 
   // ---------- bloque principal ----------
+  // Qué nota va en cada lugar lo resuelve el CMS (publico.reparto). El piloto, sin CMS, usa la misma idea acá.
+  function reparto(notas) {
+    if (FIJAS && FIJAS.armada) return { dest: porId[FIJAS.destacada] || notas[0], lat: fijas('laterales') || [], sec: fijas('secundarias') || [] };
+    var dest = notas.filter(function (x) { return x.es_destacada; })[0] || notas[0];
+    var resto = notas.filter(function (x) { return x.tipo !== 'video' && x.id !== dest.id; });
+    if (resto.length < 4) return { dest: dest, lat: resto, sec: [] };
+    var c = Math.min(4, resto.length - 2);
+    return { dest: dest, lat: resto.slice(0, c), sec: resto.slice(c, c + 2) };
+  }
   function lead(notas) {
-    var n = (FIJAS && FIJAS.destacada && porId[FIJAS.destacada]) || notas.filter(function (x) { return x.es_destacada; })[0] || notas[0];
+    var r = reparto(notas), n = r.dest, sec = $('.lead');
     var media = (n.galeria && n.galeria.length) ? galeria(n.galeria, n.titulo)
-      : n.video_url ? facade(n, 'Ver el video') : imagen(n.imagen_url, n.titulo);
-    $('#lead-prin').appendChild(h('article', { class: 'pieza', 'data-id': n.id }, [
-      h('div', { class: 'grid' }, [
-        h('div', {}, [
-          h('span', { class: 'volanta', text: n.volanta }),
-          enlace(n, [h('h1', { class: 'tit', text: n.titulo })]),
-          h('p', { class: 'bajada', text: n.bajada }),
-          meta(n)
-        ]),
-        media
-      ])
+      : n.video_url ? facade(n) : enlace(n, [imagen(n.imagen_url, '')]);
+    $('#lead-prin').appendChild(h('article', { class: 'principal', 'data-id': n.id }, [
+      h('div', { class: 'principal-txt' }, [volanta(n), enlace(n, [h('h1', { class: 'tit', text: n.titulo })])]),
+      h('div', { class: 'principal-media' }, [media])
     ]));
-    return n.id;
-  }
-  function breves(notas, excluir) {
+    if (r.sec.length) $('#lead-prin').appendChild(h('div', { class: 'secundarias' }, r.sec.map(function (x) { return tarjeta(x, 'h2'); })));
+    else sec.classList.add('lead-sola'); // pocas notas: la destacada va a todo el ancho de su columna
     var caja = $('#lead-lat');
-    var elegidas = (fijas('laterales') || notas.filter(function (x) { return x.tipo !== 'video' && x.id !== excluir; })).slice(0, 4);
-    elegidas.forEach(function (n) {
-      caja.appendChild(h('article', { class: 'breve pieza', 'data-id': n.id }, [
-        h('div', { class: 'fila' }, [
-          h('div', {}, [h('span', { class: 'volanta', text: n.volanta }), enlace(n, [h('h2', { class: 'tit', text: n.titulo })])]),
-          imagen(n.imagen_url, '')
-        ]),
-        meta(n)
-      ]));
-    });
-    return elegidas.map(function (n) { return n.id; }).concat(excluir);
-  }
-  function secundarias(notas, usadas) {
-    var caja = h('div', { class: 'secundarias' });
-    (fijas('secundarias') || notas.filter(function (x) { return x.tipo !== 'video' && usadas.indexOf(x.id) < 0; })).slice(0, 2).forEach(function (n) {
-      caja.appendChild(h('article', { class: 'pieza', 'data-id': n.id }, [
-        imagen(n.imagen_url, ''),
-        h('span', { class: 'volanta', text: n.volanta }),
-        enlace(n, [h('h2', { class: 'tit', text: n.titulo })]),
-        h('p', { class: 'bajada', text: n.bajada })
-      ]));
-    });
-    $('#lead-prin').appendChild(caja);
+    if (!r.lat.length) { caja.remove(); sec.classList.add('lead-unica'); }
+    if (r.lat.length < 3) caja.classList.add('lat-grandes');
+    r.lat.forEach(function (x) { caja.appendChild(tarjeta(x, 'h2')); });
+    return [n.id].concat(r.lat.concat(r.sec).map(function (x) { return x.id; }));
   }
 
   // ---------- bloque asimétrico con video vertical ----------
   function vertical(dv) {
     var sec = $('#capsulas');
-    if (!dv) { sec.remove(); return; }
+    if (!dv) { sec.remove(); $$('a[href="#capsulas"]').forEach(function (a) { a.parentNode.remove(); }); return; }
     var v = dv.video;
     if (ytId(v.src)) { // YouTube: el reproductor de YouTube con sus propios controles
       var reelYt = h('figure', { class: 'reel reel-yt' + (v.formato === '16:9' ? ' reel-169' : '') }, [reproductor(v.src, v.poster, v.titulo)]);
       sec.appendChild(h('div', { class: 'bloque-cab' }, [h('h2', { id: 't-capsulas', text: 'Cápsulas' })]));
-      sec.appendChild(h('div', { class: 'vertical aparece' }, [
+      sec.appendChild(h('div', { class: 'vertical aparece' + (v.formato === '16:9' ? ' v169' : '') }, [
         h('div', { class: 'vertical-txt' }, [
           h('span', { class: 'volanta', text: dv.volanta }),
           h('h2', { class: 'tit', text: dv.titulo }),
-          h('p', { class: 'bajada', text: dv.bajada }),
-          dv.texto ? h('p', { class: 'texto', text: dv.texto }) : null,
-          h('div', { class: 'vertical-fotos' }, (dv.fotos || []).slice(0, 2).map(function (f) {
-            return h('figure', {}, [imagen(f.src, f.epigrafe), h('figcaption', { text: f.epigrafe })]);
-          }))
+          h('div', { class: 'vertical-fotos' }, (dv.fotos || []).slice(0, 2).map(function (f) { return imagen(f.src, f.epigrafe); }))
         ]),
         reelYt
       ]));
@@ -266,8 +245,6 @@
     bPausa.addEventListener('click', function () { if (video.paused) video.play(); else video.pause(); });
     var reel = h('figure', { class: 'reel' }, [
       video, bPausa,
-      h('span', { class: 'reel-etq', text: v.etiqueta }),
-      h('p', { class: 'reel-tit', text: v.titulo }),
       h('div', { class: 'reel-ctrl' }, [bExp, bSon, bLink])
     ]);
     sec.appendChild(h('div', { class: 'bloque-cab' }, [h('h2', { id: 't-capsulas', text: 'Cápsulas' })]));
@@ -275,11 +252,7 @@
       h('div', { class: 'vertical-txt' }, [
         h('span', { class: 'volanta', text: dv.volanta }),
         h('h2', { class: 'tit', text: dv.titulo }),
-        h('p', { class: 'bajada', text: dv.bajada }),
-        dv.texto ? h('p', { class: 'texto', text: dv.texto }) : null,
-        h('div', { class: 'vertical-fotos' }, (dv.fotos || []).slice(0, 2).map(function (f) {
-          return h('figure', {}, [imagen(f.src, f.epigrafe), h('figcaption', { text: f.epigrafe })]);
-        }))
+        h('div', { class: 'vertical-fotos' }, (dv.fotos || []).slice(0, 2).map(function (f) { return imagen(f.src, f.epigrafe); }))
       ]),
       reel
     ]));
@@ -293,82 +266,74 @@
 
   // ---------- videos ----------
   var filtroVideo = 'todos';
-  var FILTROS_V = [['todos', 'Todos'], ['Entrevistas', 'Entrevistas'], ['9:16', 'Cápsulas verticales']];
+  var FILTROS_V = [['todos', 'Todos'], ['9:16', 'Cápsulas verticales']];
   function videos(notas) {
     var lista = fijas('videos') || notas.filter(function (x) { return x.tipo === 'video'; });
+    if (!lista.length) { $('#videos').remove(); $$('a[href="#videos"]').forEach(function (a) { a.parentNode.remove(); }); return; }
     var cajaF = $('#filtros-video'); cajaF.textContent = '';
-    FILTROS_V.forEach(function (f) {
+    var mezcla = lista.some(function (n) { return n.formato === '9:16'; }) && lista.some(function (n) { return n.formato !== '9:16'; });
+    (mezcla ? FILTROS_V : []).forEach(function (f) {
       var b = h('button', { type: 'button', 'aria-pressed': String(filtroVideo === f[0]), text: f[1] });
       b.addEventListener('click', function () { filtroVideo = f[0]; videos(notas); });
       cajaF.appendChild(b);
     });
     var caja = $('#lista-videos'); caja.textContent = '';
-    lista.filter(function (n) { return filtroVideo === 'todos' || n.categoria === filtroVideo || n.formato === filtroVideo; })
+    caja.setAttribute('data-n', Math.min(4, lista.length));
+    lista.filter(function (n) { return filtroVideo === 'todos' || n.formato === filtroVideo; })
       .slice(0, 4).forEach(function (n) {
-        caja.appendChild(h('article', { class: 'pieza', 'data-id': n.id }, [
-          facade(n), h('span', { class: 'volanta', text: n.volanta || n.categoria }),
-          enlace(n, [h('h3', { class: 'tit', text: n.titulo })]), meta(n)
+        caja.appendChild(h('article', { class: 'tarjeta', 'data-id': n.id }, [
+          facade(n), volanta(n), enlace(n, [h('h3', { class: 'tit', title: n.titulo, text: n.titulo })])
         ]));
       });
   }
 
-  // ---------- ejes ----------
-  var EJES = ['Energía', 'IA & Innovación', 'Finanzas'];
-  function ejes(notas) {
-    var caja = $('#lista-ejes');
-    var porEje = FIJAS && FIJAS.ejes ? FIJAS.ejes : null;
-    var grupos = EJES.map(function (eje) {
-      var f = porEje && porEje[eje] && porEje[eje].length ? porEje[eje].map(function (i) { return porId[i]; }).filter(Boolean) : null;
-      return f || notas.filter(function (x) { return x.categoria === eje && x.tipo !== 'video'; });
-    })
-      .filter(function (g) { return g.length; });
-    // todas las columnas muestran la misma cantidad de títulos en la lista: quedan parejas
-    var enLista = Math.min(3, Math.min.apply(null, grupos.map(function (g) { return g.length - 1; })));
-    grupos.forEach(function (del) {
-      var eje = del[0].categoria;
-      var prin = del[0];
-      caja.appendChild(h('section', { class: 'eje aparece', 'aria-label': eje }, [
-        h('h3', { text: eje }),
-        h('article', { class: 'prin pieza', 'data-id': prin.id }, [
-          imagen(prin.imagen_url, ''), h('span', { class: 'volanta', text: prin.volanta }),
-          enlace(prin, [h('h4', { class: 'tit', text: prin.titulo })]), h('p', { class: 'bajada', text: prin.bajada })
-        ]),
-        h('ul', {}, del.slice(1, 1 + enLista).map(function (n) {
-          return h('li', { class: 'pieza', 'data-id': n.id }, [enlace(n, [h('span', { class: 'tit', text: n.titulo })])]);
-        }))
-      ]));
+  // ---------- notas por evento ----------
+  var filtroEvento = 'todos';
+  function eventos(notas, lista, usadas) {
+    var sec = $('#eventos');
+    var conEvento = notas.filter(function (n) { return n.evento; });
+    if (!lista.length || !conEvento.length) { sec.remove(); $$('a[href="#eventos"]').forEach(function (a) { a.parentNode.remove(); }); return; }
+    var cajaF = $('#filtros-evento'); cajaF.textContent = '';
+    [{ slug: 'todos', nombre: 'Todos' }].concat(lista).forEach(function (e) {
+      var b = h('button', { type: 'button', 'aria-pressed': String(filtroEvento === e.slug), text: e.nombre });
+      b.addEventListener('click', function () { filtroEvento = e.slug; eventos(notas, lista, usadas); });
+      cajaF.appendChild(b);
     });
+    var del;
+    if (filtroEvento === 'todos') { // lo que no está arriba; si es poco, se completa con el resto
+      del = conEvento.filter(function (n) { return usadas.indexOf(n.id) < 0 && n.tipo !== 'video'; });
+      if (del.length < 3) del = del.concat(conEvento.filter(function (n) { return del.indexOf(n) < 0; })).slice(0, 3);
+    } else del = conEvento.filter(function (n) { return n.evento === filtroEvento; });
+    var caben = del.length >= 6 ? 6 : 3; // filas completas de tres
+    var caja = $('#lista-eventos'); caja.textContent = '';
+    del.slice(0, caben).forEach(function (n) { caja.appendChild(tarjeta(n)); });
+    var ver = $('#ver-evento'), ev = lista.filter(function (e) { return e.slug === filtroEvento; })[0];
+    ver.hidden = !ev; ver.textContent = '';
+    if (ev) ver.appendChild(h('a', { href: 'evento/' + ev.slug, text: 'Ver todo ' + ev.nombre + ' →' }));
   }
 
   // ---------- agenda ----------
-  var encuentros = [], filtroEje = 'todos';
-  var FILTROS_A = [['todos', 'Todos'], ['Estrategia y negocios', 'Estrategia y negocios'], ['Sostenibilidad y futuro', 'Sostenibilidad y futuro']];
+  var encuentros = [];
   function agenda() {
-    var cajaF = $('#filtros-agenda'); cajaF.textContent = '';
-    FILTROS_A.forEach(function (f) {
-      var b = h('button', { type: 'button', 'aria-pressed': String(filtroEje === f[0]), text: f[1] });
-      b.addEventListener('click', function () { filtroEje = f[0]; agenda(); });
-      cajaF.appendChild(b);
-    });
     var hoy = hoyART();
-    var visibles = encuentros.filter(function (e) { return filtroEje === 'todos' || e.eje === filtroEje; });
+    var visibles = encuentros;
     var prox = visibles.filter(function (e) { return e.fecha >= hoy; })[0] || null;
     var cajaP = $('#proximo'); cajaP.textContent = '';
     if (prox) {
       var bp = h('button', { type: 'button', 'aria-label': 'Próximo encuentro: ' + prox.nombre + '. Ver el detalle.' }, [
         fechaLinea(prox.fecha, true),
-        h('div', {}, [h('span', { class: 'etq', text: 'Próximo encuentro · ' + prox.eje }), h('strong', { text: prox.nombre }), h('p', { text: prox.descripcion })]),
+        h('div', {}, [h('span', { class: 'etq', text: 'Próximo encuentro' }), h('strong', { text: prox.nombre }), h('p', { text: prox.descripcion })]),
         h('span', { class: 'cta', text: 'Ver detalle →' })
       ]);
       bp.addEventListener('click', function () { abrir(prox, bp); });
       cajaP.appendChild(bp);
     }
     var caja = $('#lista-agenda'); caja.textContent = '';
-    if (!visibles.length) { caja.appendChild(h('li', { class: 'agenda-vacia', text: 'No hay encuentros para este eje.' })); return; }
+    if (!visibles.length) { caja.appendChild(h('li', { class: 'agenda-vacia', text: 'Todavía no hay encuentros cargados.' })); return; }
     visibles.forEach(function (e) {
       var b = h('button', { type: 'button', 'aria-label': e.nombre + ', ' + partes(e.fecha).d + ' de ' + MESES[partes(e.fecha).m - 1] + '. Ver el detalle.' }, [
         fechaLinea(e.fecha), h('span', { style: 'min-width:0' }, [h('span', { class: 'nombre' }, [h('strong', { text: e.nombre }),
-          prox && e === prox ? h('span', { class: 'badge', text: 'Próximo' }) : null]), h('span', { class: 'eje-txt', text: e.eje })]),
+          prox && e === prox ? h('span', { class: 'badge', text: 'Próximo' }) : null])]),
         h('span', { class: 'flecha', 'aria-hidden': 'true', text: '→' })
       ]);
       b.addEventListener('click', function () { abrir(e, b); });
@@ -381,7 +346,6 @@
   function abrir(e, desde) {
     origen = desde || document.activeElement;
     var p = partes(e.fecha);
-    $('#d-eje').textContent = e.eje;
     $('#d-fecha').replaceChildren(fechaLinea(e.fecha, true), h('span', { class: 'anio', text: String(p.a) }));
     $('#d-titulo').textContent = e.nombre;
     $('#d-des').textContent = e.descripcion || '';
@@ -409,7 +373,7 @@
     $('#d-rel').replaceChildren.apply($('#d-rel'), rel.map(function (n) {
       return h('li', {}, [h('a', { href: n.url, class: 'pieza', 'data-id': n.id }, [
         h('img', { src: n.imagen_url, alt: '', loading: 'lazy', width: 84, height: 53 }),
-        h('span', {}, [h('small', { text: n.tipo === 'video' ? 'Video' : 'Nota' }), h('span', { class: 'tit', text: n.titulo })])
+        h('span', {}, [h('small', { text: n.volanta }), h('span', { class: 'tit', text: n.titulo })])
       ])]);
     }));
     var velo = $('#velo'), panel = $('#detalle');
@@ -472,8 +436,6 @@
     velo.addEventListener('click', function () { cerrarMenu(); });
     $$('nav a', m).forEach(function (a) {
       a.addEventListener('click', function () {
-        var f = a.getAttribute('data-filtro');
-        if (f) { filtroVideo = f; videos(notas); }
         cerrarMenu(false);
       });
     });
@@ -496,12 +458,10 @@
       ev.preventDefault();
       aviso('En producción abre la nota: ambito.com' + (a.getAttribute('href') || ''));
     });
-    $$('.secciones a').forEach(function (a) {
+    $$('.secciones .sec-fila>ul a').forEach(function (a) {
       a.addEventListener('click', function () {
-        $$('.secciones a').forEach(function (x) { x.removeAttribute('aria-current'); });
+        $$('.secciones .sec-fila>ul a').forEach(function (x) { x.removeAttribute('aria-current'); });
         a.setAttribute('aria-current', 'page');
-        var f = a.getAttribute('data-filtro');
-        if (f) { filtroVideo = f; videos(notas); }
       });
     });
   }
@@ -528,17 +488,16 @@
       if (!notas.length) {
         document.body.classList.remove('cargando');
         $('#lead-prin').appendChild(h('p', { class: 'bajada', text: 'Muy pronto, las primeras notas de Enfoques.' }));
-        ['#capsulas', '#videos', '#ejes'].forEach(function (s) { var e = $(s); if (e) e.remove(); });
+        ['#capsulas', '#videos', '#eventos'].forEach(function (s) { var e = $(s); if (e) e.remove(); });
         encuentros = (datos.encuentros || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
         agenda(); menu(notas); panel();
         return;
       }
       encuentros = (datos.encuentros || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-      var destacada = lead(notas);
-      secundarias(notas, breves(notas, destacada));
+      var usadas = lead(notas);
       vertical(datos.destacado_vertical);
       videos(notas);
-      ejes(notas);
+      eventos(notas, datos.eventos || [], usadas);
       agenda();
       enlaces(notas);
       menu(notas);

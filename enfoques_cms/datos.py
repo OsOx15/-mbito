@@ -24,9 +24,18 @@ MOCK = RAIZ / "comercial" / "piloto" / "enfoques_cms_mock.json"
 ESTADOS = {"draft": "Borrador", "published": "Publicada", "archived": "Archivada"}
 TIPOS_BLOQUE = {"parrafo": "Texto", "subtitulo": "Subtítulo", "imagen": "Imagen + epígrafe", "cita": "Cita destacada",
                 "video_vertical": "Video vertical"}
-CATEGORIAS = ["Encuentros 2027", "Energía", "IA & Innovación", "Finanzas", "Estrategia y negocios",
-              "Sostenibilidad y futuro", "Entrevistas", "Videos"]
-EJES = ["Energía", "IA & Innovación", "Finanzas"]  # las tres columnas simétricas de la portada
+# Las notas se clasifican por EVENTO: el nombre va en la columna `category` y la lista se administra desde el CMS.
+# De arranque, los encuentros de la agenda 2027; en el sitio solo se ven los que tienen notas publicadas.
+EVENTOS_INICIALES = ["Canna B2B", "Cita de CEOs", "Futuro Sostenible", "Finanzas & Inversiones", "Riesgos & Seguros",
+                     "Turismo 360°", "Innovación & IA", "Movilidad Sostenible", "Real Estate", "Energía & Minería"]
+ANTERIORES_INICIALES = [
+    {"nombre": "Ámbito Debate 2026", "url": "https://www.ambito.com/ambito-debate/2026"},
+    {"nombre": "Ámbito Debate 2025", "url": "https://www.ambito.com/ambito-debate/2025"},
+    {"nombre": "Ámbito Debate 2024", "url": "https://www.ambito.com/ambito-debate-2024"},
+    {"nombre": "Ámbito Debate 2023", "url": "https://www.ambito.com/ambito-debate-2023"},
+    {"nombre": "Ámbito Debate 2022", "url": "https://www.ambito.com/ambito-debate-2022"}]
+ZOCALO_VACIO = {"activo": False, "etiqueta": "En curso", "nombre": "", "bajada": "", "url": "", "boton": "Ver el especial",
+                "color": "#022AAA", "estilo": "pleno"}
 TIPOS_NOTA = {"nota": "Nota", "video": "Video"}
 LUGARES = {"": "Sin lugar fijo", "destacada": "Destacada (arriba de todo)", "carrusel": "Carrusel de la destacada"}
 SLUG_OK = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -236,7 +245,7 @@ def validar(n: dict, nid: int | None = None, para_publicar: bool = False) -> lis
         err.append(f"Ya hay otra nota con la URL «{slug}»: cambiala para que no se pisen.")
     if para_publicar:
         for campo, nombre in (("title", "el título"), ("kicker", "la volanta"), ("subtitle", "la bajada"),
-                              ("cover_image_url", "la foto de portada"), ("category", "la categoría")):
+                              ("cover_image_url", "la foto de portada"), ("category", "el evento")):
             if not (n.get(campo) or "").strip():
                 err.append(f"Falta {nombre}.")
         bloques = [b for b in n.get("body_blocks") or [] if _bloque_con_contenido(b)]
@@ -343,8 +352,7 @@ def borrar_autor(aid: int) -> None:
 
 
 # ---------------------------------------------------------------- portada y versión del sitio
-PORTADA_VACIA = {"destacada": None, "laterales": [], "secundarias": [], "videos": [], "ejes": {e: [] for e in EJES},
-                 "capsula": None, "encuentros": None}
+PORTADA_VACIA = {"destacada": None, "laterales": [], "secundarias": [], "videos": [], "capsula": None, "encuentros": None}
 
 
 def _fila_home() -> dict:
@@ -382,11 +390,168 @@ def guardar_portada(config: dict, autor: str) -> None:
        (json.dumps(limpio, ensure_ascii=False), autor, json.dumps(limpio, ensure_ascii=False), autor))
 
 
+# ---------------------------------------------------------------- eventos, zócalo y menú «Enfoques 2027»
+# Una fila más de enfoques_home_config (id = 'sitio'): {"eventos": [{slug, nombre, menu}], "zocalo": {...},
+# "anteriores": [{nombre, url}]}. No hace falta cambiar ninguna tabla.
+COLOR_OK = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def sitio() -> dict:
+    f = _q("SELECT config FROM enfoques_home_config WHERE id = 'sitio'", (), "uno")
+    c = _json(f["config"], {}) if f else {}
+    eventos = c.get("eventos")
+    if eventos is None:
+        eventos = [{"slug": slugify(n), "nombre": n, "menu": True} for n in EVENTOS_INICIALES]
+    anteriores = c.get("anteriores")
+    return {"eventos": eventos, "zocalo": {**ZOCALO_VACIO, **(c.get("zocalo") or {})},
+            "anteriores": [dict(a) for a in ANTERIORES_INICIALES] if anteriores is None else anteriores}
+
+
+def _guardar_sitio(cambios: dict, autor: str) -> None:
+    c = json.dumps({**sitio(), **cambios}, ensure_ascii=False)
+    _q("INSERT INTO enfoques_home_config (id, config, version, updated_by) VALUES ('sitio', %s::jsonb, 1, %s) "
+       "ON CONFLICT (id) DO UPDATE SET config = %s::jsonb, version = enfoques_home_config.version + 1, "
+       "updated_at = now(), updated_by = %s", (c, autor, c, autor))
+    subir_version(autor)
+
+
+def link_valido(url: str) -> str | None:
+    """El link listo para usar, "" si está vacío o None si no sirve (solo http(s) o una dirección del propio sitio)."""
+    u = (url or "").strip()
+    if not u:
+        return ""
+    if u.lower().startswith("www."):
+        u = "https://" + u
+    if re.match(r"^https?://[^\s/]+\.[^\s]+$", u, re.I) or re.match(r"^/(?!/)\S*$", u):
+        return u
+    return None
+
+
+def nombres_eventos(eventos: list[dict] | None = None) -> list[str]:
+    return [e["nombre"] for e in (sitio()["eventos"] if eventos is None else eventos)]
+
+
+def evento_por_nombre(nombre: str, eventos: list[dict]) -> dict | None:
+    n = (nombre or "").strip().casefold()
+    return next((e for e in eventos if e["nombre"].casefold() == n), None) if n else None
+
+
+def crear_evento(nombre: str, autor: str) -> tuple[str, str]:
+    """(nombre, error). Si ya existe uno que se escribe igual, devuelve ese."""
+    nombre = " ".join((nombre or "").split())[:60]
+    if not nombre:
+        return "", "Falta el nombre del evento."
+    evs = sitio()["eventos"]
+    slug = slugify(nombre)
+    igual = evento_por_nombre(nombre, evs) or next((e for e in evs if e["slug"] == slug), None)
+    if igual:
+        return igual["nombre"], ""
+    _guardar_sitio({"eventos": [{"slug": slug, "nombre": nombre, "menu": True}] + evs}, autor)
+    return nombre, ""
+
+
+def editar_evento(slug: str, nombre: str, menu: bool, autor: str) -> str:
+    """Cambia el nombre (también en sus notas) o si va en el menú. La dirección /evento/<slug> no cambia."""
+    nombre = " ".join((nombre or "").split())[:60]
+    evs = sitio()["eventos"]
+    e = next((x for x in evs if x["slug"] == slug), None)
+    if not e:
+        return "Ese evento ya no existe."
+    if not nombre:
+        return "Falta el nombre del evento."
+    otro = evento_por_nombre(nombre, evs)
+    if otro and otro["slug"] != slug:
+        return f"Ya hay un evento «{otro['nombre']}»."
+    if nombre != e["nombre"]:
+        _q("UPDATE enfoques_articles SET category = %s WHERE LOWER(category) = LOWER(%s)", (nombre, e["nombre"]))
+    e.update(nombre=nombre, menu=bool(menu))
+    _guardar_sitio({"eventos": evs}, autor)
+    return ""
+
+
+def quitar_evento(slug: str, autor: str) -> str:
+    evs = sitio()["eventos"]
+    e = next((x for x in evs if x["slug"] == slug), None)
+    if not e:
+        return ""
+    if any(evento_por_nombre(n["category"], [e]) for n in listar()):
+        return f"«{e['nombre']}» tiene notas: pasalas a otro evento antes de quitarlo."
+    _guardar_sitio({"eventos": [x for x in evs if x["slug"] != slug]}, autor)
+    return ""
+
+
+def asignar_evento(ids: list[int], nombre: str, autor: str) -> int:
+    e = evento_por_nombre(nombre, sitio()["eventos"])
+    if not e or not ids:
+        return 0
+    for nid in ids:
+        _q("UPDATE enfoques_articles SET category = %s, updated_at = now(), updated_by = %s WHERE id = %s",
+           (e["nombre"], autor, nid))
+    subir_version(autor)
+    return len(ids)
+
+
+def _llano(t: str) -> str:
+    return slugify(t, 400).replace("-", "")
+
+
+def eventos_por_titulo(notas: list[dict], eventos: list[dict]) -> dict[int, str]:
+    """Para las notas sin evento: el que se nombra en el título, si hay uno solo."""
+    salida = {}
+    for n in notas:
+        if evento_por_nombre(n["category"], eventos):
+            continue
+        hay = [e["nombre"] for e in eventos if _llano(e["nombre"]) in _llano(n["title"])]
+        if len(hay) == 1:
+            salida[n["id"]] = hay[0]
+    return salida
+
+
+def guardar_zocalo(z: dict, autor: str) -> list[str]:
+    limpio = {**ZOCALO_VACIO, **{k: v for k, v in z.items() if k in ZOCALO_VACIO}}
+    for k, largo in (("etiqueta", 24), ("nombre", 80), ("bajada", 140), ("boton", 28)):
+        limpio[k] = " ".join(str(limpio[k] or "").split())[:largo]
+    err = []
+    if limpio["activo"] and not limpio["nombre"]:
+        err.append("Para mostrar el zócalo falta el nombre del evento.")
+    u = link_valido(limpio["url"])
+    if u is None:
+        err.append("El link del zócalo no es válido: tiene que empezar con https://")
+    if not COLOR_OK.match(limpio["color"] or ""):
+        err.append("El color no es válido.")
+    if err:
+        return err
+    limpio.update(url=u, activo=bool(limpio["activo"]), etiqueta=limpio["etiqueta"] or "En curso",
+                  boton=limpio["boton"] or "Ver el especial",
+                  estilo=limpio["estilo"] if limpio["estilo"] in ("pleno", "claro") else "pleno")
+    _guardar_sitio({"zocalo": limpio}, autor)
+    return []
+
+
+def guardar_anteriores(filas: list[dict], autor: str) -> list[str]:
+    limpio, err = [], []
+    for f in filas:
+        nombre, url = " ".join(str(f.get("nombre") or "").split())[:60], str(f.get("url") or "").strip()
+        if not nombre and not url:
+            continue
+        u = link_valido(url)
+        if not nombre:
+            err.append(f"Falta el nombre del link {url}.")
+        elif not u:
+            err.append(f"El link de «{nombre}» falta o no es válido: tiene que empezar con https://")
+        else:
+            limpio.append({"nombre": nombre, "url": u})
+    if not err:
+        _guardar_sitio({"anteriores": limpio}, autor)
+    return err
+
+
 # ---------------------------------------------------------------- notas de ejemplo (del piloto)
 def importar_ejemplos(autor: str) -> int:
     """Carga las notas del piloto como BORRADORES (no se publican solas). Saltea las que ya existen por slug."""
     datos = json.loads(MOCK.read_text(encoding="utf-8"))
     n = 0
+    eventos = sitio()["eventos"]
     for m in datos.get("notas", []):
         slug = slugify(m["titulo"])
         if not slug_libre(slug):
@@ -397,7 +562,8 @@ def importar_ejemplos(autor: str) -> int:
             cuerpo.append({"tipo": "imagen", "src": _img_piloto(g["src"]), "epigrafe": g.get("epigrafe", "")})
         nid, _ = guardar({"slug": slug, "title": m["titulo"], "kicker": m.get("volanta", ""),
                           "subtitle": m.get("bajada", ""), "body_blocks": cuerpo, "cover_image_url": _img_piloto(img),
-                          "category": m.get("categoria", ""), "kind": m.get("tipo", "nota"), "status": "draft",
+                          "category": eventos_por_titulo([{"id": 0, "category": "", "title": m["titulo"]}], eventos).get(0, ""),
+                          "kind": m.get("tipo", "nota"), "status": "draft",
                           "featured_slot": "destacada" if m.get("es_destacada") else ""}, autor)
         n += 1 if nid else 0
     return n

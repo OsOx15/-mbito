@@ -162,13 +162,143 @@ def video_html(src: str, poster: str = "", titulo: str = "", pref: str = "", ver
             "</video></div>")
 
 
+# ---------------------------------------------------------------- piezas comunes: menú, zócalo, breadcrumbs, tarjeta
+AMBITO = "https://www.ambito.com/"
+CICLO = "Enfoques 2027"  # el botón principal dice siempre esto
+_FLECHA = ('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" '
+           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')
+
+
+def _rec(nombre: str) -> str:
+    """?v= con la fecha del archivo: al publicar un cambio de diseño, nadie queda con la hoja de estilos vieja."""
+    try:
+        return f"{nombre}?v={int((PILOTO / nombre).stat().st_mtime)}"
+    except OSError:
+        return nombre
+
+
+def _destino(url: str, pref: str) -> tuple[str, str]:
+    """(href, atributos): lo de afuera abre en otra pestaña; /evento/x y /nota/x, dentro del sitio."""
+    if url.startswith("/") and not url.startswith("//"):
+        return escape(pref + (url[len(PREFIJO):] if url.startswith(PREFIJO + "/") else url)), ""
+    return escape(url), ' target="_blank" rel="noopener"'
+
+
+def con_evento(notas: list[dict], eventos: list[dict]) -> list[dict]:
+    """Las notas con su evento resuelto. Una clasificación vieja (Energía, Finanzas…) no es un evento: queda vacía."""
+    for n in notas:
+        ev = datos.evento_por_nombre(n.get("category", ""), eventos)
+        n["evento"], n["evento_slug"] = (ev["nombre"], ev["slug"]) if ev else ("", "")
+    return notas
+
+
+def _grupos_menu(sitio: dict, notas: list[dict], pref: str) -> str:
+    vivos = {n["evento_slug"] for n in notas if n.get("evento_slug")}
+    propios = "".join(f'<li><a href="{escape(pref)}/evento/{escape(x["slug"])}">{escape(x["nombre"])}</a></li>'
+                      for x in sitio["eventos"] if x.get("menu", True) and x["slug"] in vivos)
+    previos = ""
+    for a in sitio["anteriores"]:
+        href, extra = _destino(a["url"], pref)
+        previos += f'<li><a href="{href}"{extra}>{escape(a["nombre"])}</a></li>'
+    return ((f'<div class="ciclo-grupo"><p>Eventos de Enfoques</p><ul>{propios}</ul></div>' if propios else "")
+            + (f'<div class="ciclo-grupo"><p>Ediciones anteriores</p><ul>{previos}</ul></div>' if previos else ""))
+
+
+def menu_ciclo(sitio: dict, notas: list[dict], pref: str) -> str:
+    """El botón «Enfoques 2027» y su desplegable. Sin nada para listar, es un link a la portada."""
+    grupos = _grupos_menu(sitio, notas, pref)
+    if not grupos:
+        return f'<div class="ciclo"><a class="ciclo-btn" href="{pref}/">{CICLO}</a></div>'
+    return (f'<div class="ciclo" data-ciclo><button type="button" class="ciclo-btn" aria-expanded="false" '
+            f'aria-controls="ciclo-menu">{CICLO}{_FLECHA}</button>'
+            f'<div class="ciclo-menu" id="ciclo-menu">{grupos}</div></div>')
+
+
+def _secciones(sitio: dict, notas: list[dict], pref: str) -> str:
+    """La barra de las páginas internas (la portada tiene la suya en index.html, con los mismos accesos)."""
+    links = "".join(f'<li><a href="{pref}/{h}">{t}</a></li>' for h, t in (
+        ("", "Portada"), ("#eventos", "Eventos"), ("#videos", "Videos"), ("#agenda", "Agenda 2027")))
+    return (f'<nav class="secciones" aria-label="Secciones de Enfoques"><div class="envase sec-fila">'
+            f'{menu_ciclo(sitio, notas, pref)}<ul>{links}</ul></div></nav>')
+
+
+def _luz(color: str) -> float:
+    c = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
+
+def zocalo_html(z: dict, pref: str, siempre: bool = False) -> str:
+    """La banda del evento en curso. El color del texto se elige solo para que siempre se lea."""
+    if not (z.get("activo") or siempre) or not z.get("nombre"):
+        return ""
+    color = z["color"] if datos.COLOR_OK.match(z.get("color") or "") else "#022AAA"
+    luz = _luz(color)
+    claro = z.get("estilo") == "claro"
+    sobre = "#FFFFFF" if 1.05 / (luz + .05) >= 4.5 else "#121212"
+    acento = color if 1.05 / (luz + .05) >= 4.5 else "#121212"  # sobre blanco, un color muy claro no se lee
+    boton = ""
+    if z.get("url"):
+        href, extra = _destino(z["url"], pref)
+        boton = (f'<a class="zoc-btn" href="{href}"{extra}>{escape(z.get("boton") or "Ver el especial")}'
+                 '<span aria-hidden="true">→</span></a>')
+    baj = f'<span class="zoc-baj">{escape(z["bajada"])}</span>' if z.get("bajada") else ""
+    return (f'<aside class="zoc{" zoc-claro" if claro else ""}" aria-label="Evento en curso" '
+            f'style="--zc:{color};--zt:{sobre};--za:{acento}"><div class="envase zoc-fila">'
+            f'<span class="zoc-etq"><i class="zoc-pulso" aria-hidden="true"></i>{escape(z.get("etiqueta") or "En curso")}</span>'
+            f'<p class="zoc-txt"><strong>{escape(z["nombre"])}</strong>{baj}</p>{boton}</div></aside>')
+
+
+def migas(n: dict, pref: str, actual: str = "") -> str:
+    """ámbito · Enfoques · [Evento]. En la página del evento, el último tramo es donde ya estás (sin link)."""
+    ev = f'<li><span aria-current="page">{actual}</span></li>' if actual else (f'<li><a href="{pref}/evento/{escape(n["evento_slug"])}">{escape(n["evento"])}</a></li>'
+          if n.get("evento_slug") else "")
+    return (f'<nav class="migas" aria-label="Estás en"><ol><li><a class="mig-amb" href="{AMBITO}">ámbito</a></li>'
+            f'<li><a href="{pref}/">Enfoques</a></li>{ev}</ol></nav>')
+
+
+def tarjeta_html(n: dict, pref: str) -> str:
+    """Tarjeta de los listados: foto, volanta y título. Nada más."""
+    foto = n["cover_image_url"] or miniatura_youtube(n["vertical_video_url"])
+    video = '<span class="media-play" aria-hidden="true"></span>' if n["kind"] == "video" else ""
+    return (f'<article class="tarjeta"><a class="pieza" href="{pref}/nota/{escape(n["slug"])}">'
+            f'<figure class="media">{_picture(foto, "", pref) if foto else ""}{video}</figure>'
+            f'<span class="volanta">{escape(n["kicker"])}</span>'
+            f'<h2 class="tit" title="{escape(n["title"])}">{escape(n["title"])}</h2></a></article>')
+
+
+def reparto(notas: list[dict], p: dict) -> dict:
+    """Qué nota va en cada lugar de arriba de la portada. Lo elegido en «Armado de portada» manda; el resto se completa
+    con lo más nuevo, sin repetir y siempre parejo: con menos de 4 notas, la destacada ocupa toda la columna."""
+    por = {n["id"]: n for n in notas}
+    dest = p.get("destacada") if p.get("destacada") in por else next(
+        (n["id"] for n in notas if n["featured_slot"] == "destacada"), notas[0]["id"] if notas else None)
+    comunes = [n["id"] for n in notas if n["kind"] != "video" and n["id"] != dest]
+    lat = [i for i in dict.fromkeys(p.get("laterales") or []) if i in por and i != dest][:4]
+    sec = [i for i in dict.fromkeys(p.get("secundarias") or []) if i in por and i != dest and i not in lat][:2]
+    libres = [i for i in comunes if i not in lat + sec]
+    if not lat:
+        if not sec and len(libres) < 4:
+            lat, libres = libres, []
+        else:
+            hueco = 0 if len(sec) == 2 else 2 - len(sec)
+            cuantas = max(1, min(4, len(libres) - hueco))
+            lat, libres = libres[:cuantas], libres[cuantas:]
+    if len(sec) == 1 or not sec and len(libres) >= 2:
+        sec = (sec + libres)[:2]
+    if len(sec) == 1:  # una sola debajo de la destacada queda despareja: pasa a la columna
+        lat, sec = (lat + sec)[:4], []
+    return {"destacada": dest, "laterales": lat, "secundarias": sec}
+
+
 # ---------------------------------------------------------------- feed de la portada (lo lee piloto.js)
 def _item(n: dict) -> dict:
     fotos = [{"src": n["cover_image_url"], "epigrafe": ""}] + [
         {"src": b["src"], "epigrafe": b.get("epigrafe", "")} for b in n["body_blocks"]
         if b.get("tipo") == "imagen" and b.get("src")]
     it = {"id": f"a{n['id']}", "titulo": n["title"], "volanta": n["kicker"], "bajada": n["subtitle"],
-          "fecha": n["published_at"], "imagen_url": n["cover_image_url"], "categoria": n["category"],
+          "fecha": n["published_at"], "imagen_url": n["cover_image_url"], "categoria": n.get("evento", ""),
+          "evento": n.get("evento_slug", ""),
           "tipo": n["kind"], "es_destacada": n["featured_slot"] == "destacada", "url": f"nota/{n['slug']}",
           "video_url": n["vertical_video_url"] if n["kind"] == "video" else "",
           "formato": formato_video(n["vertical_video_url"]) if n["kind"] == "video" and n["vertical_video_url"] else "16:9"}
@@ -192,7 +322,8 @@ def _capsula(n: dict) -> dict:
 
 
 def feed(pref: str) -> bytes:
-    notas = datos.publicadas()
+    sitio = datos.sitio()
+    notas = con_evento(datos.publicadas(), sitio["eventos"])
     p = datos.portada()
     por_id = {n["id"]: n for n in notas}
     items = [_item(n) for n in notas]
@@ -204,8 +335,8 @@ def feed(pref: str) -> bytes:
     def ids(lista):
         return [f"a{i}" for i in (lista or []) if i in por_id]
 
-    destacada = p.get("destacada") if p.get("destacada") in por_id else next(
-        (n["id"] for n in notas if n["featured_slot"] == "destacada"), None)
+    arriba = reparto(notas, p)
+    vivos = {n["evento_slug"] for n in notas}
     cap = por_id.get(p.get("capsula"))
     capsula = _capsula(cap) if cap else None
     if capsula:
@@ -219,9 +350,10 @@ def feed(pref: str) -> bytes:
     salida = {
         "fuente": {"modo": "cms", "actualizado": datos.ahora(), "version": version_actual()},
         "notas": items,
-        "portada": {"destacada": f"a{destacada}" if destacada else None, "laterales": ids(p.get("laterales")),
-                    "secundarias": ids(p.get("secundarias")), "videos": ids(p.get("videos")),
-                    "ejes": {e: ids((p.get("ejes") or {}).get(e)) for e in datos.EJES}},
+        "portada": {"destacada": f"a{arriba['destacada']}" if arriba["destacada"] else None,
+                    "laterales": ids(arriba["laterales"]), "secundarias": ids(arriba["secundarias"]),
+                    "videos": ids(p.get("videos")), "armada": True},
+        "eventos": [{"slug": x["slug"], "nombre": x["nombre"]} for x in sitio["eventos"] if x["slug"] in vivos],
         "destacado_vertical": capsula,
         # la agenda 2027 todavía sale de los datos del ciclo; se reemplaza desde la portada cuando se cargue
         "encuentros": p.get("encuentros") or [
@@ -239,19 +371,23 @@ def home(pref: str, indexable: bool) -> bytes:
            f'<meta property="og:title" content="Enfoques · ámbito">\n<meta property="og:description" content="{desc}">\n'
            f'<meta property="og:url" content="{BASE}/">\n<meta name="twitter:card" content="summary_large_image">\n'
            f'<link rel="alternate" type="application/json" href="{pref}/feed.json">\n')
-    try:
-        primera = datos.publicadas()[:1]
-    except Exception:
-        primera = []
+    sitio = datos.sitio()
+    primera = con_evento(datos.publicadas(), sitio["eventos"])
     if primera and primera[0]["cover_image_url"]:
         img = escape(_abs_total(url_jpg(primera[0]["cover_image_url"])))
         cab += f'<meta property="og:image" content="{img}">\n<meta name="twitter:image" content="{img}">\n'
     robots = "index, follow" if indexable else "noindex, nofollow"
     html = html.replace('<meta name="robots" content="noindex, nofollow">', f'<meta name="robots" content="{robots}">')
     html = html.replace("</head>", cab + "</head>", 1)
+    html = re.sub(r"<!--CICLO-->.*?<!--/CICLO-->", lambda _: menu_ciclo(sitio, primera, pref), html, flags=re.S)
+    html = re.sub(r"<!--CICLO-LATERAL-->.*?<!--/CICLO-LATERAL-->", lambda _: _grupos_menu(sitio, primera, pref), html,
+                  flags=re.S)
+    html = html.replace("<!--ZOCALO-->", zocalo_html(sitio["zocalo"], pref))
+    for x in ("piloto.css", "menu.js"):
+        html = html.replace(f'"{x}"', f'"{_rec(x)}"')
     html = html.replace('<script src="piloto.js" defer></script>',
                         "<script>window.ENFOQUES_FEED='feed.json';</script>\n"
-                        '<script src="piloto.js" defer></script>')
+                        f'<script src="{_rec("piloto.js")}" defer></script>')
     return html.encode()
 
 
@@ -285,8 +421,80 @@ def nota(slug: str, pref: str, indexable: bool) -> bytes | None:
     return nota_html(n, pref, indexable)
 
 
+def _cabecera(sitio: dict, notas: list[dict], pref: str) -> str:
+    return f"""<header class="cab">
+  <div class="cab-barra">
+    <a class="cab-logo" href="{pref}/" aria-label="Enfoques, portada"><img src="{pref}/img/enfoques_blanco.svg" alt="Enfoques" width="243" height="28"></a>
+    <a class="ir-ambito" href="{AMBITO}" target="_blank" rel="noopener">Ir a <span class="marca" role="img" aria-label="ámbito"></span></a>
+  </div>
+  {_secciones(sitio, notas, pref)}
+</header>"""
+
+
+def _pie(pref: str) -> str:
+    return f"""<footer class="pie">
+  <div class="envase">
+    <img src="{pref}/img/enfoques_azul.png" alt="Enfoques" width="166" height="20" loading="lazy">
+    <span>Una sección de <b>ámbito</b> · El valor de la información</span>
+  </div>
+</footer>"""
+
+
+def evento(slug: str, pref: str, indexable: bool) -> bytes | None:
+    """El listado de un evento: /evento/canna-b2b"""
+    sitio = datos.sitio()
+    ev = next((x for x in sitio["eventos"] if x["slug"] == slug), None)
+    todas = con_evento(datos.publicadas(), sitio["eventos"])
+    notas = [n for n in todas if ev and n["evento_slug"] == slug]
+    if not notas:
+        return None
+    canon = f"{BASE}/evento/{slug}"
+    nombre = escape(ev["nombre"])
+    desc = f"Notas, entrevistas y videos de {nombre}, en Enfoques, una sección de ámbito."
+    img = escape(_abs_total(url_jpg(notas[0]["cover_image_url"] or miniatura_youtube(notas[0]["vertical_video_url"]))))
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="{'index, follow' if indexable else 'noindex, nofollow'}">
+<meta name="theme-color" content="#022AAA">
+<title>{nombre} · Enfoques</title>
+<meta name="description" content="{desc}">
+<link rel="canonical" href="{canon}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Enfoques · ámbito">
+<meta property="og:title" content="{nombre} · Enfoques">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="{canon}">
+<meta property="og:image" content="{img}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Source+Serif+4:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{pref}/{_rec('piloto.css')}">
+</head>
+<body class="pagina-evento">
+<a class="saltar" href="#evento">Ir al contenido</a>
+{_cabecera(sitio, todas, pref)}
+{zocalo_html(sitio["zocalo"], pref)}
+<main id="evento" class="envase">
+  {migas({}, pref, nombre)}
+  <h1 class="ev-tit">{nombre}</h1>
+  <div class="rejilla">{"".join(tarjeta_html(n, pref) for n in notas)}</div>
+</main>
+{_pie(pref)}
+<script src="{pref}/{_rec('menu.js')}" defer></script>
+</body>
+</html>
+""".encode()
+
+
 def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
     """La página de una nota (publicada o, desde el editor, la vista previa de cómo va a quedar)."""
+    sitio = datos.sitio()
+    todas = con_evento(datos.publicadas(), sitio["eventos"])
+    con_evento([n], sitio["eventos"])
     canon = url_nota(n["slug"])
     titulo_seo = n["seo_title"] or n["title"]
     desc = n["seo_description"] or n["subtitle"]
@@ -294,10 +502,14 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
     fecha = n["published_at"]
     ld = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": n["title"][:110],
           "description": desc, "image": [img], "datePublished": fecha, "dateModified": n["updated_at"] or fecha,
-          "mainEntityOfPage": canon, "articleSection": n["category"],
+          "mainEntityOfPage": canon, "articleSection": n["evento"] or "Enfoques",
           "publisher": {"@type": "Organization", "name": "Ámbito", "url": "https://www.ambito.com/"}}
     if n.get("author_name"):
         ld["author"] = {"@type": "Person", "name": n["author_name"]}
+    ruta = [("ámbito", AMBITO), ("Enfoques", f"{BASE}/")] + (
+        [(n["evento"], f"{BASE}/evento/{n['evento_slug']}")] if n["evento_slug"] else [])
+    ld = [ld, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": t, "item": u} for i, (t, u) in enumerate(ruta, 1)]}]
     cuerpo = "".join(_bloque(b, pref) for b in n["body_blocks"])
     if n["kind"] == "video" and n["vertical_video_url"]:
         cuerpo = _bloque({"tipo": "video_vertical", "src": n["vertical_video_url"], "poster": n["cover_image_url"]},
@@ -326,7 +538,7 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
 <meta property="og:image:width" content="1200">
 <meta property="og:locale" content="es_AR">
 <meta property="article:published_time" content="{escape(fecha)}">
-<meta property="article:section" content="{escape(n['category'])}">
+<meta property="article:section" content="{escape(n['evento'] or 'Enfoques')}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{escape(titulo_seo)}">
 <meta name="twitter:description" content="{escape(desc)}">
@@ -334,22 +546,17 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Source+Serif+4:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{pref}/piloto.css">
-<link rel="stylesheet" href="{pref}/nota.css">
+<link rel="stylesheet" href="{pref}/{_rec('piloto.css')}">
+<link rel="stylesheet" href="{pref}/{_rec('nota.css')}">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
 </head>
 <body class="pagina-nota">
 <a class="saltar" href="#nota">Ir al contenido</a>
-<header class="cab">
-  <div class="cab-barra">
-    <a class="cab-logo" href="{pref}/" aria-label="Enfoques, portada"><img src="{pref}/img/enfoques_blanco.svg" alt="Enfoques" width="243" height="28"></a>
-    <a class="ir-ambito" href="https://www.ambito.com/" target="_blank" rel="noopener">Ir a <span class="marca" role="img" aria-label="ámbito"></span></a>
-  </div>
-</header>
+{_cabecera(sitio, todas, pref)}
 <main id="nota" class="n-envase">
+  {migas(n, pref)}
   <article>
     <header class="n-cab">
-      <p class="n-ruta"><a href="{pref}/">Enfoques</a>{f' · <span>{escape(n["category"])}</span>' if n["category"] else ""}</p>
       {f'<span class="volanta">{escape(n["kicker"])}</span>' if n["kicker"] else ""}
       <h1 class="tit">{escape(n["title"])}</h1>
       {f'<p class="bajada">{escape(n["subtitle"])}</p>' if n["subtitle"] else ""}
@@ -364,12 +571,8 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
     </footer>
   </article>
 </main>
-<footer class="pie">
-  <div class="envase">
-    <img src="{pref}/img/enfoques_azul.png" alt="Enfoques" width="166" height="20" loading="lazy">
-    <span>Una sección de <b>ámbito</b> · El valor de la información</span>
-  </div>
-</footer>
+{_pie(pref)}
+<script src="{pref}/{_rec('menu.js')}" defer></script>
 <script>
 document.getElementById('n-compartir').addEventListener('click', function () {{
   var u = this.getAttribute('data-url'), t = document.title, b = this;
@@ -386,7 +589,10 @@ document.getElementById('n-compartir').addEventListener('click', function () {{
 # ---------------------------------------------------------------- sitemap, robots y tarjetas
 def sitemap() -> bytes:
     filas = [f"<url><loc>{BASE}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>"]
-    for n in datos.publicadas():
+    notas = con_evento(datos.publicadas(), datos.sitio()["eventos"])
+    for s in dict.fromkeys(n["evento_slug"] for n in notas if n["evento_slug"]):
+        filas.append(f"<url><loc>{BASE}/evento/{escape(s)}</loc><changefreq>daily</changefreq></url>")
+    for n in notas:
         mod = n["updated_at"] or n["published_at"]
         img = escape(_abs_total(url_jpg(n["cover_image_url"])))
         filas.append(f"<url><loc>{escape(url_nota(n['slug']))}</loc><lastmod>{escape(mod)}</lastmod>"
@@ -404,16 +610,19 @@ def robots(indexable: bool) -> bytes:
 def tarjeta_de(n: dict) -> dict:
     return {"titulo": n["title"], "volanta": n["kicker"], "bajada": n["subtitle"],
             "foto": _abs_total(url_jpg(n["cover_image_url"])), "foto_webp": _abs_total(n["cover_image_url"]),
-            "url": url_nota(n["slug"]), "categoria": n["category"], "fecha": n["published_at"]}
+            "url": url_nota(n["slug"]), "categoria": n.get("evento", ""), "fecha": n["published_at"]}
 
 
 def tarjeta(slug: str) -> bytes | None:
     n = datos.por_slug(slug)
+    if n:
+        con_evento([n], datos.sitio()["eventos"])
     return json.dumps(tarjeta_de(n), ensure_ascii=False).encode() if n else None
 
 
 def tarjetas(cantidad: int = 6) -> bytes:
-    return json.dumps({"notas": [tarjeta_de(n) for n in datos.publicadas()[:max(1, min(cantidad, 20))]]},
+    notas = con_evento(datos.publicadas()[:max(1, min(cantidad, 20))], datos.sitio()["eventos"])
+    return json.dumps({"notas": [tarjeta_de(n) for n in notas]},
                       ensure_ascii=False).encode()
 
 
