@@ -95,6 +95,21 @@
   function adaptadorJueves() {
     var pag = function () { try { var L = paginas(); return L[clamp(st.page, 0, L.length - 1)]; } catch (e) { return null; } };
     var P = function () { var g = pag(); return g && g.p; };
+    // cuerpo (px del lienzo) y ancho de caja de cada texto: los calcula y los guarda la plantilla (tamsDe, fijarTam, anchoDe, fijarAncho)
+    var fm = function () { var g = pag(); return g ? g.fmt : '4x5'; };
+    var cuerpo = function (t) { return tamsDe(P(), fm())[t] || { px: 0, base: 1 }; };
+    var tamTx = function (t) {
+      return { get: function () { return r1(cuerpo(t).px); }, set: function (v) { if (!fijarTam(P(), t, v, fm())) aviso('El tamaño lo define la plantilla: sacá el candado de «Tamaños y márgenes» para cambiarlo.'); },
+        min: function () { return rangoTam(cuerpo(t).base)[0]; }, max: function () { return rangoTam(cuerpo(t).base)[1]; }, lock: 'estilos' };
+    };
+    var anchoTx = function (t) { return { get: function () { return anchoDe(P(), t, fm()); }, set: function (v) { fijarAncho(P(), t, v, fm()); } }; };
+    var tamFirma = function (k, i, of) { // nombre y cargo guardan un % de su medida de plantilla; se muestra y se edita en px
+      var base = function () { return FIRMA_P(fm())[i]; };
+      return { get: function () { return r1(base() * of(P()).e / 100); }, set: function (v) { bolsa(P(), k).e = clamp(v / base() * 100, 50, 250); },
+        min: function () { return Math.round(base() * 0.5); }, max: function () { return Math.round(base() * 2.5); }, lock: 'estilos' };
+    };
+    var campoTam = function (t) { return { k: 'Cuerpo (px)', get: t.get, set: t.set, lock: 'estilos' }; };
+    var campoAncho = function (t) { return { k: 'Ancho (px)', get: function () { return anchoTx(t).get().an; }, set: anchoTx(t).set, lock: 'estilos' }; };
     var bolsa = function (p, k) { return p ? (p[k] || (p[k] = {})) : {}; };
     envolverPagina('dibujar', function (a) { ACTUAL = a[0] && a[0].p; });
     envolver('ponerFoto', 'foto', {
@@ -102,25 +117,30 @@
       meta: function (a) { return { p: a[0], k: a[6] || 1 }; },
       recorte: function (a, b) {
         var p = a[0], f = p.foto; if (p.caja === 'libre') return b;
+        if (p.caja === 'marco') return cortar(b, a[8] || a[1]);
         if (f && !f.recorte && a[1]) return cortar(b, a[1]);
         if (f && f.recorte && a[5] != null) return cortar(b, [0, 0, 99999, a[5]]);
         return b;
       }
     });
+    envolver('bloque', 'marco');
     ['cajasCitaC', 'cajasCita', 'escribir'].forEach(function (n) { envolver(n, 'texto'); });
+    envolver('escribirB', 'bajada');
     envolver('nomTxt', 'nombre');
     envolver('carTxt', 'cargo', { siOculto: function (a) { return a[4]; } }); // oculto: la firma sigue midiendo su alto
     envolver('comillas', 'comillas', { caja: function (a) { return [a[1], a[2], a[1] + a[3], a[2] + a[3] * 66 / 83]; } });
     envolver('logoCliente', 'logo_empresa');
     envolver('logoProg', 'logo_programa');
-    function oculto(id) { var p = ACTUAL || P(); return !!(p && p._oc && p._oc[id]); }
+    function oculto(id) { var p = ACTUAL || P(); if (id === 'marco') return !!p && p.bloque === false; return !!(p && p._oc && p._oc[id]); }
     var lpOf2 = function () { return lpOf(); };
     var E = {
       foto: {
         n: 'Foto', ocultar: true, reemplazar: true, quitar: true, orden: true,
         hay: function () { var p = P(); return !!(p && p.foto); },
         ini: function () { var p = P(), c = CAJAS.foto; return { dx: p.dx || 0, dy: p.dy || 0, zoom: p.zoom || 1, k: (c && c.meta && c.meta.k) || 1 }; },
-        mover: function (s, dx, dy) { var p = P(); p.dx = s.dx + dx / s.k; p.dy = s.dy + dy / s.k; },
+        capa: true,
+        // una foto de una pieza de antes (sin caja elegida) quedaba encerrada: al moverla pasa a estar libre
+        mover: function (s, dx, dy) { var p = P(); if (p.foto && (p.foto.recorte ? p.caja !== 'marco' : !p.caja && p.fit === 'entera')) p.caja = 'libre'; p.dx = s.dx + dx / s.k; p.dy = s.dy + dy / s.k; },
         escalar: function (s, f) { var p = P(); p.zoom = clamp(s.zoom * f, 0.1, 3); },
         campos: [
           { k: 'X (px)', get: function () { return Math.round(P().dx || 0); }, set: function (v) { P().dx = v; } },
@@ -130,9 +150,10 @@
       },
       texto: {
         n: 'Texto', lock: 'texto_y', editar: true,
-        nombre: function () { var p = P(); return p && p.tipo === 'portada' ? 'Frase' : 'Texto'; },
+        nombre: function () { var p = P(); return { portada: 'Frase', cita: 'Cita', cierre: 'Título' }[p && p.tipo] || 'Texto'; },
+        ancho: anchoTx('texto'), tamPlantilla: true,
         estilo: {
-          tam: { get: function () { return Math.round(escOf(P()) * 100); }, set: function (v, o) { if (LK('estilos')) { if (o) CFG.tipo = clamp(v, 70, 140); } else P().escala = clamp(v / CFG.tipo, 0.6, 1.3); }, min: 60, max: 140, lock: 'estilos' },
+          tam: tamTx('texto'),
           b: function () { var p = P(); return p && p.tipo === 'portada' ? { get: function () { return !!P().fb; }, set: function (v) { P().fb = v; } } : null; },
           i: function () { var p = P(); return p && p.tipo === 'portada' ? { get: function () { return !!P().fi; }, set: function (v) { if (v) P().fi = true; else delete P().fi; } } : null; },
           al: { get: function () { return alOf(P()); }, set: function (v) { P().al = v; } },
@@ -140,26 +161,44 @@
           col: { get: function () { return P().fcol || 'blanco'; }, set: function (v) { if (v === 'blanco') delete P().fcol; else P().fcol = v; } }
         },
         hay: function () { return true; },
-        ini: function () { var p = P(); return { ty: p.ty == null ? CFG.ty : p.ty, cty: CFG.ty, alRaw: p.al, cal: CFG.al, esc: p.escala || 1, tipo: CFG.tipo }; },
+        ini: function () { var p = P(); return { ty: p.ty == null ? CF().ty : p.ty, cty: CF().ty, alRaw: p.al, cal: CF().al, px: cuerpo('texto').px }; },
         mover: function (s, dx, dy, o, cx) {
           var p = P();
-          if (o) CFG.ty = Math.round(s.cty + dy); else p.ty = Math.round(clamp(s.ty + dy, -400, 400));
+          if (o) CF().ty = Math.round(s.cty + dy); else p.ty = Math.round(clamp(s.ty + dy, -400, 400));
           // la x del texto la da la alineación: llevándolo bien a un costado (o al medio), se alinea ahí
           var al = cx != null && Math.abs(dx) > 120 && Math.abs(dx) > 2 * Math.abs(dy) ? (cx < cv.width * 0.38 ? 'izq' : cx > cv.width * 0.62 ? 'der' : 'cen') : null; // solo si el gesto es claramente horizontal
-          if (LK('alineacion')) { if (o) CFG.al = al || s.cal; } else p.al = al || s.alRaw;
+          if (LK('alineacion')) { if (o) CF().al = al || s.cal; } else p.al = al || s.alRaw;
         },
-        escalar: function (s, f, o) { var p = P(); if (LK('estilos')) { if (o) CFG.tipo = Math.round(clamp(s.tipo * f, 70, 140)); return; } p.escala = clamp(s.esc * f, 0.6, 1.3); },
+        escalar: function (s, f) { fijarTam(P(), 'texto', s.px * f, fm()); },
         bloqEscala: function () { return LK('estilos') && !PUEDE; },
         campos: [
-          { k: 'Y (px)', get: function () { return Math.round(tyOf(P()) - CFG.my); }, set: function (v, o) { if (o) CFG.ty = v; else P().ty = clamp(v, -400, 400); }, lock: 'texto_y' },
-          { k: 'Tamaño (%)', get: function () { return Math.round(escOf(P()) * 100); }, set: function (v, o) { if (LK('estilos')) { if (o) CFG.tipo = clamp(v, 70, 140); } else P().escala = clamp(v / CFG.tipo, 0.6, 1.3); }, lock: 'estilos', min: 60, max: 140 }
+          { k: 'Y (px)', get: function () { return Math.round(tyOf(P()) - CF().my); }, set: function (v, o) { if (o) CF().ty = v; else P().ty = clamp(v, -400, 400); }, lock: 'texto_y' },
+          campoTam(tamTx('texto')), campoAncho('texto')
         ]
       },
+      marco: {
+        n: 'Cuadro celeste', lock: 'cuadro', ocultar: true, orden: true, capa: true,
+        nombre: function () { var p = P(); return p && p.tipo === 'cierre' ? 'Banda celeste' : 'Cuadro celeste'; },
+        hay: function () { var p = P(); return !!p && (p.tipo === 'portada' || p.tipo === 'contexto' || p.tipo === 'cierre'); },
+        ver: function () { var p = P(); p.bloque = p.bloque === false; },
+        movible: function () { var p = P(); return !LK('cuadro') || !!p && p.tipo === 'portada'; }, // la plantilla solo define el de la portada
+        fijo: 'El cuadro está bloqueado por Diseño.',
+        ini: function () { var p = P(), K = CF().caja; return { x: p.mdx || 0, y: p.mdy || 0, cx: K.dx, cy: K.dy, k: fm() === '9x16' ? 640 / 523 : 1 }; },
+        mover: function (s, dx, dy, o) {
+          if (o) { CF().caja.dx = Math.round(s.cx + dx / s.k); CF().caja.dy = Math.round(s.cy + dy / s.k); return; }
+          var p = P(); p.mdx = Math.round(s.x + dx); p.mdy = Math.round(s.y + dy);
+        },
+        campos: [
+          { k: 'X (px)', get: function () { return marcoDe(P()).x; }, set: function (v, o) { if (o) CF().caja.dx = v; else P().mdx = v; }, lock: 'cuadro' },
+          { k: 'Y (px)', get: function () { return marcoDe(P()).y; }, set: function (v, o) { if (o) CF().caja.dy = v; else P().mdy = v; }, lock: 'cuadro' }
+        ]
+      },
+      bajada: null, // se completa abajo: es como «texto», con su propio cuerpo y ancho
       nombre: {
         n: 'Nombre y apellido', ocultar: true,
         hay: function () { var p = P(); return !!(p && p.tipo === 'portada' && ficha().nombre); },
         estilo: {
-          tam: { get: function () { return fnOf(P()).e; }, set: function (v) { bolsa(P(), 'fn').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
+          tam: tamFirma('fn', 0, fnOf),
           b: function () { return { get: function () { return fnOf(P()).b !== false; }, set: function (v) { bolsa(P(), 'fn').b = v; } }; },
           i: function () { return { get: function () { return !!fnOf(P()).i; }, set: function (v) { bolsa(P(), 'fn').i = v; } }; },
           al: { get: function () { return LK('alineacion') ? alOf(P()) : (fnOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fn').al = v; } },
@@ -173,14 +212,14 @@
         campos: [
           { k: 'X (px)', get: function () { return fnOf(P()).dx; }, set: function (v) { bolsa(P(), 'fn').dx = clamp(v, -900, 900); } },
           { k: 'Y (px)', get: function () { return fnOf(P()).dy; }, set: function (v) { bolsa(P(), 'fn').dy = clamp(v, -900, 900); } },
-          { k: 'Tamaño (%)', get: function () { return fnOf(P()).e; }, set: function (v) { bolsa(P(), 'fn').e = clamp(v, 50, 250); }, lock: 'estilos', min: 50, max: 250 }
+          campoTam(tamFirma('fn', 0, fnOf))
         ]
       },
       cargo: {
         n: 'Cargo / Empresa', ocultar: true,
         hay: function () { var p = P(), f = ficha(); return !!(p && p.tipo === 'portada' && (f.cargo || f.empresa)); },
         estilo: {
-          tam: { get: function () { return fcOf(P()).e; }, set: function (v) { bolsa(P(), 'fc').e = Math.round(clamp(v, 50, 250)); }, min: 50, max: 250, lock: 'estilos' },
+          tam: tamFirma('fc', 1, fcOf),
           b: function () { return { get: function () { return fcOf(P()).b === true; }, set: function (v) { bolsa(P(), 'fc').b = v; } }; },
           i: function () { return { get: function () { return !!fcOf(P()).i; }, set: function (v) { bolsa(P(), 'fc').i = v; } }; },
           al: { get: function () { return LK('alineacion') ? alOf(P()) : (fcOf(P()).al || alOf(P())); }, set: function (v) { bolsa(P(), 'fc').al = v; } },
@@ -194,20 +233,20 @@
         campos: [
           { k: 'X (px)', get: function () { return fcOf(P()).dx; }, set: function (v) { bolsa(P(), 'fc').dx = clamp(v, -900, 900); } },
           { k: 'Y (px)', get: function () { return fcOf(P()).dy; }, set: function (v) { bolsa(P(), 'fc').dy = clamp(v, -900, 900); } },
-          { k: 'Tamaño (%)', get: function () { return fcOf(P()).e; }, set: function (v) { bolsa(P(), 'fc').e = clamp(v, 50, 250); }, lock: 'estilos', min: 50, max: 250 }
+          campoTam(tamFirma('fc', 1, fcOf))
         ]
       },
       comillas: {
         n: 'Comillas', lock: 'comillas', ocultar: true,
         hay: function () { return true; },
         movible: function () { var p = P(); return p && p.tipo === 'portada'; },
-        ini: function () { var p = P(); return { sx: p.csx || 0, sy: p.csy || 0, csx: CFG.com.sx, csy: CFG.com.sy, ce: CFG.com.e }; },
+        ini: function () { var p = P(); return { sx: p.csx || 0, sy: p.csy || 0, csx: CF().com.sx, csy: CF().com.sy, ce: CF().com.e }; },
         mover: function (s, dx, dy, o, cx, x0) {
           var p = P(), lado = x0 < cv.width / 2 ? -1 : 1; // la izquierda se abre hacia la izquierda; la derecha, hacia la derecha
-          if (o) { CFG.com.sx = Math.round(clamp(s.csx + lado * dx, -80, 200)); CFG.com.sy = Math.round(clamp(s.csy + dy, -150, 150)); }
+          if (o) { CF().com.sx = Math.round(clamp(s.csx + lado * dx, -80, 200)); CF().com.sy = Math.round(clamp(s.csy + dy, -150, 150)); }
           else { p.csx = Math.round(clamp(s.sx + lado * dx, -80, 200)); p.csy = Math.round(clamp(s.sy + dy, -150, 150)); }
         },
-        escalar: function (s, f, o) { if (o) CFG.com.e = Math.round(clamp(s.ce * f, 50, 200)); },
+        escalar: function (s, f, o) { if (o) CF().com.e = Math.round(clamp(s.ce * f, 50, 200)); },
         bloqEscala: function () { return !PUEDE; },
         campos: [
           { k: 'Separación (px)', get: function () { return P().csx || 0; }, set: function (v) { P().csx = clamp(v, -80, 200); } },
@@ -219,15 +258,15 @@
         hay: function () { return !!st.logo; },
         ini: function () { var L = leOf(); return { x: L.x, y: L.y, e: L.e }; },
         mover: function (s, dx, dy, o) {
-          var L = o ? CFG.logoEmp : st.logoL;
+          var L = o ? CF().logoEmp : st.logoL;
           L.x = r1(clamp(s.x + dx / cv.width * 100, 0, 100)); L.y = r1(clamp(s.y + dy / cv.height * 100, 0, 100));
-          if (o) Object.assign(st.logoL, CFG.logoEmp); else { st.logoL.on = true; st.lpTocado = true; }
+          if (o) Object.assign(st.logoL, CF().logoEmp); else { st.logoL.on = true; st.lpTocado = true; }
         },
-        escalar: function (s, f, o) { var L = o ? CFG.logoEmp : st.logoL; L.e = Math.round(clamp(s.e * f, 20, 300)); if (o) Object.assign(st.logoL, CFG.logoEmp); },
+        escalar: function (s, f, o) { var L = o ? CF().logoEmp : st.logoL; L.e = Math.round(clamp(s.e * f, 20, 300)); if (o) Object.assign(st.logoL, CF().logoEmp); },
         campos: [
-          { k: 'X (%)', get: function () { return leOf().x; }, set: function (v, o) { (o ? CFG.logoEmp : st.logoL).x = clamp(v, 0, 100); }, min: 0, max: 100 },
-          { k: 'Y (%)', get: function () { return leOf().y; }, set: function (v, o) { (o ? CFG.logoEmp : st.logoL).y = clamp(v, 0, 100); }, min: 0, max: 100 },
-          { k: 'Escala (%)', get: function () { return leOf().e; }, set: function (v, o) { (o ? CFG.logoEmp : st.logoL).e = clamp(v, 20, 300); }, min: 20, max: 300 }
+          { k: 'X (%)', get: function () { return leOf().x; }, set: function (v, o) { (o ? CF().logoEmp : st.logoL).x = clamp(v, 0, 100); }, min: 0, max: 100 },
+          { k: 'Y (%)', get: function () { return leOf().y; }, set: function (v, o) { (o ? CF().logoEmp : st.logoL).y = clamp(v, 0, 100); }, min: 0, max: 100 },
+          { k: 'Escala (%)', get: function () { return leOf().e; }, set: function (v, o) { (o ? CF().logoEmp : st.logoL).e = clamp(v, 20, 300); }, min: 20, max: 300 }
         ]
       },
       logo_programa: {
@@ -235,41 +274,61 @@
         hay: function () { return true; },
         ini: function () { var L = lpOf2(); return { dx: L.dx, dy: L.dy, e: L.e }; },
         mover: function (s, dx, dy, o) {
-          var L = o ? CFG.logoProg : (st.lp = Object.assign({}, lpOf2()));
+          var L = o ? CF().logoProg : (st.lp = Object.assign({}, lpOf2()));
           L.dx = Math.round(clamp(s.dx + dx, -300, 700)); L.dy = Math.round(clamp(s.dy + dy, -60, 700));
         },
-        escalar: function (s, f, o) { var L = o ? CFG.logoProg : (st.lp = Object.assign({}, lpOf2())); L.e = Math.round(clamp(s.e * f, 50, 200)); },
+        escalar: function (s, f, o) { var L = o ? CF().logoProg : (st.lp = Object.assign({}, lpOf2())); L.e = Math.round(clamp(s.e * f, 50, 200)); },
         campos: [
-          { k: 'X (px)', get: function () { return lpOf2().dx; }, set: function (v, o) { var L = o ? CFG.logoProg : (st.lp = Object.assign({}, lpOf2())); L.dx = clamp(v, -300, 700); } },
-          { k: 'Y (px)', get: function () { return lpOf2().dy; }, set: function (v, o) { var L = o ? CFG.logoProg : (st.lp = Object.assign({}, lpOf2())); L.dy = clamp(v, -60, 700); } },
-          { k: 'Escala (%)', get: function () { return lpOf2().e; }, set: function (v, o) { var L = o ? CFG.logoProg : (st.lp = Object.assign({}, lpOf2())); L.e = clamp(v, 50, 200); }, min: 50, max: 200 }
+          { k: 'X (px)', get: function () { return lpOf2().dx; }, set: function (v, o) { var L = o ? CF().logoProg : (st.lp = Object.assign({}, lpOf2())); L.dx = clamp(v, -300, 700); } },
+          { k: 'Y (px)', get: function () { return lpOf2().dy; }, set: function (v, o) { var L = o ? CF().logoProg : (st.lp = Object.assign({}, lpOf2())); L.dy = clamp(v, -60, 700); } },
+          { k: 'Escala (%)', get: function () { return lpOf2().e; }, set: function (v, o) { var L = o ? CF().logoProg : (st.lp = Object.assign({}, lpOf2())); L.e = clamp(v, 50, 200); }, min: 50, max: 200 }
         ]
       }
+    };
+    E.bajada = {
+      n: 'Texto secundario', lock: 'texto_y', editar: true, tamPlantilla: true, ancho: anchoTx('bajada'),
+      nombre: function () { var p = P(); return p && p.tipo === 'cierre' ? 'Bajada' : 'Texto secundario'; },
+      hay: function () { var p = P(); return !!(p && (p.tipo === 'cita' || p.tipo === 'cierre') && p.texto); },
+      estilo: { tam: tamTx('bajada'), b: function () { return null; }, i: function () { return null; }, al: E.texto.estilo.al },
+      ini: function () { var s = E.texto.ini(); s.px = cuerpo('bajada').px; return s; },
+      mover: E.texto.mover, // la cita y su texto se mueven juntos
+      escalar: function (s, f) { fijarTam(P(), 'bajada', s.px * f, fm()); },
+      bloqEscala: E.texto.bloqEscala,
+      campos: [E.texto.campos[0], campoTam(tamTx('bajada')), campoAncho('bajada')]
     };
     return {
       E: E, oculto: oculto, P: P,
       clave: function () { return P() || null; },
-      orden: function () { var p = P(); var o = ['logo_empresa', 'logo_programa', 'nombre', 'cargo', 'comillas', 'texto', 'foto']; if (p && p.fotoArriba) { o.pop(); o.unshift('foto'); } return o; },
+      orden: function () { var p = P(); var o = ['logo_empresa', 'logo_programa', 'nombre', 'cargo', 'comillas', 'bajada', 'texto'], n = p ? nivelFoto(p) : 1; return n === 2 ? ['foto'].concat(o, 'marco') : o.concat(n === 0 ? ['marco', 'foto'] : ['foto', 'marco']); },
       bolsa: function (k) { return bolsa(P(), k); },
       fijas: function () { // capas de la plantilla que solo se prenden y apagan (ya existían como casillas en la placa)
         var p = P(); if (!p || p.tipo === 'cita') return [];
         var trama = { n: 'Trama de fondo', on: p.trama !== false, set: function (v) { p.trama = v; } };
         if (p.tipo === 'video') return [trama];
-        return [{ n: 'Bloque celeste', on: p.bloque !== false, set: function (v) { p.bloque = v; } }, trama];
+        return [trama]; // el cuadro celeste es un elemento más: se mueve, se ordena y se oculta
       },
-      adelante: function (v) { var p = P(); if (p) p.fotoArriba = v; },
-      esAdelante: function () { var p = P(); return !!(p && p.fotoArriba); },
+      // orden: la foto tiene tres lugares (detrás del cuadro, entre el cuadro y los textos, delante de todo); el cuadro, dos
+      nivel: function (id) { var n = nivelFoto(P()); return id === 'marco' ? (n === 0 ? 1 : 0) : n; },
+      tope: function (id) { return id === 'marco' ? 1 : 2; },
+      piso: function (id) { return id === 'foto' && !E.marco.hay() ? 1 : 0; },
+      subir: function (id, d) {
+        var p = P(), n = clamp(this.nivel(id) + d, this.piso(id), this.tope(id));
+        ponerNivel(p, id === 'marco' ? (n ? 0 : 1) : n);
+        if (nivelFoto(p) === 0 && p.foto && p.caja === 'marco' && p.bloque !== false) aviso('El cuadro tapa la foto porque está recortada a él: apagá «Recortar al marco» para que se vea.');
+      },
+      recorte: { get: function () { return recortada(P()); }, set: function (v) { P().caja = v ? 'marco' : 'libre'; } },
       dibujarRapido: function () { draw(); },
       sincronizar: function (oficial) { if (oficial && PUEDE) estudioUI(); ui(); logoUI(); draw(); },
-      editarTexto: function () {
+      editarTexto: function (id) {
         var cards = D.querySelectorAll('#pages .pg'), c = D.querySelector('#pages .pg.on') || cards[clamp(st.page, 0, cards.length - 1)] || cards[0];
-        var t = c && c.querySelector('textarea[data-f]'); abrirGrupo(t); return t;
+        var t = c && ((id === 'bajada' && c.querySelector('textarea[data-f="texto"]')) || c.querySelector('textarea[data-f]')); abrirGrupo(t); return t;
       },
       reemplazar: function (id, f) {
         if (id === 'logo_empresa') return leerArchivo(f).then(prepararFoto).then(function (im) { if (im) { st.logo = im; ui(); draw(); } });
         var p = P(); if (!p) return;
-        var keep = { zoom: p.zoom, dx: p.dx, dy: p.dy, fit: p.fit, caja: p.caja };
-        return Promise.resolve(subirFoto(p, f)).then(function () { if (!/^video\//.test(f.type) && p.foto) { Object.assign(p, keep); ui(); draw(); } });
+        var keep = []; // el encuadre se conserva en cada formato
+        cadaFormato(p, function (x) { keep.push([x, { zoom: x.zoom, dx: x.dx, dy: x.dy, fit: x.fit, caja: x.caja }]); });
+        return Promise.resolve(subirFoto(p, f)).then(function () { if (!/^video\//.test(f.type) && p.foto) { keep.forEach(function (x) { Object.assign(x[0], x[1]); }); ui(); draw(); } });
       },
       aceptar: function (id) { var p = P(); return id === 'foto' ? (p && p.tipo === 'video' ? 'video/*' : 'image/*,video/*') : 'image/*'; },
       quitar: function (id) {
@@ -278,9 +337,10 @@
       },
       restablecer: function () {
         var p = P(); if (!p) return;
-        ['ty', 'al', 'csx', 'csy', '_oc', 'caja', 'fotoArriba', 'fn', 'fc', 'fb', 'fi', 'fcol', 'cpx', 'cpy'].forEach(function (k) { delete p[k]; });
+        ['ty', 'al', 'csx', 'csy', '_oc', 'fotoArriba', 'marcoArriba', 'mdx', 'mdy', 'fn', 'fc', 'fb', 'fi', 'fcol', 'cpx', 'cpy', 'tamT', 'tamB', 'anT', 'anB'].forEach(function (k) { delete p[k]; });
+        if (p.fit === 'entera' && p.foto && !p.foto.video) p.caja = 'libre'; else delete p.caja; // como recién subida
         p.zoom = 1; p.dx = 0; p.dy = 0; p.escala = 1;
-        st.lp = null; st.lpTocado = false; st.logoL = Object.assign({}, CFG.logoEmp, { on: true });
+        st.lp = null; st.lpTocado = false; st.logoL = Object.assign({}, CF().logoEmp, { on: true });
       },
       // lo que se guarda para deshacer: el estado de la herramienta + la ficha del entrevistado
       estado: function () { return { st: plano(st, { gen: 1 }), dom: valoresDom(), cfg: PUEDE ? plano(CFG) : null }; },
@@ -443,6 +503,7 @@
     return null;
   }
   function seleccionar(id) { if (SEL === id) return; SEL = id; pintar(); capas(true); }
+  window.elegirEnLienzo = function (id) { if (AD.E[id] && AD.E[id].hay()) { SEL = null; seleccionar(id); } }; // la foto recién insertada queda elegida, lista para arrastrar
   function aviso(t) {
     var a = D.querySelector('.lz-aviso'); if (!a) return;
     a.textContent = t; a.classList.add('ver'); clearTimeout(a._t); a._t = setTimeout(function () { a.classList.remove('ver'); }, 2600);
@@ -452,7 +513,8 @@
     var dx = ultimo.x - ARR.p0.x, dy = ultimo.y - ARR.p0.y;
     if (ARR.eje) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
     var e = AD.E[ARR.id], o = oficial(ARR.id);
-    if (ARR.modo === 'escala') {
+    if (ARR.modo === 'ancho') { e.ancho.set(ARR.a.an + dx * ARR.a.k); }
+    else if (ARR.modo === 'escala') {
       var c = ARR.centro, d0 = Math.hypot(ARR.p0.x - c[0], ARR.p0.y - c[1]) || 1, d1 = Math.hypot(ultimo.x - c[0], ultimo.y - c[1]);
       e.escalar(ARR.s, Math.max(0.05, d1 / d0), o);
     } else e.mover(ARR.s, dx, dy, o, ARR.cx0 != null ? ARR.cx0 + dx : null, ARR.p0.x);
@@ -461,14 +523,15 @@
   }
   function empezar(ev, id, modo) {
     var e = AD.E[id];
-    if (!movible(id)) {
+    if (modo === 'ancho' ? lkLocal(id) : !movible(id)) {
       seleccionar(id);
-      aviso(lkLocal(id) ? 'Está bloqueado: tocá el candado para moverlo o cambiarlo.' : e && e.movible && !e.movible() ? 'En esta placa las comillas quedan fijas.' : 'Bloqueado por Diseño: lo define la plantilla oficial.');
+      aviso(lkLocal(id) ? 'Está bloqueado: tocá el candado para moverlo o cambiarlo.' : e && e.fijo && lk(id) ? e.fijo : e && e.movible && !e.movible() ? 'En esta placa las comillas quedan fijas.' : 'Bloqueado por Diseño: lo define la plantilla oficial.');
       return;
     }
-    if (modo === 'escala' && e.bloqEscala && e.bloqEscala()) { aviso('El tamaño está bloqueado por Diseño.'); return; }
+    if (modo !== 'mover' && e.bloqEscala && e.bloqEscala()) { aviso('El tamaño está bloqueado por Diseño.'); return; }
     var p = aLienzo(ev), c = CAJAS[id] && CAJAS[id].u;
-    ARR = { id: id, modo: modo, p0: p, s: e.ini(), movio: false, pid: ev.pointerId, eje: false,
+    ARR = { id: id, modo: modo, p0: p, s: e.ini(), a: modo === 'ancho' ? e.ancho.get() : null, movio: false,
+      of: modo === 'ancho' ? false : modo === 'escala' && e.tamPlantilla ? LK('estilos') && PUEDE : oficial(id), pid: ev.pointerId, eje: false,
       centro: c ? [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2] : [p.x, p.y], cx0: c ? (c[0] + c[2]) / 2 : null };
     try { ev.target.setPointerCapture(ev.pointerId); } catch (er) {}
     D.documentElement.classList.add('lz-arrastrando');
@@ -480,12 +543,13 @@
     var a = ARR; ARR = null; ultimo = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     D.documentElement.classList.remove('lz-arrastrando');
-    if (a.movio) { AD.sincronizar(oficial(a.id)); programar(); if (oficial(a.id)) aviso('Cambiaste la plantilla oficial: se aplica a todos recién con «Guardar Plantilla Oficial».'); }
+    if (a.movio) { AD.sincronizar(a.of); programar(); if (a.of) aviso('Cambiaste la plantilla oficial: se aplica a todos recién con «Guardar Plantilla Oficial».'); }
     pintar(); capas(false);
   }
   cv.addEventListener('pointerdown', function (ev) {
     if (ev.button !== 0) return;
-    var id = tocar(aLienzo(ev));
+    var pt = aLienzo(ev), id = tocar(pt), par = { foto: 1, marco: 1 };
+    if (SEL !== id && par[SEL] && par[id] && CAJAS[SEL] && CAJAS[SEL].rects.some(function (b) { return dentro(b, pt, 0); })) id = SEL; // foto y cuadro superpuestos: se arrastra el que está elegido
     try { cv.focus({ preventScroll: true }); } catch (er) {}
     if (!id) { if (SEL) { SEL = null; pintar(); capas(true); } return; }
     empezar(ev, id, 'mover');
@@ -509,7 +573,7 @@
   cv.addEventListener('dblclick', function (ev) {
     var id = tocar(aLienzo(ev)); if (!id) return;
     var e = AD.E[id];
-    if (e.editar) { var t = AD.editarTexto(); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); try { t.setSelectionRange(t.value.length, t.value.length); } catch (er) {} } }
+    if (e.editar) { var t = AD.editarTexto(id); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); try { t.setSelectionRange(t.value.length, t.value.length); } catch (er) {} } }
     else if (e.reemplazar) elegirArchivo(id);
   });
   cv.setAttribute('tabindex', '0');
@@ -544,9 +608,9 @@
   /* ================= 5. capa visual sobre la placa ================= */
   var box = cv.parentElement, capa = D.createElement('div');
   capa.className = 'lz-capa';
-  capa.innerHTML = '<div class="lz-hov"></div><div class="lz-sel"><span class="lz-et"></span><i class="lz-h" title="Arrastrá para agrandar o achicar"></i></div><div class="lz-aviso" role="status" aria-live="polite"></div>';
+  capa.innerHTML = '<div class="lz-hov"></div><div class="lz-sel"><span class="lz-et"></span><i class="lz-h" title="Arrastrá para agrandar o achicar"></i><i class="lz-w" title="Arrastrá para ensanchar o achicar la caja de texto"></i></div><div class="lz-aviso" role="status" aria-live="polite"></div>';
   box.appendChild(capa);
-  var eHov = capa.querySelector('.lz-hov'), eSel = capa.querySelector('.lz-sel'), eEt = capa.querySelector('.lz-et'), eH = capa.querySelector('.lz-h');
+  var eHov = capa.querySelector('.lz-hov'), eSel = capa.querySelector('.lz-sel'), eEt = capa.querySelector('.lz-et'), eH = capa.querySelector('.lz-h'), eW = capa.querySelector('.lz-w');
   /* barra de estilo al tocar un texto (estilo Canva): tamaño − / + / número, negrita, alineación, color y candado */
   var eTb = D.createElement('div');
   eTb.className = 'lz-tb'; eTb.setAttribute('role', 'toolbar'); eTb.setAttribute('aria-label', 'Estilo del texto');
@@ -564,7 +628,11 @@
     var d = W.document, c;
     if (id === 'nombre') return [d.getElementById('fNom')].filter(Boolean);
     if (id === 'cargo') return [d.getElementById('fCar'), d.getElementById('fEmp')].filter(Boolean);
-    if (id === 'texto') { c = d.querySelector('#pages .pg.on'); return c ? [].slice.call(c.querySelectorAll('textarea[data-f="cita"],textarea[data-f="texto"]')) : []; }
+    if (id === 'texto' || id === 'bajada') { // «texto» es la cita, frase o título (en contexto, el párrafo); «bajada», el texto secundario
+      c = d.querySelector('#pages .pg.on') || d.querySelector('#pages .pg'); if (!c) return [];
+      var cita = c.querySelector('textarea[data-f="cita"]'), tx = c.querySelector('textarea[data-f="texto"]');
+      return [id === 'bajada' ? cita && tx : cita || tx].filter(Boolean);
+    }
     return [];
   }
   function selDe(id) { return SELTX && SELTX.e > SELTX.s && SELTX.el.isConnected && camposDe(id).indexOf(SELTX.el) >= 0 ? SELTX : null; }
@@ -623,7 +691,7 @@
   var pSel = 0;
   W.document.addEventListener('selectionchange', function () {
     var el = W.document.activeElement; if (!el || !/^(TEXTAREA|INPUT)$/.test(el.tagName)) return;
-    var id = ['texto', 'nombre', 'cargo'].filter(function (x) { return AD.E[x] && camposDe(x).indexOf(el) >= 0; })[0]; if (!id) return;
+    var id = ['texto', 'bajada', 'nombre', 'cargo'].filter(function (x) { return AD.E[x] && camposDe(x).indexOf(el) >= 0; })[0]; if (!id) return;
     SELTX = { el: el, s: el.selectionStart, e: el.selectionEnd };
     if (SELTX.e > SELTX.s && !ARR && SEL !== id && AD.E[id].hay()) SEL = id; // al marcar texto en el panel, aparece su barra
     if (!pSel) pSel = requestAnimationFrame(function () { pSel = 0; pintar(); });
@@ -631,15 +699,18 @@
   cv.addEventListener('pointerdown', function () { SELTX = null; }, true);
   function barraEstilo() {
     var es = SEL && !ARR && estiloDe(SEL), cs = SEL && CAJAS[SEL];
+    if (SEL && !ARR && cs && AD.E[SEL].capa && AD.E[SEL].hay()) { barraCapa(); return; }
     if (!es || !cs || !AD.E[SEL].hay()) { eTb.style.display = 'none'; firmaTb = ''; return; }
     var bN = fmtOn(SEL, 'n'), bI = fmtOn(SEL, 'it'), sx = !!selDe(SEL), cols = val(es.cols), bl = lkLocal(SEL), dE = bloqEstilo(SEL), dA = bloqAl(SEL);
-    var f = JSON.stringify([SEL, AD.clave() && st.page, es.tam.get(), bN, bI, sx, es.al && es.al.get(), cols && es.col.get(), bl, dE, dA]);
+    var f = JSON.stringify([SEL, AD.clave() && st.page, es.tam.get(), AD.E[SEL].ancho && Math.round(AD.E[SEL].ancho.get().an), bN, bI, sx, es.al && es.al.get(), cols && es.col.get(), bl, dE, dA]);
     if (f !== firmaTb) {
       firmaTb = f;
       var al = es.al && es.al.get(), dis = function (x) { return x ? ' disabled' : ''; };
-      var h = '<button type="button" data-t="menos" title="Achicar" aria-label="Achicar"' + dis(dE) + '>−</button>' +
-        '<input type="number" data-t="tam" min="' + es.tam.min + '" max="' + es.tam.max + '" value="' + es.tam.get() + '" aria-label="Tamaño en %"' + dis(dE) + '><span class="lz-tb-u">%</span>' +
-        '<button type="button" data-t="mas" title="Agrandar" aria-label="Agrandar"' + dis(dE) + '>+</button>';
+      var h = '<button type="button" data-t="menos" title="Achicar 1 px (con Mayús, 10)" aria-label="Achicar"' + dis(dE) + '>−</button>' +
+        '<input type="number" data-t="tam" step="any" min="' + val(es.tam.min) + '" max="' + val(es.tam.max) + '" value="' + es.tam.get() + '" title="Cuerpo de la letra en px" aria-label="Cuerpo de la letra en px"' + dis(dE) + '><span class="lz-tb-u">px</span>' +
+        '<button type="button" data-t="mas" title="Agrandar 1 px (con Mayús, 10)" aria-label="Agrandar"' + dis(dE) + '>+</button>';
+      if (AD.E[SEL].ancho) { var an = AD.E[SEL].ancho.get();
+        h += '<i class="lz-tb-s"></i><span class="lz-tb-u" title="Ancho de la caja de texto">↔</span><input type="number" step="any" data-t="an" min="' + an.min + '" max="' + an.max + '" value="' + Math.round(an.an) + '" title="Ancho de la caja de texto en px" aria-label="Ancho de la caja de texto en px"' + dis(dE) + '><span class="lz-tb-u">px</span>'; }
       var aQue = sx ? ' (lo seleccionado)' : ' (todo el texto)';
       h += '<i class="lz-tb-s"></i><button type="button" data-t="neg" class="lz-tb-b' + (bN ? ' on' : '') + '" title="Negrita' + aQue + '" aria-pressed="' + bN + '"' + dis(dE) + '>B</button>' +
         '<button type="button" data-t="ita" class="lz-tb-i' + (bI ? ' on' : '') + '" title="Itálica' + aQue + '" aria-pressed="' + bI + '"' + dis(dE) + '>I</button>';
@@ -650,36 +721,64 @@
       h += '<i class="lz-tb-s"></i><button type="button" data-t="bloq" class="' + (bl ? 'on' : '') + '" title="' + (bl ? 'Desbloquear' : 'Bloquear: que no se mueva ni cambie') + '" aria-label="' + (bl ? 'Desbloquear' : 'Bloquear') + '">' + ICO(bl ? 'candado' : 'abierto', 15) + '</button>';
       eTb.innerHTML = h;
     }
+    ubicarBarraTx(cs);
+  }
+  function ubicarBarraTx(cs) {
     eTb.style.display = 'flex';
     var rc = cv.getBoundingClientRect(), rb = box.getBoundingClientRect(), k = rc.width / cv.width, u = cs.u;
+    // la barra puede salirse de la placa, pero no de la columna de la vista previa (si no, el candado quedaba cortado)
+    var mid = cv.closest('.mid'), rm = mid ? mid.getBoundingClientRect() : rb;
+    eTb.style.maxWidth = Math.round(rm.width - 8) + 'px';
     var w = eTb.offsetWidth, hh = eTb.offsetHeight, x = rc.left - rb.left + u[0] * k, yAbajo = rc.top - rb.top + u[3] * k + 8;
+    var izq = Math.min(4, rm.left - rb.left + 4), der = Math.max(rb.width, rm.right - rb.left) - w - 4;
     var y = yAbajo + hh > rb.height - 4 ? rc.top - rb.top + u[1] * k - hh - 30 : yAbajo;
-    eTb.style.transform = 'translate3d(' + Math.round(clamp(x, 4, Math.max(4, rb.width - w - 4))) + 'px,' + Math.round(Math.max(4, y)) + 'px,0)';
+    eTb.style.transform = 'translate3d(' + Math.round(clamp(x, izq, Math.max(izq, der))) + 'px,' + Math.round(Math.max(4, y)) + 'px,0)';
+  }
+  // foto y cuadro celeste: recorte al marco, orden de capas y candado
+  function barraCapa() {
+    var id = SEL, bl = lkLocal(id), n = AD.nivel(id), rec = id === 'foto' && AD.P().tipo !== 'video', on = rec && AD.recorte.get(), nom = AD.P().tipo === 'cierre' ? 'Recortar a su zona' : 'Recortar al marco';
+    var f = JSON.stringify(['capa', id, bl, n, rec, on, nom]);
+    if (f !== firmaTb) {
+      firmaTb = f;
+      var d = bl ? ' disabled' : '';
+      eTb.innerHTML = (rec ? '<button type="button" data-t="recorte" class="lz-tb-t' + (on ? ' on' : '') + '" aria-pressed="' + on + '" title="' + (on ? 'La foto se ve solo dentro del marco. Tocá para dejarla libre en toda la placa.' : 'La foto está libre en toda la placa. Tocá para recortarla.') + '"' + d + '>' + ICO('recortar', 15) + ' ' + nom + '</button><i class="lz-tb-s"></i>' : '') +
+        '<button type="button" data-t="sube" class="lz-tb-t" title="Traer adelante"' + (bl || n >= AD.tope(id) ? ' disabled' : '') + '>' + ICO('arriba', 15) + ' Adelante</button>' +
+        '<button type="button" data-t="baja" class="lz-tb-t" title="Mandar atrás"' + (bl || n <= AD.piso(id) ? ' disabled' : '') + '>' + ICO('abajo', 15) + ' Atrás</button>' +
+        '<i class="lz-tb-s"></i><button type="button" data-t="bloq" class="' + (bl ? 'on' : '') + '" title="' + (bl ? 'Desbloquear' : 'Bloquear: que no se mueva ni cambie') + '" aria-label="' + (bl ? 'Desbloquear' : 'Bloquear') + '">' + ICO(bl ? 'candado' : 'abierto', 15) + '</button>';
+    }
+    ubicarBarraTx(CAJAS[id]);
   }
   function cambiarEstilo(fn) {
     var id = SEL; if (!id) return;
-    fn(estiloDe(id)); AD.dibujarRapido(); programar(); pintar();
-    clearTimeout(cambiarEstilo._t); cambiarEstilo._t = setTimeout(function () { AD.sincronizar(false); pintar(); capas(true); }, 300);
+    var of = !!AD.E[id].tamPlantilla && LK('estilos') && PUEDE; // con candado, el cuerpo que toca la Diseñadora es el de la plantilla
+    fn(estiloDe(id), AD.E[id]); AD.dibujarRapido(); programar(); pintar();
+    clearTimeout(cambiarEstilo._t); cambiarEstilo._t = setTimeout(function () { AD.sincronizar(of); pintar(); capas(true); }, 300);
   }
   eTb.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
   eTb.addEventListener('click', function (ev) {
     var bt = ev.target.closest('button[data-t]'); if (!bt || bt.disabled) return;
     var t = bt.dataset.t, id = SEL;
+    if (t === 'recorte' || t === 'sube' || t === 'baja') {
+      if (t === 'recorte') AD.recorte.set(!AD.recorte.get()); else AD.subir(id, t === 'sube' ? 1 : -1);
+      AD.sincronizar(false); programar(); pintar(); capas(true); return;
+    }
     if (t === 'neg' || t === 'ita') { fmtCambiar(id, t === 'neg' ? 'n' : 'it'); firmaTb = ''; pintar(); return; }
     if (t === 'bloq') { var l = AD.bolsa('_lk'); l[id] = !l[id]; if (!l[id]) delete l[id]; programar(); firmaTb = ''; pintar(); capas(true); aviso(l[id] ? 'Bloqueado: no se mueve ni cambia hasta que lo desbloquees.' : 'Desbloqueado.'); return; }
     cambiarEstilo(function (es) {
-      if (t === 'menos' || t === 'mas') es.tam.set(clamp(es.tam.get() + (t === 'mas' ? 5 : -5), es.tam.min, es.tam.max), false);
+      if (t === 'menos' || t === 'mas') { var pz = ev.shiftKey ? 10 : 1, v0 = es.tam.get(); es.tam.set(clamp(t === 'mas' ? Math.floor(v0 + 1e-6) + pz : Math.ceil(v0 - 1e-6) - pz, val(es.tam.min), val(es.tam.max))); }
       else if (t === 'al') es.al.set(bt.dataset.v);
       else if (t === 'col') es.col.set(bt.dataset.v);
     });
   });
   eTb.addEventListener('change', function (ev) {
-    var inp = ev.target; if (inp.dataset.t !== 'tam') return;
+    var inp = ev.target, an = inp.dataset.t === 'an'; if (!an && inp.dataset.t !== 'tam') return;
     var v = parseFloat(String(inp.value).replace(',', '.'));
-    if (isFinite(v)) cambiarEstilo(function (es) { es.tam.set(clamp(v, es.tam.min, es.tam.max), false); });
+    if (isFinite(v)) cambiarEstilo(function (es, e) { if (an) e.ancho.set(v); else es.tam.set(clamp(v, val(es.tam.min), val(es.tam.max))); });
+    firmaTb = '';  pintar(); // si se pasó de un tope, el campo vuelve al valor real
   });
-  eTb.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.dataset.t === 'tam') { ev.preventDefault(); ev.target.blur(); } });
+  eTb.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && /^(tam|an)$/.test(ev.target.dataset.t || '')) { ev.preventDefault(); ev.target.blur(); } });
   eH.addEventListener('pointerdown', function (ev) { if (SEL) { ev.stopPropagation(); empezar(ev, SEL, 'escala'); } });
+  eW.addEventListener('pointerdown', function (ev) { if (SEL) { ev.stopPropagation(); empezar(ev, SEL, 'ancho'); } });
   function ubicar(el, b) {
     if (!b) { el.style.display = 'none'; return; }
     var rc = cv.getBoundingClientRect(), rb = box.getBoundingClientRect(), s = rc.width / cv.width;
@@ -690,11 +789,13 @@
   function pintar() {
     var cs = CAJAS[SEL], ch = CAJAS[HOV];
     if (SEL && (!cs || !AD.E[SEL].hay())) { ubicar(eSel, null); } else {
-      ubicar(eSel, cs && cs.u);
+      var an = cs && AD.E[SEL].ancho && AD.E[SEL].ancho.get(); // en los textos, el marco muestra la caja entera y no solo las letras
+      ubicar(eSel, cs && (an ? [Math.min(an.x0, cs.u[0]), cs.u[1], Math.max(an.x1, cs.u[2]), cs.u[3]] : cs.u));
       if (cs) {
         var e = AD.E[SEL], b = !movible(SEL);
         eSel.classList.toggle('lz-bloq', b);
         eEt.innerHTML = (b ? ICO('candado', 12) + ' ' : '') + e.n + (oficial(SEL) ? ' · plantilla' : '');
+        eW.style.display = !an || bloqEstilo(SEL) ? 'none' : ''; eW.classList.toggle('izq', !!an && an.lado === 'izq');
         eH.style.display = b || !e.escalar || (e.bloqEscala && e.bloqEscala()) ? 'none' : '';
       }
     }
@@ -721,6 +822,7 @@
     W.draw.__lzp = fDraw.__lzp;
   }
   W.addEventListener('resize', function () { pintar(); });
+  if (W.ResizeObserver) new ResizeObserver(function () { pintar(); }).observe(cv); // la placa cambió de tamaño: el marco de selección la sigue
 
   /* ================= 6. panel «Capas» y barra de deshacer ================= */
   var gCap = D.createElement('details');
@@ -736,8 +838,9 @@
   var firmaCapas = '';
   function capas(forzar) {
     var ids = Object.keys(AD.E).filter(function (id) { return AD.E[id].hay() && (CAJAS[id] || oculto(id)); });
+    if (AD.E.marco) { var ord = AD.orden(); ids.sort(function (a, b) { return ord.indexOf(a) - ord.indexOf(b); }); } // de adelante hacia atrás, como se ven en la placa
     var fij = AD.fijas();
-    var f = JSON.stringify([ids, SEL, ids.map(function (id) { return [oculto(id), lkLocal(id), lk(id), movible(id)]; }), fij.map(function (x) { return x.on; }), AD.esAdelante && AD.esAdelante(), PUEDE]);
+    var f = JSON.stringify([ids, SEL, ids.map(function (id) { return [oculto(id), lkLocal(id), lk(id), movible(id)]; }), fij.map(function (x) { return x.on; }), ids.map(function (id) { return AD.E[id].orden ? AD.nivel(id) : 0; }), PUEDE]);
     if (!forzar && f === firmaCapas) { actualizarCampos(); return; }
     firmaCapas = f;
     var h = '';
@@ -747,13 +850,13 @@
         '<button type="button" class="lz-n" data-a="sel">' + e.n + (cand ? ' <span class="lz-cand" title="Bloqueado por Diseño">' + ICO('candado', 12) + '</span>' : '') + (e.marca ? ' <small>marca</small>' : '') + '</button>' +
         (e.ocultar ? '<button type="button" class="lz-i" data-a="ver" title="' + (oc ? 'Mostrar' : 'Ocultar') + '" aria-label="' + (oc ? 'Mostrar ' : 'Ocultar ') + e.n + '">' + ICO(oc ? 'ojo_no' : 'ojo', 15) + '</button>' : '<span class="lz-i lz-vacio"></span>') +
         '<button type="button" class="lz-i' + (bl ? ' act' : '') + '" data-a="bloq" title="' + (bl ? 'Desbloquear' : 'Bloquear para no moverlo sin querer') + '" aria-label="' + (bl ? 'Desbloquear ' : 'Bloquear ') + e.n + '">' + ICO(bl ? 'candado' : 'abierto', 15) + '</button>' +
-        (e.orden ? '<button type="button" class="lz-i" data-a="arriba" title="Traer adelante (sobre textos y gráficos)"' + (AD.esAdelante() ? ' disabled' : '') + '>' + ICO('arriba', 15) + '</button><button type="button" class="lz-i" data-a="abajo" title="Mandar atrás"' + (AD.esAdelante() ? '' : ' disabled') + '>' + ICO('abajo', 15) + '</button>' : '') +
+        (e.orden ? '<button type="button" class="lz-i" data-a="arriba" title="Traer adelante"' + (AD.nivel(id) >= AD.tope(id) ? ' disabled' : '') + '>' + ICO('arriba', 15) + '</button><button type="button" class="lz-i" data-a="abajo" title="Mandar atrás"' + (AD.nivel(id) <= AD.piso(id) ? ' disabled' : '') + '>' + ICO('abajo', 15) + '</button>' : '') +
         (e.reemplazar ? '<button type="button" class="lz-i" data-a="reemp" title="Reemplazar archivo (mantiene posición y tamaño)">' + ICO('reemplazar', 15) + '</button>' : '') +
         (e.quitar ? '<button type="button" class="lz-i lz-x" data-a="quitar" title="Quitar">' + ICO('borrar', 15) + '</button>' : '') +
         '</div>';
     });
     fij.forEach(function (x, i) {
-      h += '<div class="lz-fila lz-fija' + (x.on ? '' : ' oc') + '"><span class="lz-n">' + x.n + '</span><button type="button" class="lz-i" data-fija="' + i + '" title="' + (x.on ? 'Ocultar' : 'Mostrar') + '">' + ICO(x.on ? 'ojo' : 'ojo_no', 15) + '</button></div>';
+      h += '<div class="lz-fila lz-fija' + (x.on ? '' : ' oc') + '"><button type="button" class="lz-n" data-fija="' + i + '" title="' + (x.on ? 'Ocultar' : 'Mostrar') + '">' + x.n + '</button><button type="button" class="lz-i" data-fija="' + i + '" title="' + (x.on ? 'Ocultar' : 'Mostrar') + '">' + ICO(x.on ? 'ojo' : 'ojo_no', 15) + '</button></div>';
     });
     if (!ids.length && !fij.length) h = '<small class="lz-vacia">Esta placa no tiene elementos para mover.</small>';
     lista.innerHTML = h;
@@ -762,9 +865,10 @@
       b.onclick = function () {
         var id = b.closest('.lz-fila').dataset.id, a = b.dataset.a;
         if (a === 'sel') { seleccionar(SEL === id ? null : id); return; }
-        if (a === 'ver') { var oc = AD.bolsa('_oc'); oc[id] = !oc[id]; if (!oc[id]) delete oc[id]; }
+        if (a === 'ver' && AD.E[id].ver) AD.E[id].ver();
+        else if (a === 'ver') { var oc = AD.bolsa('_oc'); oc[id] = !oc[id]; if (!oc[id]) delete oc[id]; }
         else if (a === 'bloq') { var l = AD.bolsa('_lk'); l[id] = !l[id]; if (!l[id]) delete l[id]; }
-        else if (a === 'arriba' || a === 'abajo') AD.adelante(a === 'arriba');
+        else if (a === 'arriba' || a === 'abajo') AD.subir(id, a === 'arriba' ? 1 : -1);
         else if (a === 'reemp') { elegirArchivo(id); return; }
         else if (a === 'quitar') { if (SEL === id) SEL = null; AD.quitar(id); programar(); capas(true); return; }
         AD.sincronizar(false); programar(); capas(true); pintar();
@@ -811,7 +915,7 @@
     if (bu) bu.onclick = function () { cu.hidden = !cu.hidden; if (!cu.hidden) cu.querySelector('input').focus(); };
     var us = insp.querySelector('[data-usar]'); if (us) us.onclick = function () { desdeLink(SEL, cu.querySelector('input').value.trim()); };
     var bq = insp.querySelector('[data-bq]'); if (bq) bq.onclick = function () { var l = AD.bolsa('_lk'); l[selId] = !l[selId]; if (!l[selId]) delete l[selId]; programar(); firmaTb = ''; capas(true); pintar(); };
-    var ed = insp.querySelector('[data-ed]'); if (ed) ed.onclick = function () { var tx = AD.editarTexto(); if (tx) { tx.scrollIntoView({ block: 'center' }); tx.focus(); } };
+    var ed = insp.querySelector('[data-ed]'); if (ed) ed.onclick = function () { var tx = AD.editarTexto(selId); if (tx) { tx.scrollIntoView({ block: 'center' }); tx.focus(); } };
     actualizarCampos();
   }
   function actualizarCampos() {
