@@ -196,10 +196,12 @@
       h('div', { class: 'principal-txt' }, [volanta(n), enlace(n, [h('h1', { class: 'tit', text: n.titulo })])]),
       h('div', { class: 'principal-media' }, [media])
     ]));
-    if (r.sec.length) $('#lead-prin').appendChild(h('div', { class: 'secundarias' }, r.sec.map(function (x) { return tarjeta(x, 'h2'); })));
-    else sec.classList.add('lead-sola'); // pocas notas: la destacada va a todo el ancho de su columna
+    var fila = $('#lead-sec'); // fila propia, de borde a borde del bloque principal
+    if (r.sec.length) r.sec.forEach(function (x) { fila.appendChild(tarjeta(x, 'h2')); });
+    else fila.remove();
     var caja = $('#lead-lat');
     if (!r.lat.length) { caja.remove(); sec.classList.add('lead-unica'); }
+    caja.setAttribute('data-n', r.lat.length);
     if (r.lat.length < 3) caja.classList.add('lat-grandes');
     r.lat.forEach(function (x) { caja.appendChild(tarjeta(x, 'h2')); });
     return [n.id].concat(r.lat.concat(r.sec).map(function (x) { return x.id; }));
@@ -208,7 +210,11 @@
   // ---------- bloque asimétrico con video vertical ----------
   function vertical(dv) {
     var sec = $('#capsulas');
-    if (!dv) { sec.remove(); $$('a[href="#capsulas"]').forEach(function (a) { a.parentNode.remove(); }); return; }
+    if (!dv) { // sin cápsula destacada, «Cápsulas» del menú lleva a la fila de videos
+      sec.remove();
+      $('#videos').insertBefore(h('span', { id: 'capsulas' }), $('#videos').firstChild);
+      return;
+    }
     var v = dv.video;
     if (ytId(v.src)) { // YouTube: el reproductor de YouTube con sus propios controles
       var reelYt = h('figure', { class: 'reel reel-yt' + (v.formato === '16:9' ? ' reel-169' : '') }, [reproductor(v.src, v.poster, v.titulo)]);
@@ -269,7 +275,7 @@
   var FILTROS_V = [['todos', 'Todos'], ['9:16', 'Cápsulas verticales']];
   function videos(notas) {
     var lista = fijas('videos') || notas.filter(function (x) { return x.tipo === 'video'; });
-    if (!lista.length) { $('#videos').remove(); $$('a[href="#videos"]').forEach(function (a) { a.parentNode.remove(); }); return; }
+    if (!lista.length) { $('#videos').remove(); return; }
     var cajaF = $('#filtros-video'); cajaF.textContent = '';
     var mezcla = lista.some(function (n) { return n.formato === '9:16'; }) && lista.some(function (n) { return n.formato !== '9:16'; });
     (mezcla ? FILTROS_V : []).forEach(function (f) {
@@ -285,6 +291,10 @@
           facade(n), volanta(n), enlace(n, [h('h3', { class: 'tit', title: n.titulo, text: n.titulo })])
         ]));
       });
+  }
+
+  function sinCapsulas() { // ni cápsula ni videos: el acceso no tendría a dónde ir
+    if (!$('#capsulas')) $$('a[href="#capsulas"]').forEach(function (a) { a.parentNode.remove(); });
   }
 
   // ---------- notas por evento ----------
@@ -453,10 +463,10 @@
   var MODO_CMS = false;
   function enlaces(notas) {
     document.addEventListener('click', function (ev) {
-      var a = ev.target.closest('a.pieza');
+      var a = ev.target.closest('a.pieza,a[href="entrevistas"]');
       if (!a || MODO_CMS) return; // publicado: el link abre la nota
       ev.preventDefault();
-      aviso('En producción abre la nota: ambito.com' + (a.getAttribute('href') || ''));
+      aviso(a.classList.contains('pieza') ? 'En producción abre la nota: ambito.com' + (a.getAttribute('href') || '') : 'En producción abre el listado de entrevistas');
     });
     $$('.secciones .sec-fila>ul a').forEach(function (a) {
       a.addEventListener('click', function () {
@@ -488,7 +498,8 @@
       if (!notas.length) {
         document.body.classList.remove('cargando');
         $('#lead-prin').appendChild(h('p', { class: 'bajada', text: 'Muy pronto, las primeras notas de Enfoques.' }));
-        ['#capsulas', '#videos', '#eventos'].forEach(function (s) { var e = $(s); if (e) e.remove(); });
+        ['#lead-sec', '#capsulas', '#videos', '#eventos'].forEach(function (s) { var e = $(s); if (e) e.remove(); });
+        sinCapsulas();
         encuentros = (datos.encuentros || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
         agenda(); menu(notas); panel();
         return;
@@ -497,6 +508,7 @@
       var usadas = lead(notas);
       vertical(datos.destacado_vertical);
       videos(notas);
+      sinCapsulas();
       eventos(notas, datos.eventos || [], usadas);
       agenda();
       enlaces(notas);
@@ -504,6 +516,9 @@
       panel();
       apariciones();
       document.body.classList.remove('cargando');
+      // al llegar desde otra página (…/#agenda) las secciones recién ahora tienen su alto definitivo
+      var ir = /^#[a-z]+$/.test(location.hash) && $(location.hash);
+      if (ir && location.hash !== '#portada') ir.scrollIntoView();
     })
     .catch(function () {
       document.body.classList.remove('cargando');

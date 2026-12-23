@@ -211,6 +211,13 @@ async def enfoques_evento(request):
                                 "text/html; charset=utf-8")
 
 
+async def enfoques_entrevistas(request):
+    from enfoques_cms import publico
+
+    return await _enf_responder(request, ("entrevistas",), lambda p, i: lambda: publico.entrevistas(p, i),
+                                "text/html; charset=utf-8")
+
+
 async def enfoques_sitemap(request):
     from enfoques_cms import publico
 
@@ -955,6 +962,7 @@ app = st.App(
         Route("/enfoques/feed.json", enfoques_feed, methods=["GET", "HEAD"]),
         Route("/enfoques/nota/{slug}", enfoques_nota, methods=["GET", "HEAD"]),
         Route("/enfoques/evento/{slug}", enfoques_evento, methods=["GET", "HEAD"]),
+        Route("/enfoques/entrevistas", enfoques_entrevistas, methods=["GET", "HEAD"]),
         Route("/enfoques/sitemap.xml", enfoques_sitemap, methods=["GET", "HEAD"]),
         Route("/enfoques/robots.txt", enfoques_robots, methods=["GET", "HEAD"]),
         Route("/enfoques/api/tarjetas", enfoques_tarjeta, methods=["GET"]),

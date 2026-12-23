@@ -214,10 +214,11 @@ def menu_ciclo(sitio: dict, notas: list[dict], pref: str) -> str:
             f'<div class="ciclo-menu" id="ciclo-menu">{grupos}</div></div>')
 
 
-def _secciones(sitio: dict, notas: list[dict], pref: str) -> str:
+def _secciones(sitio: dict, notas: list[dict], pref: str, actual: str = "") -> str:
     """La barra de las páginas internas (la portada tiene la suya en index.html, con los mismos accesos)."""
-    links = "".join(f'<li><a href="{pref}/{h}">{t}</a></li>' for h, t in (
-        ("", "Portada"), ("#eventos", "Eventos"), ("#videos", "Videos"), ("#agenda", "Agenda 2027")))
+    links = "".join(
+        f'<li><a href="{pref}/{h}"{" aria-current=" + chr(34) + "page" + chr(34) if h and h == actual else ""}>{t}</a></li>'
+        for h, t in (("", "Inicio"), ("#capsulas", "Cápsulas"), ("entrevistas", "Entrevistas"), ("#agenda", "Agenda 2027")))
     return (f'<nav class="secciones" aria-label="Secciones de Enfoques"><div class="envase sec-fila">'
             f'{menu_ciclo(sitio, notas, pref)}<ul>{links}</ul></div></nav>')
 
@@ -421,13 +422,13 @@ def nota(slug: str, pref: str, indexable: bool) -> bytes | None:
     return nota_html(n, pref, indexable)
 
 
-def _cabecera(sitio: dict, notas: list[dict], pref: str) -> str:
+def _cabecera(sitio: dict, notas: list[dict], pref: str, actual: str = "") -> str:
     return f"""<header class="cab">
   <div class="cab-barra">
     <a class="cab-logo" href="{pref}/" aria-label="Enfoques, portada"><img src="{pref}/img/enfoques_blanco.svg" alt="Enfoques" width="243" height="28"></a>
     <a class="ir-ambito" href="{AMBITO}" target="_blank" rel="noopener">Ir a <span class="marca" role="img" aria-label="ámbito"></span></a>
   </div>
-  {_secciones(sitio, notas, pref)}
+  {_secciones(sitio, notas, pref, actual)}
 </header>"""
 
 
@@ -448,10 +449,33 @@ def evento(slug: str, pref: str, indexable: bool) -> bytes | None:
     notas = [n for n in todas if ev and n["evento_slug"] == slug]
     if not notas:
         return None
-    canon = f"{BASE}/evento/{slug}"
-    nombre = escape(ev["nombre"])
-    desc = f"Notas, entrevistas y videos de {nombre}, en Enfoques, una sección de ámbito."
-    img = escape(_abs_total(url_jpg(notas[0]["cover_image_url"] or miniatura_youtube(notas[0]["vertical_video_url"]))))
+    return _listado(sitio, todas, notas, f"evento/{slug}", ev["nombre"],
+                    f"Notas, entrevistas y videos de {ev['nombre']}, en Enfoques, una sección de ámbito.", pref, indexable)
+
+
+def es_entrevista(n: dict) -> bool:
+    """Una nota es entrevista si lo dice su volanta o su título."""
+    return bool(re.search(r"\bentrevistas?\b", f"{n['kicker']} {n['title']}", re.I))
+
+
+def entrevistas(pref: str, indexable: bool) -> bytes:
+    """El listado del menú: /entrevistas. Sin ninguna publicada, responde igual con un aviso y no se indexa."""
+    sitio = datos.sitio()
+    todas = con_evento(datos.publicadas(), sitio["eventos"])
+    notas = [n for n in todas if es_entrevista(n)]
+    return _listado(sitio, todas, notas, "entrevistas", "Entrevistas",
+                    "Las entrevistas de Enfoques, una sección de ámbito.", pref, indexable and bool(notas))
+
+
+def _listado(sitio: dict, todas: list[dict], notas: list[dict], ruta: str, nombre: str, desc: str, pref: str,
+             indexable: bool) -> bytes:
+    canon = f"{BASE}/{ruta}"
+    nombre, desc = escape(nombre), escape(desc)
+    img = escape(_abs_total(url_jpg(notas[0]["cover_image_url"] or miniatura_youtube(notas[0]["vertical_video_url"])))
+                 ) if notas else ""
+    og = f'<meta property="og:image" content="{img}">\n' if img else ""
+    lista = (f'<div class="rejilla">{"".join(tarjeta_html(n, pref) for n in notas)}</div>' if notas
+             else '<p class="ev-vacio">Muy pronto, las primeras entrevistas de Enfoques.</p>')
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -467,8 +491,7 @@ def evento(slug: str, pref: str, indexable: bool) -> bytes | None:
 <meta property="og:title" content="{nombre} · Enfoques">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{canon}">
-<meta property="og:image" content="{img}">
-<meta name="twitter:card" content="summary_large_image">
+{og}<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Source+Serif+4:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -476,12 +499,12 @@ def evento(slug: str, pref: str, indexable: bool) -> bytes | None:
 </head>
 <body class="pagina-evento">
 <a class="saltar" href="#evento">Ir al contenido</a>
-{_cabecera(sitio, todas, pref)}
+{_cabecera(sitio, todas, pref, ruta)}
 {zocalo_html(sitio["zocalo"], pref)}
 <main id="evento" class="envase">
   {migas({}, pref, nombre)}
   <h1 class="ev-tit">{nombre}</h1>
-  <div class="rejilla">{"".join(tarjeta_html(n, pref) for n in notas)}</div>
+  {lista}
 </main>
 {_pie(pref)}
 <script src="{pref}/{_rec('menu.js')}" defer></script>
