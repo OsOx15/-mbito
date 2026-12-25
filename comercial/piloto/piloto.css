@@ -87,10 +87,20 @@ figure{margin:0}
   .lead-lat:not(.lat-grandes) .volanta{margin-top:0}
   .lead-lat:not(.lat-grandes) .tit{--lin:4;font-size:18px;min-height:0}
 }
-/* una o dos laterales: la foto toma el alto justo para terminar a la par de la principal */
+/* una o dos laterales: las fotos miden lo mismo entre sí y toman el alto justo para que el último renglón de la segunda
+   nota cierre a la par del video, tenga el título una, dos o tres líneas (las filas se comparten con subgrid) */
 @media (min-width:1101px){
   .lat-grandes .media{flex:1 1 0;aspect-ratio:auto;min-height:150px}
   .lat-grandes .media img{position:absolute;inset:0}
+  .lat-grandes .tarjeta .tit{min-height:0}
+  @supports (grid-template-rows:subgrid){
+    .lead-lat.lat-grandes{row-gap:0;grid-auto-rows:minmax(150px,1fr) auto auto}
+    .lat-grandes .tarjeta,.lat-grandes .pieza{display:grid;grid-row:span 3;grid-template-rows:subgrid;height:auto}
+    .lead-lat.lat-grandes .tarjeta:not(:last-child){padding-bottom:32px}
+  }
+  /* tres o cuatro: se reparten el alto y la última también cierra abajo */
+  .lead-lat:not(.lat-grandes){grid-auto-rows:auto;align-content:space-between}
+  .lead-lat:not(.lat-grandes) .tarjeta{height:auto}
 }
 /* fila de abajo: mismos bordes que el bloque principal y tarjetas iguales */
 .secundarias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;align-items:stretch;margin-top:40px;padding-top:32px;border-top:1px solid var(--regla)}

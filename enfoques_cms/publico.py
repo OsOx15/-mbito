@@ -11,6 +11,7 @@ dirección de Render, la página lleva la misma canónica y «noindex», así Go
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -272,8 +273,11 @@ def reparto(notas: list[dict], p: dict) -> dict:
     """Qué nota va en cada lugar de arriba de la portada. Lo elegido en «Armado de portada» manda; el resto se completa
     con lo más nuevo, sin repetir y siempre parejo: con menos de 4 notas, la destacada ocupa toda la columna."""
     por = {n["id"]: n for n in notas}
-    dest = p.get("destacada") if p.get("destacada") in por else next(
-        (n["id"] for n in notas if n["featured_slot"] == "destacada"), notas[0]["id"] if notas else None)
+    dest = p.get("destacada")
+    if dest not in por:  # automática: la marcada como destacada o la más nueva, salvo las que tienen otra zona elegida
+        ubicadas = set((p.get("laterales") or []) + (p.get("secundarias") or []))
+        sueltas = [n for n in notas if n["id"] not in ubicadas] or notas
+        dest = next((n["id"] for n in sueltas if n["featured_slot"] == "destacada"), sueltas[0]["id"] if notas else None)
     comunes = [n["id"] for n in notas if n["kind"] != "video" and n["id"] != dest]
     lat = [i for i in dict.fromkeys(p.get("laterales") or []) if i in por and i != dest][:4]
     sec = [i for i in dict.fromkeys(p.get("secundarias") or []) if i in por and i != dest and i not in lat][:2]
@@ -290,6 +294,94 @@ def reparto(notas: list[dict], p: dict) -> dict:
     if len(sec) == 1:  # una sola debajo de la destacada queda despareja: pasa a la columna
         lat, sec = (lat + sec)[:4], []
     return {"destacada": dest, "laterales": lat, "secundarias": sec}
+
+
+ZONAS = {"auto": "Automática", "hero": "Hero principal", "lat": "Columna derecha", "sec": "Grilla inferior"}
+CLAVE_ZONA = {"lat": "laterales", "sec": "secundarias"}
+
+
+def zona_de(p: dict, nid: int | None) -> tuple[str, int]:
+    """La zona elegida para una nota: la pedida para cuando se publique o la fijada en la portada."""
+    ped = (p.get("pedidos") or {}).get(str(nid))
+    if ped and ped.get("zona") in ZONAS:
+        return ped["zona"], int(ped.get("pos") or 0)
+    if nid and p.get("destacada") == nid:
+        return "hero", 0
+    for z, k in CLAVE_ZONA.items():
+        if nid in (p.get(k) or []):
+            return z, p[k].index(nid)
+    return "auto", 0
+
+
+def colocar(p: dict, hoy: list[dict], nid: int, zona: str, pos: int = 0) -> dict:
+    """El armado de portada con la nota `nid` en su zona. `hoy` son las publicadas ahora. Cada zona conserva su cantidad
+    de notas: la que se corre pasa al lugar que deja libre `nid` o vuelve a ser automática."""
+    q = {**p, "laterales": list(p.get("laterales") or []), "secundarias": list(p.get("secundarias") or [])}
+    arriba, clave, fila, sale = reparto(hoy, p), CLAVE_ZONA.get(zona), [], None
+    if zona == "hero":
+        sale = arriba["destacada"] if arriba["destacada"] != nid else None
+    elif clave:
+        cuantas = 2 if zona == "sec" else max(1, len(arriba["laterales"]))
+        if zona == "lat" and not q["laterales"]:  # con pocas notas, que ninguna quede afuera
+            total = len([n for n in hoy if n["id"] != nid]) + 1
+            cuantas = max(1, total - 1) if total <= 4 else min(cuantas, 2) if total == 5 else cuantas
+        fila = [i for i in arriba[clave] if i != nid]
+        fila.insert(max(0, min(pos, cuantas - 1)), nid)
+        sale, fila = (fila[cuantas] if len(fila) > cuantas else None), fila[:cuantas]
+    for k in CLAVE_ZONA.values():
+        if nid in q[k]:
+            j = q[k].index(nid)
+            q[k].pop(j)
+            if zona == "auto":  # el lugar que deja lo toma la más nueva que no esté arriba
+                usadas = {nid, arriba["destacada"], *arriba["laterales"], *arriba["secundarias"]}
+                sale = next((n["id"] for n in hoy if n["kind"] != "video" and n["id"] not in usadas), None)
+            if k != clave and sale and sale not in q[k]:
+                q[k].insert(j, sale)
+    if zona == "hero":
+        q["destacada"] = nid
+    elif q.get("destacada") == nid:
+        q["destacada"] = None
+    if clave:
+        otra = "secundarias" if clave == "laterales" else "laterales"
+        q[clave], q[otra] = fila, [i for i in q[otra] if i not in fila]
+        if q.get("destacada") in fila:
+            q["destacada"] = None
+    return q
+
+
+def pedir_zona(nid: int, zona: str, pos: int, autor: str) -> None:
+    """Un borrador recuerda la zona elegida; la portada publicada no cambia hasta que se publique."""
+    p = datos.portada()
+    ped = {k: v for k, v in (p.get("pedidos") or {}).items() if k != str(nid)}
+    if zona != "auto":
+        ped[str(nid)] = {"zona": zona, "pos": pos}
+    if ped != (p.get("pedidos") or {}):
+        datos.guardar_portada({**p, "pedidos": ped}, autor)
+
+
+def ubicar(nid: int, zona: str, pos: int, autor: str) -> bool:
+    """Mueve una nota ya publicada. Devuelve si hubo algo para cambiar."""
+    p = datos.portada()
+    q = colocar(p, datos.publicadas(), nid, zona, pos)
+    q["pedidos"] = {k: v for k, v in (p.get("pedidos") or {}).items() if k != str(nid)}
+    if q == p:
+        return False
+    datos.guardar_portada(q, autor)
+    return True
+
+
+def publicar(nid: int, autor: str) -> list[str]:
+    """Publica y, si la nota tenía una zona elegida, la pone ahí. Devuelve lo que falta si no se pudo."""
+    p = datos.portada()
+    hoy = datos.publicadas()
+    err = datos.publicar(nid, autor)
+    ped = (p.get("pedidos") or {}).get(str(nid))
+    if err or not ped:
+        return err
+    q = colocar(p, hoy, nid, ped.get("zona", "auto"), int(ped.get("pos") or 0))
+    q["pedidos"] = {k: v for k, v in p["pedidos"].items() if k != str(nid)}
+    datos.guardar_portada(q, autor)
+    return []
 
 
 # ---------------------------------------------------------------- feed de la portada (lo lee piloto.js)
@@ -324,8 +416,12 @@ def _capsula(n: dict) -> dict:
 
 def feed(pref: str) -> bytes:
     sitio = datos.sitio()
-    notas = con_evento(datos.publicadas(), sitio["eventos"])
-    p = datos.portada()
+    salida = _feed(sitio, con_evento(datos.publicadas(), sitio["eventos"]), datos.portada(), pref)
+    salida["fuente"] = {"modo": "cms", "actualizado": datos.ahora(), "version": version_actual()}
+    return json.dumps(salida, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _feed(sitio: dict, notas: list[dict], p: dict, pref: str) -> dict:
     por_id = {n["id"]: n for n in notas}
     items = [_item(n) for n in notas]
     for it in items:  # rutas de fotos propias, según el dominio
@@ -348,8 +444,8 @@ def feed(pref: str) -> bytes:
         mock = json.loads(datos.MOCK.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         mock = {}
-    salida = {
-        "fuente": {"modo": "cms", "actualizado": datos.ahora(), "version": version_actual()},
+    return {
+        "fuente": {"modo": "cms"},
         "notas": items,
         "portada": {"destacada": f"a{arriba['destacada']}" if arriba["destacada"] else None,
                     "laterales": ids(arriba["laterales"]), "secundarias": ids(arriba["secundarias"]),
@@ -360,11 +456,10 @@ def feed(pref: str) -> bytes:
         "encuentros": p.get("encuentros") or [
             {**e, "relacionadas": []} for e in mock.get("encuentros", [])],
     }
-    return json.dumps(salida, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 # ---------------------------------------------------------------- portada (HTML del piloto, con SEO)
-def home(pref: str, indexable: bool) -> bytes:
+def home(pref: str, indexable: bool, sitio: dict | None = None, notas: list[dict] | None = None) -> bytes:
     html = (PILOTO / "index.html").read_text(encoding="utf-8")
     desc = "Encuentros, entrevistas y coberturas del ciclo Enfoques 2027, una sección de ámbito."
     cab = (f'<link rel="canonical" href="{BASE}/">\n'
@@ -372,8 +467,8 @@ def home(pref: str, indexable: bool) -> bytes:
            f'<meta property="og:title" content="Enfoques · ámbito">\n<meta property="og:description" content="{desc}">\n'
            f'<meta property="og:url" content="{BASE}/">\n<meta name="twitter:card" content="summary_large_image">\n'
            f'<link rel="alternate" type="application/json" href="{pref}/feed.json">\n')
-    sitio = datos.sitio()
-    primera = con_evento(datos.publicadas(), sitio["eventos"])
+    sitio = sitio or datos.sitio()
+    primera = con_evento(datos.publicadas(), sitio["eventos"]) if notas is None else notas
     if primera and primera[0]["cover_image_url"]:
         img = escape(_abs_total(url_jpg(primera[0]["cover_image_url"])))
         cab += f'<meta property="og:image" content="{img}">\n<meta name="twitter:image" content="{img}">\n'
@@ -390,6 +485,43 @@ def home(pref: str, indexable: bool) -> bytes:
                         "<script>window.ENFOQUES_FEED='feed.json';</script>\n"
                         f'<script src="{_rec("piloto.js")}" defer></script>')
     return html.encode()
+
+
+SIN_FOTO = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 675'%3E%3Crect width='1200' "
+            "height='675' fill='%23EEF2F8'/%3E%3Ctext x='600' y='350' text-anchor='middle' font-family='Lato,sans-serif' "
+            "font-size='34' font-weight='700' fill='%235A6478'%3ESin foto de portada%3C/text%3E%3C/svg%3E")
+
+
+def vista_portada(sitio: dict, notas: list[dict], p: dict, nid: int) -> str:
+    """La portada real (mismo HTML, estilos y piloto.js) con las notas y el armado que se le pasen y una nota resaltada.
+    La usa el editor: no lee ni cambia lo publicado."""
+    datos_feed = _feed(sitio, notas, p, PREFIJO)
+    for it in datos_feed["notas"]:
+        it["imagen_url"] = it["imagen_url"] or SIN_FOTO
+    b64 = base64.b64encode(json.dumps(datos_feed, ensure_ascii=False).encode()).decode()
+    html = home(PREFIJO, False, sitio, notas).decode()
+    html = html.replace("window.ENFOQUES_FEED='feed.json'",
+                        f"window.ENFOQUES_FEED='data:application/json;charset=utf-8;base64,{b64}'")
+    html = html.replace("<head>", f'<head><base href="{PREFIJO}/">', 1)
+    extra = """<style>
+html{scroll-behavior:auto}.cab{position:static}.aparece{opacity:1;transform:none}
+.es-mia{position:relative;outline:4px solid #0088CD;outline-offset:8px}
+.es-mia::before{content:"Esta nota";position:absolute;z-index:5;right:-12px;top:-38px;padding:7px 12px;background:#0088CD;color:#fff;font:700 13px/1 Lato,sans-serif}
+</style><script>
+(function(){
+  // es una vista previa: se reproduce el video, se pasan fotos y filtros, pero ningún link sale de acá
+  document.addEventListener('click',function(e){if(e.target.closest('a,.cab,.agenda,.proximo')){e.preventDefault();e.stopImmediatePropagation();}},true);
+  var n=0,t=setInterval(function(){
+    if(document.body.classList.contains('cargando')&&n++<200)return;
+    clearInterval(t);
+    var m=document.querySelector('main article[data-id="aNID"]');
+    if(!m)return;
+    m.classList.add('es-mia');
+    window.scrollTo(0,Math.max(0,m.getBoundingClientRect().top+scrollY-(m.classList.contains('principal')||m.closest('.lead')?150:120)));
+  },50);
+})();
+</script></body>""".replace("NID", str(int(nid)))
+    return html.replace("</body>", extra, 1)
 
 
 # ---------------------------------------------------------------- nota
@@ -527,8 +659,6 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
           "description": desc, "image": [img], "datePublished": fecha, "dateModified": n["updated_at"] or fecha,
           "mainEntityOfPage": canon, "articleSection": n["evento"] or "Enfoques",
           "publisher": {"@type": "Organization", "name": "Ámbito", "url": "https://www.ambito.com/"}}
-    if n.get("author_name"):
-        ld["author"] = {"@type": "Person", "name": n["author_name"]}
     ruta = [("ámbito", AMBITO), ("Enfoques", f"{BASE}/")] + (
         [(n["evento"], f"{BASE}/evento/{n['evento_slug']}")] if n["evento_slug"] else [])
     ld = [ld, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
@@ -537,10 +667,6 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
     if n["kind"] == "video" and n["vertical_video_url"]:
         cuerpo = _bloque({"tipo": "video_vertical", "src": n["vertical_video_url"], "poster": n["cover_image_url"]},
                          pref) + cuerpo
-    firma = ""
-    if n.get("author_name"):
-        rol = f' · {escape(n["author_role"])}' if n.get("author_role") else ""
-        firma = f'<p class="n-firma">{escape(n["author_name"])}{rol}</p>'
     robots = "index, follow, max-image-preview:large" if indexable else "noindex, nofollow"
     html = f"""<!DOCTYPE html>
 <html lang="es">
@@ -584,7 +710,6 @@ def nota_html(n: dict, pref: str, indexable: bool) -> bytes:
       <h1 class="tit">{escape(n["title"])}</h1>
       {f'<p class="bajada">{escape(n["subtitle"])}</p>' if n["subtitle"] else ""}
       <p class="n-meta"><time datetime="{escape(fecha)}">{_fecha_larga(fecha)}</time></p>
-      {firma}
     </header>
     {"" if n["kind"] == "video" else f'<figure class="n-portada">{_picture(n["cover_image_url"], n["title"], pref, carga="eager")}</figure>'}
     <div class="n-cuerpo">{cuerpo}</div>

@@ -1,4 +1,5 @@
-"""Datos del CMS de Enfoques: notas, autores y armado de portada.
+"""Datos del CMS de Enfoques: notas y armado de portada. Las notas no llevan autor ni firma (la tabla
+enfoques_authors y la columna author_id quedan de la versión anterior, sin uso, para no borrar datos).
 
 En Render todo vive en Neon (tablas nuevas, creadas con CREATE TABLE IF NOT EXISTS: no se toca ninguna existente).
 Sin DATABASE_URL (pruebas en una compu) usa un SQLite local en resultados/enfoques_cms.sqlite3.
@@ -330,29 +331,9 @@ def eliminar(nid: int, autor: str) -> None:
         subir_version(autor)
 
 
-# ---------------------------------------------------------------- autores
-def autores() -> list[dict]:
-    return _q("SELECT * FROM enfoques_authors ORDER BY name", (), "todos")
-
-
-def guardar_autor(nombre: str, rol: str = "", avatar: str = "", aid: int | None = None) -> int | None:
-    if not nombre.strip():
-        return None
-    if aid:
-        _q("UPDATE enfoques_authors SET name = %s, role = %s, avatar_url = %s WHERE id = %s",
-           (nombre.strip(), rol.strip(), avatar.strip(), aid))
-        return aid
-    return _q("INSERT INTO enfoques_authors (name, role, avatar_url) VALUES (%s, %s, %s) RETURNING id",
-              (nombre.strip(), rol.strip(), avatar.strip()), "id")
-
-
-def borrar_autor(aid: int) -> None:
-    _q("UPDATE enfoques_articles SET author_id = NULL WHERE author_id = %s", (aid,))
-    _q("DELETE FROM enfoques_authors WHERE id = %s", (aid,))
-
-
 # ---------------------------------------------------------------- portada y versión del sitio
-PORTADA_VACIA = {"destacada": None, "laterales": [], "secundarias": [], "videos": [], "capsula": None, "encuentros": None}
+PORTADA_VACIA = {"destacada": None, "laterales": [], "secundarias": [], "videos": [], "capsula": None, "encuentros": None,
+                 "pedidos": {}}  # pedidos: zona elegida para un borrador; se aplica recién al publicarlo
 
 
 def _fila_home() -> dict:

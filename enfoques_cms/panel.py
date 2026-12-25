@@ -1,11 +1,12 @@
 """Panel Admin → CMS · Enfoques: listado de notas, editor por bloques, armado de portada,
-eventos, zócalo en curso, menú «Enfoques 2027» y autores.
+eventos, zócalo en curso y menú «Enfoques 2027».
 
 Todo corre dentro de un @st.fragment: escribir o mover un bloque no recarga el resto del Panel Admin.
 Los botones que cambian datos usan callbacks (on_click), así pueden tocar el estado de los widgets antes de dibujarlos.
 """
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from datetime import date, datetime
@@ -19,9 +20,9 @@ from enfoques_cms import datos, publico, storage
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 VISTAS = {"lista": ":material/list: Notas", "editor": ":material/edit_note: Editor",
           "portada": ":material/dashboard: Armado de portada", "eventos": ":material/event: Eventos",
-          "sitio": ":material/campaign: Zócalo y menú", "autores": ":material/person: Autores"}
+          "sitio": ":material/campaign: Zócalo y menú"}
 FILTROS = {"todas": "Todas", "draft": "Borradores", "published": "Publicadas", "archived": "Archivadas"}
-CAMPOS = ("kicker", "title", "subtitle", "slug", "category", "kind", "featured_slot", "author_id", "cover_image_url",
+CAMPOS = ("kicker", "title", "subtitle", "slug", "category", "kind", "featured_slot", "cover_image_url",
           "vertical_video_url", "seo_title", "seo_description")
 SS = st.session_state
 
@@ -55,6 +56,45 @@ def _mostrar_aviso() -> None:
         (st.success if m[0] == "ok" else st.error if m[0] == "error" else st.info)(m[1])
 
 
+SIN_CONEXION = "No hubo conexión con la base. Probá de nuevo en un momento."
+
+
+def _fallas() -> dict[int, list[str]]:
+    """Por qué no se pudo publicar cada nota: se muestra debajo de la nota hasta que se corrige."""
+    return SS.setdefault("enf_fallas", {})
+
+
+def _revisar_fallas(ids: list[int]) -> None:
+    """Después de corregir una nota, el aviso se actualiza con lo que siga faltando o se va."""
+    f = _fallas()
+    for nid in [i for i in ids if i in f]:
+        n = datos.obtener(nid)
+        err = datos.validar(n, nid, para_publicar=True) if n and n["status"] != "published" else []
+        if err:
+            f[nid] = err
+        else:
+            f.pop(nid)
+
+
+def _html_falla(motivos: list[str]) -> str:
+    return ('<div class="enf-falla" role="status"><div><b>No se publicó.</b> '
+            + " ".join(f"<span>{escape(m)}</span>" for m in motivos) + "</div></div>")
+
+
+def _publicar(nid: int) -> list[str]:
+    """Publica una nota y anota (o limpia) el motivo si no se pudo."""
+    try:
+        err = publico.publicar(nid, _yo())
+    except Exception:
+        logging.exception("enfoques: publicar %s", nid)
+        err = [SIN_CONEXION]
+    if err:
+        _fallas()[nid] = err
+    else:
+        _fallas().pop(nid, None)
+    return err
+
+
 def _yo() -> str:
     return (SS.get("usuario") or {}).get("email", "")
 
@@ -70,11 +110,13 @@ def _abrir(nid: int | None, cambiar_vista: bool = True) -> None:
         _aviso("error", "Esa nota ya no existe.")
         return
     n = n or {"id": None, "kicker": "", "title": "", "subtitle": "", "slug": "", "category": "", "kind": "nota",
-              "featured_slot": "", "author_id": None, "cover_image_url": "", "vertical_video_url": "",
+              "featured_slot": "", "cover_image_url": "", "vertical_video_url": "",
               "seo_title": "", "seo_description": "", "status": "draft", "published_at": "",
               "body_blocks": [{"tipo": "parrafo", "texto": ""}]}
     SS["enf_ed"] = {"id": n["id"], "tok": uuid.uuid4().hex[:6], "n": n,
                     "bloques": [{**b, "uid": uuid.uuid4().hex[:8]} for b in n["body_blocks"]]}
+    zona, pos = publico.zona_de(datos.portada(), n["id"])
+    SS[_k("zona")], SS[_k("pos")] = zona, pos
     if cambiar_vista:  # desde un botón (callback); dentro de la corrida el selector ya está dibujado
         SS["enf_vista"] = "editor"
 
@@ -117,11 +159,15 @@ def _cb_guardar(publicar: bool = False) -> None:
     ed["id"] = nid
     ed["n"] = datos.obtener(nid)
     SS[_k("slug")] = ed["n"]["slug"]
+    _revisar_fallas([nid])
+    zona, pos = _zona()
+    if ed["n"]["status"] == "published":
+        publico.ubicar(nid, zona, pos, _yo())
+    else:
+        publico.pedir_zona(nid, zona, pos, _yo())
     if publicar:
-        err = datos.publicar(nid, _yo())
-        if err:
-            _aviso("error", "Quedó guardada como borrador, pero todavía no se puede publicar: " + " ".join(err))
-            ed["n"] = datos.obtener(nid)
+        if _publicar(nid):
+            _aviso("info", "Quedó guardada como borrador. Lo que falta para publicarla está debajo del botón «Publicar».")
             return
         ed["n"] = datos.obtener(nid)
         publico.invalidar()
@@ -132,6 +178,25 @@ def _cb_guardar(publicar: bool = False) -> None:
         _aviso("ok", "Cambios guardados: la nota publicada ya se ve actualizada.")
     else:
         _aviso("ok", "Borrador guardado.")
+
+
+def _zona() -> tuple[str, int]:
+    return SS.get(_k("zona")) or "auto", int(SS.get(_k("pos")) or 0)
+
+
+def _cb_pos(pos: int) -> None:
+    SS[_k("pos")] = pos
+
+
+def _cb_zona_elegida() -> None:
+    SS[_k("pos")] = 0
+
+
+def _cb_zona_guardar() -> None:
+    ed = SS["enf_ed"]
+    publico.ubicar(ed["id"], *_zona(), _yo())
+    publico.invalidar()
+    _aviso("ok", "Ubicación guardada: la portada ya se ve así.")
 
 
 def _cb_estado(estado: str, texto: str) -> None:
@@ -233,16 +298,6 @@ def _subida(etiqueta: str, destino: str, tipos: list[str], es_video: bool = Fals
                   use_container_width=True)
 
 
-def _vista_portada(url: str) -> None:
-    if not url:
-        st.caption("Sin foto de portada todavía.")
-        return
-    u = escape(url)
-    st.html(f"""<div class="enf-recortes">
-      <figure style="grid-column:1/-1"><img src="{u}" alt="" style="aspect-ratio:16/9;width:100%"><figcaption>Así se recorta en el sitio (16:9)</figcaption></figure>
-    </div>""")
-
-
 def _vista_seo(n: dict) -> None:
     titulo = n.get("seo_title") or n.get("title") or "Título de la nota"
     desc = n.get("seo_description") or n.get("subtitle") or "La bajada aparece acá si no escribís una descripción."
@@ -283,7 +338,7 @@ def _cb_sel_todas() -> None:
 def _aplicar(nid: int, accion: str) -> list[str]:
     """Publica o cambia el estado de una nota; devuelve lo que falta si no se pudo publicar."""
     if accion == "publicar":
-        return datos.publicar(nid, _yo())
+        return _publicar(nid)
     datos.cambiar_estado(nid, accion, _yo())
     return []
 
@@ -292,12 +347,10 @@ def _cb_masivo(accion: str) -> None:
     ids = _seleccionadas()
     if not ids:
         return
-    titulos = {n["id"]: n["title"] or "(sin título)" for n in datos.listar()}
-    ok, fallas = 0, []
+    ok, mal = 0, []
     for nid in ids:
-        err = _aplicar(nid, accion)
-        if err:
-            fallas.append(f"«{titulos.get(nid, nid)}»: {' '.join(err)}")
+        if _aplicar(nid, accion):
+            mal.append(nid)
         else:
             ok += 1
     if ok:
@@ -307,9 +360,10 @@ def _cb_masivo(accion: str) -> None:
     texto = f"{ok} nota{'s' if ok != 1 else ''} {hecho}{'s' if ok != 1 else ''}." if ok else ""
     if accion == "publicar" and ok:
         texto += " La portada ya se actualizó."
-    if fallas:
-        texto += (" " if texto else "") + ("No se pudieron publicar: " if len(fallas) > 1 else "No se pudo publicar: ") + " · ".join(fallas)
-    _aviso("error" if fallas and not ok else "ok" if not fallas else "info", texto)
+    if mal:
+        texto += ((" " if texto else "") + (f"{len(mal)} notas no se pudieron publicar: el motivo está debajo de cada una."
+                                            if len(mal) > 1 else "Una nota no se pudo publicar: el motivo está debajo de ella."))
+    _aviso("info" if mal else "ok", texto)
 
 
 def _cb_masivo_evento() -> None:
@@ -319,6 +373,7 @@ def _cb_masivo_evento() -> None:
         return
     n = datos.asignar_evento(ids, nombre, _yo())
     publico.invalidar()
+    _revisar_fallas(ids)
     _limpiar_seleccion()
     _aviso("ok", f"{n} nota{'s' if n != 1 else ''} en «{nombre}».")
 
@@ -327,14 +382,13 @@ def _cb_por_titulo(cambios: dict[int, str]) -> None:
     for nombre in dict.fromkeys(cambios.values()):
         datos.asignar_evento([i for i, v in cambios.items() if v == nombre], nombre, _yo())
     publico.invalidar()
+    _revisar_fallas(list(cambios))
     _aviso("ok", f"Listo: {len(cambios)} nota{'s' if len(cambios) != 1 else ''} con su evento.")
 
 
 def _cb_fila(nid: int, accion: str) -> None:
-    err = _aplicar(nid, accion)
-    if err:
-        _aviso("error", "Todavía no se puede publicar: " + " ".join(err) + " Abrila con «Editar» para completarla.")
-        return
+    if _aplicar(nid, accion):
+        return  # el motivo se ve debajo de la nota
     publico.invalidar()
     _aviso("ok", "Publicada: ya se ve en el sitio y en la portada." if accion == "publicar"
            else "Salió del sitio y quedó como borrador.")
@@ -385,25 +439,23 @@ def _listado() -> None:
     SS["enf_visibles"] = [n["id"] for n in notas]
     sel = _seleccionadas()
     SS["enf_sel_todas"] = len(sel) == len(notas)  # antes de dibujarlo: refleja lo que se tildó fila por fila
-    with st.container(key="enf_masivo" if sel else "enf_masivo_off"):
+    nada = not sel  # la barra está siempre: tildar una nota no mueve la lista ni pone un botón debajo del mouse
+    with st.container(key="enf_masivo_off" if nada else "enf_masivo"):
         b0, b1 = st.columns([1.6, 5], vertical_alignment="center")
         b0.checkbox(f"Seleccionar todas ({len(notas)})", key="enf_sel_todas", on_change=_cb_sel_todas)
-        if sel:
-            with b1:
-                x = st.columns([1.6, 1.25, 1.25, 0.9, 1], vertical_alignment="center")
-                x[0].button(f"Publicar seleccionadas ({len(sel)})", type="primary", icon=":material/public:",
-                            key="enf_m_pub", on_click=_cb_masivo, args=("publicar",), use_container_width=True)
-                with x[1].popover("Asignar evento", use_container_width=True):
-                    st.selectbox("Evento", datos.nombres_eventos(eventos), key="enf_m_evento")
-                    st.button("Asignar", type="primary", key="enf_m_ev", on_click=_cb_masivo_evento)
-                x[2].button("Pasar a borrador", key="enf_m_bor", on_click=_cb_masivo, args=("draft",),
-                            use_container_width=True)
-                x[3].button("Archivar", key="enf_m_arch", on_click=_cb_masivo, args=("archived",),
-                            use_container_width=True)
-                x[4].button("Cancelar", key="enf_m_no", on_click=_limpiar_seleccion,
-                            use_container_width=True)
-        else:
-            b1.caption("Tildá notas para publicarlas, asignarles un evento, pasarlas a borrador o archivarlas juntas.")
+        with b1:
+            x = st.columns([1.6, 1.25, 1.25, 0.9, 1], vertical_alignment="center")
+            x[0].button(f"Publicar ({len(sel)})" if sel else "Publicar", type="primary", icon=":material/public:",
+                        key="enf_m_pub", on_click=_cb_masivo, args=("publicar",), use_container_width=True, disabled=nada,
+                        help="Tildar notas no las publica: se publican recién con este botón")
+            with x[1].popover("Asignar evento", use_container_width=True, disabled=nada):
+                st.selectbox("Evento", datos.nombres_eventos(eventos), key="enf_m_evento")
+                st.button("Asignar", type="primary", key="enf_m_ev", on_click=_cb_masivo_evento)
+            x[2].button("Pasar a borrador", key="enf_m_bor", on_click=_cb_masivo, args=("draft",),
+                        use_container_width=True, disabled=nada)
+            x[3].button("Archivar", key="enf_m_arch", on_click=_cb_masivo, args=("archived",),
+                        use_container_width=True, disabled=nada)
+            x[4].button("Cancelar", key="enf_m_no", on_click=_limpiar_seleccion, use_container_width=True, disabled=nada)
     for n in notas:
         with st.container(border=True, key=f"enf_fila_{n['id']}"):
             s, a, b = st.columns([0.32, 5, 3.4], vertical_alignment="center")
@@ -433,6 +485,8 @@ def _listado() -> None:
                     x3.button("Ver", key=f"enf_ver_{n['id']}", disabled=True, use_container_width=True,
                               help="Se puede ver cuando esté publicada")
                     x4.button("URL", key=f"enf_url_{n['id']}", disabled=True, use_container_width=True)
+            if n["status"] != "published" and _fallas().get(n["id"]):
+                st.html(_html_falla(_fallas()[n["id"]]))
 
 
 def _bloques() -> None:
@@ -489,45 +543,41 @@ def _ts(n: dict) -> float:
         return datetime.now(ZONA).timestamp()
 
 
-def _ubicacion(n: dict) -> tuple[list[str], list[str]]:
-    """Dónde va a aparecer la nota en la portada, con las mismas reglas que arma la portada (piloto.js)."""
-    yo = {**n, "id": n.get("id") or 0, "status": "published"}
-    if not yo.get("published_at"):
-        yo["published_at"] = datetime.now(ZONA).isoformat()
-    eventos = datos.sitio()["eventos"]
-    todas = sorted([x for x in datos.publicadas() if x["id"] != yo["id"]] + [yo],
-                   key=lambda x: (_ts(x), x["id"]), reverse=True)
-    publico.con_evento(todas, eventos)
-    items = [publico._item(x) for x in todas]
-    por = {i["id"]: i for i in items}
-    mi = f"a{yo['id']}"
-    p = datos.portada()
+def _situacion(n: dict) -> dict:
+    """La portada como quedaría con esta nota (publicada o no) en la zona elegida. No guarda nada."""
+    sitio, p, hoy = datos.sitio(), datos.portada(), datos.publicadas()
+    nid = n.get("id") or -1
+    zona, pos = _zona()
+    armado = publico.colocar(p, hoy, nid, zona, pos)
+    yo = {**n, "id": nid, "status": "published", "title": n.get("title") or "Título de la nota",
+          "kicker": n.get("kicker") or "Volanta", "published_at": n.get("published_at") or "2999-01-01T00:00:00+00:00"}
+    todas = sorted([x for x in hoy if x["id"] != nid] + [yo], key=lambda x: (_ts(x), x["id"]), reverse=True)
+    publico.con_evento(todas, sitio["eventos"])
+    return {"sitio": sitio, "todas": todas, "yo": yo, "p": armado, "cambia": armado != p,
+            "arriba": publico.reparto(todas, armado)}
 
-    def fijas(lista):
-        ids = [f"a{i}" for i in (lista or []) if f"a{i}" in por]
-        return ids or None
 
+def _lugares(s: dict) -> tuple[list[str], list[str]]:
+    """Dónde aparece la nota, con las mismas reglas que arma la portada."""
+    yo, p, arriba, nid = s["yo"], s["p"], s["arriba"], s["yo"]["id"]
     lugares, avisos = [], []
-    lugar = publico.reparto(todas, p)
-    dest, lat, sec = f"a{lugar['destacada']}", [f"a{i}" for i in lugar["laterales"]], [f"a{i}" for i in lugar["secundarias"]]
-    if dest == mi:
-        lugares.append("Portada → Destacada principal, arriba de todo")
-    elif n.get("featured_slot") == "destacada":
-        avisos.append("Pediste «Destacada», pero en Armado de portada está elegida otra nota para ese lugar.")
-    if mi in lat:
-        lugares.append("Portada → Columna derecha")
-    if mi in sec:
-        lugares.append("Portada → Notas secundarias, debajo de la destacada")
-    if p.get("capsula") and p.get("capsula") == n.get("id"):
-        lugares.append("Portada → Cápsulas (video vertical)")
-    fv = fijas(p.get("videos"))
-    vids = (fv or [i["id"] for i in items if i["tipo"] == "video"])[:4]
-    if mi in vids:
-        lugares.append("Portada → Videos")
-    elif n.get("kind") == "video" and fv:
-        avisos.append("La sección Videos usa una selección fija: sumala en «Armado de portada» para que aparezca.")
+    if arriba["destacada"] == nid:
+        lugares.append("Hero principal")
+    elif yo.get("featured_slot") == "destacada":
+        avisos.append("Pediste «Destacada», pero ese lugar lo ocupa otra nota: elegí la zona «Hero principal».")
+    for z, k in publico.CLAVE_ZONA.items():
+        if nid in arriba[k]:
+            lugares.append(f"{publico.ZONAS[z]}, lugar {arriba[k].index(nid) + 1}")
+    if p.get("capsula") == nid:
+        lugares.append("Cápsulas")
+    ids = {x["id"] for x in s["todas"]}
+    fijos = [i for i in p.get("videos") or [] if i in ids]
+    if nid in (fijos or [x["id"] for x in s["todas"] if x["kind"] == "video"])[:4]:
+        lugares.append("Videos")
+    elif yo.get("kind") == "video" and fijos:
+        avisos.append("La fila de videos usa una selección fija: sumala en «Armado de portada» para que aparezca.")
     if yo["evento"]:
-        lugares.append(f"Notas por evento → {yo['evento']}, y en /evento/{yo['evento_slug']}")
+        lugares.append(f"Notas por evento: {yo['evento']}")
     else:
         avisos.append("Sin evento no aparece en «Notas por evento»: elegilo en «Ubicación y datos».")
     return lugares, avisos
@@ -549,53 +599,79 @@ def _doc_enfoques(cuerpo: str, fondo: str = "#fff") -> str:
             f'</style></head><body>{cuerpo}</body></html>')
 
 
-def _tarjeta_sitio(n: dict) -> str:
-    video = n.get("vertical_video_url") if n.get("kind") == "video" else ""
-    foto = n.get("cover_image_url") or (publico.miniatura_youtube(video) if video else "")
-    if video:
-        media = publico.video_html(video, foto, n.get("title", ""), publico.PREFIJO)
-    elif foto:
-        media = f'<figure class="media"><img src="{escape(foto)}" alt=""></figure>'
-    else:
-        media = '<div class="sin">Sin foto de portada</div>'
-    return (f'<article class="tarjeta mini">{media}<span class="volanta">{escape(n.get("kicker") or "Volanta")}</span>'
-            f'<h2 class="tit">{escape(n.get("title") or "Título de la nota")}</h2></article>')
-
-
 @st.dialog("Vista previa de la nota", width="large")
 def _preview_completa(n: dict) -> None:
     import streamlit.components.v1 as components
 
     st.caption("Así se va a ver la página de la nota en el sitio. Los cambios sin guardar ya están incluidos.")
-    x = {"author_name": "", "author_role": "", "updated_at": "", **n}
+    x = {"updated_at": "", **n}
     if not x.get("published_at"):
         x["published_at"] = datetime.now(ZONA).isoformat()
-    if x.get("author_id"):
-        a = next((a for a in datos.autores() if a["id"] == x["author_id"]), None)
-        if a:
-            x["author_name"], x["author_role"] = a["name"], a.get("role", "")
     html = publico.nota_html(x, publico.PREFIJO, False).decode()
     components.html(html, height=680, scrolling=True)
 
 
+ANCHO_SITIO = 1280  # la vista previa se dibuja a tamaño de notebook y se achica entera, sin reacomodarse
+
+
+def _portada_en_marco(html: str, alto: int) -> str:
+    doc = json.dumps(html, ensure_ascii=False).replace("</", "<\\/")
+    return f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><style>html,body{{margin:0;height:100%;overflow:hidden;background:#fff}}
+iframe{{border:0;width:{ANCHO_SITIO}px;transform-origin:0 0;display:block}}</style></head><body>
+<iframe id="v" title="Portada con esta nota" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><script>
+var v=document.getElementById('v');
+function medir(){{var e=Math.min(1,innerWidth/{ANCHO_SITIO})||1;v.style.transform='scale('+e+')';v.style.height=({alto}/e)+'px';
+v.style.marginLeft=Math.max(0,(innerWidth-{ANCHO_SITIO})/2)+'px';}}
+medir();addEventListener('resize',medir);v.srcdoc={doc};
+</script></body></html>"""
+
+
 def _vista_sitio(n: dict) -> None:
+    """La única vista previa del editor: la portada real con esta nota, donde se elige la zona y el orden."""
     import streamlit.components.v1 as components
 
-    with st.container(border=True, key="enf_lado_preview"):
-        st.markdown("**Vista previa en el sitio**")
-        lugares, avisos = _ubicacion(n)
-        intro = "Aparece en:" if n.get("status") == "published" else "Cuando la publiques, aparece en:"
-        filas = "".join(f"<li>{escape(l)}</li>" for l in lugares) or (
-            "<li>Solo en su página: con lo publicado hoy no entra en la portada.</li>")
-        pagina = f"Página propia: /nota/{escape(n.get('slug') or datos.slugify(n.get('title') or '') or '…')}"
-        st.html(f'<div class="enf-donde"><b>{intro}</b><ul>{filas}<li class="enf-pag">{pagina}</li></ul></div>')
-        for a in avisos:
-            st.caption(a)
-        alto = 420 if n.get("kind") == "video" and publico.formato_video(n.get("vertical_video_url", "")) == "9:16" else 340
-        components.html(_doc_enfoques(_tarjeta_sitio(n)), height=alto)
-        if st.button("Ver la nota completa", icon=":material/visibility:", key=_k("prev"),
-                     use_container_width=True):
+    publicada = n.get("status") == "published"
+    with st.container(border=True, key="enf_vista_previa"):
+        c1, c2 = st.columns([4, 1.3], vertical_alignment="center")
+        c1.markdown("#### Vista previa en el sitio")
+        if c2.button("Ver la nota completa", icon=":material/visibility:", key=_k("prev"), use_container_width=True):
             _preview_completa(n)
+        z1, z2 = st.columns([1.5, 1], gap="large")
+        with z1:
+            st.segmented_control("Zona en la portada", list(publico.ZONAS), format_func=publico.ZONAS.get, key=_k("zona"),
+                                 on_change=_cb_zona_elegida,
+                                 help="Automática: la portada la ubica sola, con las notas más nuevas primero")
+        s = _situacion(n)
+        zona, _ = _zona()
+        clave = publico.CLAVE_ZONA.get(zona)
+        with z1:
+            lugares, avisos = _lugares(s)
+            st.html(f'<div class="enf-donde"><b>{"Aparece en:" if publicada else "Al publicarla, aparece en:"}</b> '
+                    + escape(" · ".join(lugares) or "solo su página, con lo publicado hoy no entra en la portada") + "</div>")
+            for a in avisos:
+                st.caption(a)
+            if publicada:
+                st.button("Guardar ubicación", type="primary", icon=":material/save:", key=_k("zona_g"),
+                          on_click=_cb_zona_guardar, disabled=not s["cambia"],
+                          help="Cambia solo el lugar en la portada, sin guardar los textos")
+            elif zona != "auto":
+                st.caption("La portada publicada no cambia hasta que publiques la nota.")
+        with z2:
+            if clave:
+                fila = s["arriba"][clave]
+                tit = {x["id"]: x["title"] for x in s["todas"]}
+                yo = s["yo"]["id"]
+                i = fila.index(yo) if yo in fila else 0
+                st.html('<div class="enf-orden"><b>Orden en la zona</b><ol>' + "".join(
+                    f'<li{" class=yo" if x == yo else ""}>{escape(tit.get(x, ""))}</li>' for x in fila) + "</ol></div>")
+                o1, o2 = st.columns(2)
+                o1.button("Subir", icon=":material/arrow_upward:", key=_k("pos_s"), on_click=_cb_pos, args=(i - 1,),
+                          disabled=i == 0, use_container_width=True)
+                o2.button("Bajar", icon=":material/arrow_downward:", key=_k("pos_b"), on_click=_cb_pos, args=(i + 1,),
+                          disabled=i >= len(fila) - 1, use_container_width=True)
+        alto = 740
+        components.html(_portada_en_marco(publico.vista_portada(s["sitio"], s["todas"], s["p"], s["yo"]["id"]), alto),
+                        height=alto)
 
 
 # ---------------------------------------------------------------- editor
@@ -606,19 +682,16 @@ def _cb_video_url() -> None:
 
 
 def _media(n0: dict) -> None:
-    import streamlit.components.v1 as components
-
     with st.container(border=True, key="enf_media"):
         st.markdown("**Foto de portada y video**")
+        if not storage.proveedor():
+            st.caption("Por ahora se pega la URL. Para subir archivos desde acá falta conectar el storage "
+                       "(R2 o Cloudinary) en Render.")
         f, v = st.columns(2, gap="medium")
         with f:
-            if not storage.proveedor():
-                st.caption("Por ahora se pega la URL. Para subir archivos desde acá falta conectar el storage "
-                           "(R2 o Cloudinary) en Render.")
             _subida("Foto de portada", _k("cover_image_url"), ["jpg", "jpeg", "png", "webp"])
             st.text_input("URL de la foto", value=n0["cover_image_url"], key=_k("cover_image_url"),
-                          placeholder="https://…")
-            _vista_portada(SS.get(_k("cover_image_url")) or "")
+                          placeholder="https://…", help="En el sitio se recorta en 16:9")
         with v:
             _subida("Video", _k("vertical_video_url"), list(storage.TIPOS_VIDEO), True)
             st.text_input("Video (YouTube o .mp4)", value=n0["vertical_video_url"], key=_k("vertical_video_url"),
@@ -626,14 +699,11 @@ def _media(n0: dict) -> None:
                           help="Un link de YouTube (watch, youtu.be o Shorts) o un archivo .mp4, .webm o .mov")
             url = (SS.get(_k("vertical_video_url")) or "").strip()
             if url:
-                fmt = publico.formato_video(url)
                 st.caption(("YouTube" if publico.youtube_id(url) else "Archivo de video") + " · "
-                           + ("vertical 9:16" if fmt == "9:16" else "horizontal 16:9"))
-                components.html(_doc_enfoques(publico.video_html(url, SS.get(_k("cover_image_url")) or "", "",
-                                                                 publico.PREFIJO), "transparent"),
-                                height=420 if fmt == "9:16" else 230)
+                           + ("vertical 9:16" if publico.formato_video(url) == "9:16" else "horizontal 16:9"))
             else:
                 st.caption("Opcional. Si pegás un video, la nota pasa a Tipo «Video».")
+        st.caption("La foto y el video se ven abajo, en «Vista previa en el sitio».")
 
 
 def _editor() -> None:
@@ -644,15 +714,18 @@ def _editor() -> None:
     ed = SS["enf_ed"]
     n0 = ed["n"]
     estado = n0["status"]
-    cab = st.columns([1.2, 4, 1.4], vertical_alignment="center")
-    cab[0].button("Notas", icon=":material/arrow_back:", key="enf_volver", on_click=_ir, args=("lista",),
-                  use_container_width=True)
-    cab[1].markdown(f"{_estado_badge(estado)} &nbsp; **{'Nueva nota' if not ed['id'] else 'Editando'}**")
-    if ed["id"] and estado == "published":
-        cab[2].link_button("Ver publicada", url_visible(n0["slug"]), icon=":material/open_in_new:",
-                           use_container_width=True)
+    with st.container(key="enf_sub"):
+        cab = st.columns([1.1, 5, 1.5], vertical_alignment="center")
+        cab[0].button("Notas", icon=":material/arrow_back:", key="enf_volver", on_click=_ir, args=("lista",),
+                      use_container_width=True)
+        cab[1].html(f'<div class="enf-estado {estado}"><span>{escape(datos.ESTADOS.get(estado, estado))}</span>'
+                    f'<i>{"Editando" if ed["id"] else "Nueva nota"}</i>'
+                    + (f'<b>{escape(n0["title"])}</b>' if n0["title"] else "") + "</div>")
+        if ed["id"] and estado == "published":
+            cab[2].link_button("Ver publicada", url_visible(n0["slug"]), icon=":material/open_in_new:",
+                               use_container_width=True)
     with st.container(key="enf_ed_grid"):
-        izq, der = st.columns([1.4, 1], gap="large")
+        izq, der = st.columns([1.45, 1], gap="large")
     with izq:
         st.text_input("Volanta", value=n0["kicker"], key=_k("kicker"), max_chars=60, placeholder="CITA DE CEOS",
                       help="En las tarjetas de la portada se ven solo la foto, esta volanta y el título")
@@ -674,6 +747,8 @@ def _editor() -> None:
                           args=(True,), use_container_width=True)
                 st.button("Guardar borrador", icon=":material/save:", key=_k("g"), on_click=_cb_guardar,
                           use_container_width=True)
+                if ed["id"] and _fallas().get(ed["id"]):
+                    st.html(_html_falla(_fallas()[ed["id"]]))
             if ed["id"]:
                 p1, p2 = st.columns(2)
                 if estado != "archived":
@@ -706,20 +781,14 @@ def _editor() -> None:
                                                 "carrusel": "Carrusel"}.get(k, datos.LUGARES.get(k, k)),
                          key=_k("featured_slot"), help="Destacada: arriba de todo. Carrusel: suma sus fotos al "
                                                        "carrusel de la destacada.")
-            aut = datos.autores()
-            ids = [None] + [a["id"] for a in aut]
-            nombres = {a["id"]: a["name"] for a in aut}
-            c3, c4 = st.columns(2)
-            c3.selectbox("Autor", ids, index=ids.index(n0["author_id"]) if n0["author_id"] in ids else 0,
-                         format_func=lambda i: nombres.get(i, "Sin firma"), key=_k("author_id"),
-                         help="Se suman en la vista «Autores»")
+            c3, _c4 = st.columns(2)
             fecha = None
             if n0.get("published_at"):
                 try:
                     fecha = datetime.fromisoformat(n0["published_at"]).astimezone(ZONA).date()
                 except ValueError:
                     fecha = None
-            c4.date_input("Fecha", value=fecha, key=_k("fecha"), format="DD/MM/YYYY",
+            c3.date_input("Fecha", value=fecha, key=_k("fecha"), format="DD/MM/YYYY",
                           help="Vacía: se pone sola al publicar")
             s1, s2 = st.columns([5, 1], vertical_alignment="bottom")
             s1.text_input("URL de la nota", value=n0["slug"], key=_k("slug"), placeholder="se-arma-con-el-titulo",
@@ -728,14 +797,13 @@ def _editor() -> None:
             s2.button("", icon=":material/autorenew:", key=_k("slug_auto"), on_click=_cb_slug_desde_titulo,
                       help="Armarla con el título")
             st.caption(publico.url_nota(SS.get(_k("slug")) or "…"))
-        actual = _recoger()
-        _vista_sitio(actual)
         with st.expander("SEO y redes", icon=":material/travel_explore:"):
             st.text_input("Título para Google", value=n0["seo_title"], key=_k("seo_title"), max_chars=70,
                           help="Vacío: usa el título")
             st.text_area("Descripción", value=n0["seo_description"], key=_k("seo_description"), max_chars=170,
                          height=80, help="Vacía: usa la bajada")
             _vista_seo(_recoger())
+    _vista_sitio(_recoger())
 
 
 def _portada() -> None:
@@ -747,7 +815,7 @@ def _portada() -> None:
     cfg = info["config"]
     por_id = {n["id"]: n for n in pub}
     titulo = lambda i: (por_id[i]["title"][:80] if i in por_id else "")  # noqa: E731
-    notas = [n["id"] for n in pub if n["kind"] != "video"]
+    notas = [n["id"] for n in pub]
     videos = [n["id"] for n in pub if n["kind"] == "video"]
     con_video = [n["id"] for n in pub if n["vertical_video_url"] or any(
         b.get("tipo") == "video_vertical" for b in n["body_blocks"])]
@@ -780,7 +848,7 @@ def _portada() -> None:
                                  max_selections=4)
         st.caption("Más abajo, «Notas por evento» se arma sola con el evento de cada nota.")
         if st.form_submit_button("Guardar portada", type="primary", icon=":material/save:"):
-            datos.guardar_portada({"destacada": dest, "laterales": lat, "secundarias": sec, "videos": vid,
+            datos.guardar_portada({**cfg, "destacada": dest, "laterales": lat, "secundarias": sec, "videos": vid,
                                    "capsula": cap}, _yo())
             publico.invalidar()
             _aviso("ok", "Portada guardada: ya se ve así en el sitio.")
@@ -934,34 +1002,6 @@ def _sitio() -> None:
                     st.rerun(scope="fragment")
 
 
-def _autores() -> None:
-    aut = datos.autores()
-    if aut:
-        for a in aut:
-            with st.container(border=True, key=f"enf_aut_{a['id']}"):
-                c1, c2 = st.columns([5, 1], vertical_alignment="center")
-                c1.markdown(f"**{escape(a['name'])}**" + (f" · {escape(a['role'])}" if a["role"] else ""))
-                if c2.button("Quitar", key=f"enf_aut_x_{a['id']}", use_container_width=True,
-                             help="Las notas que firmaba quedan sin firma"):
-                    datos.borrar_autor(a["id"])
-                    _aviso("ok", f"Se quitó a {a['name']}.")
-                    st.rerun(scope="fragment")
-    else:
-        st.caption("Todavía no hay autores. Las notas pueden salir sin firma.")
-    with st.form("enf_aut_nuevo", clear_on_submit=True, border=True):
-        st.markdown("**Sumar autor**")
-        c1, c2 = st.columns(2)
-        nombre = c1.text_input("Nombre y apellido")
-        rol = c2.text_input("Rol", placeholder="Redacción, Editor de Enfoques…")
-        avatar = st.text_input("Foto (URL, opcional)")
-        if st.form_submit_button("Sumar", type="primary"):
-            if datos.guardar_autor(nombre, rol, avatar):
-                _aviso("ok", f"Se sumó a {nombre.strip()}.")
-                st.rerun(scope="fragment")
-            else:
-                st.error("Falta el nombre.")
-
-
 def _launchpad(n_pub: int, n_borr: int, info: dict) -> None:
     """Tarjeta protagonista, como la de Enfoques 2027 en Comercial: abre el sitio y copia el link."""
     import streamlit.components.v1 as components
@@ -1023,8 +1063,9 @@ def mostrar() -> None:
         etiquetas = dict(VISTAS)
         if n_notas:
             etiquetas["lista"] = f"{VISTAS['lista']} · {n_notas}"
-        vista = st.segmented_control("Vista", list(VISTAS), format_func=etiquetas.get, key="enf_vista",
-                                     label_visibility="collapsed") or "lista"
+        with st.container(key="enf_barra"):
+            vista = st.segmented_control("Vista", list(VISTAS), format_func=etiquetas.get, key="enf_vista",
+                                         label_visibility="collapsed") or "lista"
         if vista == "editor" and "enf_ed" not in SS:
             _abrir(None, cambiar_vista=False)
         if vista == "lista":
@@ -1035,10 +1076,8 @@ def mostrar() -> None:
             _portada()
         elif vista == "eventos":
             _eventos()
-        elif vista == "sitio":
-            _sitio()
         else:
-            _autores()
+            _sitio()
     except Exception:
         logging.exception("CMS Enfoques")
         st.error("El CMS no pudo leer la base ahora. Probá de nuevo en un momento: no se perdió nada de lo guardado.")
